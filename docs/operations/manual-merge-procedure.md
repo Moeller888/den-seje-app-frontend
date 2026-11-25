@@ -72,6 +72,25 @@ repository-indstillinger, et fejlende merge-kald og afvigende merge-forældre el
   integrationen lokalt mod præcis `ExpectedMain` (merge-tree og de berørte tests) og angiver det i sin rapport.
 - Listen over forventede checks er versionsstyret. Ændres workflows, ændres listen i samme PR.
 
+## Overgang ved ændrede workflows (fx fem unit-shards, 2026-11-25)
+
+En PR, der ændrer workflows, kører sin **egen** CI med de nye jobnavne, fordi `pull_request` bruger PR'ens
+workflow-filer. Main's checkliste kender endnu kun de gamle navne. Uden en procedure ville værktøjet fra main stoppe
+den PR, og værktøjet fra PR'en ville stoppe de øvrige PR'er. Proceduren undgår den cirkulære blokering uden at
+svække kontrollen:
+
+1. **Workflow-PR'en selv:** kør værktøjet fra main, men med PR'ens gennemgåede liste, fx
+   `-ExpectedChecksFile C:\lw\<worktree med PR-branchen>\tools\merge\expected-checks.json`. Listen er en del af PR'ens
+   diff og er derfor reviewet sammen med workflow-ændringen. Alle andre kontroller er uændrede.
+2. **Efter merge** har main den nye liste. En åben PR, hvis seneste CI stadig kørte med de gamle workflows, stoppes
+   af værktøjet som "manglende check 'unit (shard 5/5)'". Den skal enten have en almindelig main-merge og push (så
+   kører den nye CI), eller køres med den gamle liste fra Git:
+   `git show <main før workflow-PR'en>:tools/merge/expected-checks.json > <fil>` og `-ExpectedChecksFile <fil>`.
+   Det sidste er kun gyldigt, når PR'ens CI faktisk er kørt med de gamle workflows.
+3. **Rulesættet** kræver i dag `unit` og `isolated-e2e (run 1)`. Begge navne findes uændret efter trin 1, så
+   overgangen kræver ingen ændring af rulesættet. Skiftet til `isolated-e2e (alle baner)` som påkrævet check
+   forberedes først til særskilt godkendelse, når den nye kontrol er dokumenteret grøn på main.
+
 ## Migrationsnumre: hvad kontrollen dækker, og hvad den ikke dækker
 
 - `tests/unit/migration-versions-unique.test.mjs` sikrer, at ingen to filer i `supabase/migrations` deler version
