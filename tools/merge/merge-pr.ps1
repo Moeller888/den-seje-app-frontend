@@ -43,8 +43,10 @@ param(
   [string]$ExpectedChecksFile = '',
   [string]$Repo = 'Moeller888/den-seje-app-frontend',
   [switch]$Merge,
+  # De tre næste findes KUN til tests (simulerede klienter). En afvigende værdi kræver
+  # $env:LAERLIG_MERGE_PR_TEST_MODE = 'simulerede-klienter'; ellers stopper værktøjet med exit 2 før ét eneste kald,
+  # så den normale procedure aldrig kan springe GitHub- eller vindueskontrollen over. Vinduets branch er fast.
   [string]$GhCommand = 'gh',
-  # Mergevinduets kontrol. Kun tests erstatter kommandoen (med en simuleret klient); vinduets branch er fast.
   [string]$WindowCommand = 'node',
   [string]$WindowScript = ''
 )
@@ -85,7 +87,19 @@ if (-not (Test-Path -LiteralPath $ExpectedChecksFile -PathType Leaf)) {
   }
 }
 if ($null -eq (Get-Command $GhCommand -ErrorAction SilentlyContinue)) { $usage.Add("GitHub CLI '$GhCommand' blev ikke fundet") }
-if ($WindowScript -eq '') { $WindowScript = Join-Path (Split-Path -Parent $PSScriptRoot) (Join-Path 'agents' 'claim.mjs') }
+$defaultWindowScript = Join-Path (Split-Path -Parent $PSScriptRoot) (Join-Path 'agents' 'claim.mjs')
+if ($WindowScript -eq '') { $WindowScript = $defaultWindowScript }
+$overridden = @()
+if ($GhCommand -cne 'gh') { $overridden += "GhCommand '$GhCommand'" }
+if ($WindowCommand -cne 'node') { $overridden += "WindowCommand '$WindowCommand'" }
+if ($WindowScript -cne $defaultWindowScript) { $overridden += "WindowScript '$WindowScript'" }
+if ($overridden.Count -gt 0) {
+  if ($env:LAERLIG_MERGE_PR_TEST_MODE -ceq 'simulerede-klienter') {
+    Write-Host ("TESTTILSTAND: simulerede klienter ({0}) - kun til tests, aldrig til en rigtig merge" -f ($overridden -join ', ')) -ForegroundColor Yellow
+  } else {
+    $usage.Add(("testparametre uden testtilstand: {0}. Den normale procedure bruger standardværdierne (gh, node og tools/agents/claim.mjs fra samme checkout)" -f ($overridden -join ', ')))
+  }
+}
 if ($null -eq (Get-Command $WindowCommand -ErrorAction SilentlyContinue)) { $usage.Add("mergevinduets kontrol '$WindowCommand' blev ikke fundet") }
 if (-not (Test-Path -LiteralPath $WindowScript -PathType Leaf)) { $usage.Add("mergevinduets værktøj findes ikke: '$WindowScript'") }
 $windowBranch = 'merge-window/main'

@@ -75,17 +75,49 @@ stod i 84 timer uden merge.
   `--window-minutes 1-120` vælger kortere. `--pr` er påkrævet.
 - **Ingen forlængelse.** Hverken `heartbeat` eller en fornyet `claim` fra samme session flytter de to tidspunkter.
   Et udløbet vindue fornyes ikke: det frigives (`release`) og reserveres på ny, så åbningen altid er et nyt,
-  eksplicit tidspunkt. Vinduet kan heller ikke flyttes til en anden PR uden frigivelse.
-- **Udløbet er ingen autorisation.** `window-check` (exit 0 gyldigt · 3 intet vindue · 10 udløbet · 11 ugyldigt
-  eller anden PR · 6/9 ødelagt eller modstridende lås) fejler lukket: en lås uden tidspunkter (fra før denne
-  ændring), et tidsrum over 120 minutter, et udløb før åbningen eller en åbning i fremtiden er ugyldige.
-  Mergeværktøjet kræver exit 0 i trin 0 og trin 5. `window-check` skriver intet og kræver ingen session.
+  eksplicit tidspunkt. Vinduet kan heller ikke flyttes til en anden PR uden frigivelse: PR-nummeret står også i
+  `windowPr`, som kun skrives ved oprettelsen. Ændres `pr` bagefter (fx af en ældre version af værktøjet), er
+  vinduet ugyldigt for alle PR'er.
+- **Udløbet er ingen autorisation.** `window-check` (exit 0 gyldigt · 3 intet vindue · 12 udløbet · 13 ugyldigt
+  eller anden PR · 6/9 ødelagt eller modstridende lås) fejler lukket: en lås uden tidspunkter eller `windowPr` (fra
+  før denne ændring), et tidsrum over 120 minutter, et udløb før åbningen eller en åbning i fremtiden er ugyldige.
+  Mergeværktøjet kræver exit 0 i trin 0 og trin 5. `window-check` skriver intet og kræver ingen session. (10 og 11
+  er migrationskontrollens koder i `push-check`, #753; 14 = låsen blev udskiftet under frigivelsen.)
+- **Systemuret.** Stilles uret frem, udløber vinduet blot tidligere. Stilles det tilbage, så åbningen ligger mere end
+  5 minutter ude i fremtiden, er vinduet ugyldigt. En tilbagestilling på under 5 minutter kan forlænge vinduets
+  reelle varighed med højst så meget (højst 125 minutter i alt). Heartbeat under et forkert ur flytter intet.
 - **Ingen overtagelse.** Et udløbet vindue er fortsat en lås: en anden session kan hverken reservere eller frigive
   det. Ejersessionen frigiver det ved sin næste aktivitet; ellers frigiver Christopher det efter afklaring.
-  `whois` og `list` viser `VINDUE UDLØBET …`.
+  `whois` og `list` viser `VINDUE UDLØBET …`. Reservationen er atomisk (`link`): af flere samtidige forsøg vinder
+  præcis ét.
+- **Frigivelse sletter kun den kontrollerede lås.** `release` omdøber låsefilen atomisk og sletter den kun, hvis
+  den har samme session og samme `createdAt` som ved kontrollen. En ny reservation, der er oprettet imens (efter en
+  manuel sletning eller af en forsinket, gentaget release), lægges tilbage uændret (exit 2 eller 14). Udskiftes
+  låsen to gange under frigivelsen, slettes intet, og den flyttede fil bevares til manuel afklaring (exit 9).
+  Gælder alle låse, ikke kun mergevinduer.
+- **Testparametre kun i testtilstand.** `-GhCommand`, `-WindowCommand` og `-WindowScript` findes til de simulerede
+  klienter i testene. En afvigende værdi kræver `LAERLIG_MERGE_PR_TEST_MODE=simulerede-klienter` og meldes som
+  `TESTTILSTAND`; uden den stopper værktøjet med exit 2 før ét eneste kald. Den normale kommando angiver ingen af dem.
 - **Grænse.** Låsene er frivillig koordinering på én maskine, ikke adgangskontrol (se `agent-coordination.md`):
-  den, der kan skrive låsefilen, kan også skrive tidspunkterne. Kontrollen forhindrer en glemt eller forældet
-  reservation i at blive brugt som autorisation, ikke en bevidst omgåelse. Tiden er maskinens ur.
+  den, der kan skrive låsefilen eller sætte miljøvariablen, kan også omgå kontrollen. Den forhindrer en glemt,
+  forældet eller fejlagtigt flyttet reservation i at blive brugt som autorisation, ikke en bevidst omgåelse.
+
+### Overgang for sessioner med en ældre claim.mjs
+
+Hver session kører `tools/agents/claim.mjs` fra sin egen checkout, så ældre versioner er i brug, til de har
+hentet main. Overgangen fejler lukket:
+
+1. **Før merge** gælder intet nyt: mergeværktøjet i den checkout, ejeren merger fra, er det gamle.
+2. **Efter merge** opdaterer ejeren den checkout, mergeværktøjet køres fra (i dag `C:\lw\f12d`, frakoblet HEAD), til
+   den nye main. Først da kontrolleres vinduet; mergeværktøj og `claim.mjs` tages altid fra samme checkout.
+3. **Eksisterende reservation:** en lås fra før ændringen har hverken tidspunkter eller `windowPr` →
+   `window-check` 13. Ejersessionen frigiver den og reserverer på ny med den nye version.
+4. **En ældre version, der reserverer**, skriver en lås uden tidsfelter → afvist af mergeværktøjet (13); intet merges
+   på den. En ældre version, der sender heartbeat, bevarer tidsfelterne uændret (den kopierer hele låsen). En ældre
+   version, der ændrer `pr`, gør vinduet ugyldigt (`windowPr`). En ældre `release` sletter uden identitetskontrol —
+   den risiko består, til sessionen bruger den nye version.
+5. **Anbefaling til sessionerne:** reservér, kontrollér og frigiv mergevinduet med
+   `node <mergeværktøjets checkout>/tools/agents/claim.mjs …`, ikke med en ældre kopi i en arbejds-worktree.
 
 ## Begrænsninger
 
@@ -122,8 +154,11 @@ stod i 84 timer uden merge.
   strict). Afbødning uden reservationssystem: vælg ikke runde timer, kør kontrollen igen ved hvert push og
   umiddelbart før mergeanbefalingen, og kør træ-testen lokalt mod `ExpectedMain` som en del af
   integrationsverifikationen.
-- **Senere integration i claim-protokollen (anbefaling, ikke gennemført):** `tools/agents/claim.mjs push-check` kan
-  importere `collisions()` og afvise et push med en ny exitkode, når branchen tilføjer en migration, der kolliderer
-  med en hentet branch. Kontrollen kører så automatisk i det trin, alle agenter allerede kører. Den forbliver et
-  øjebliksbillede og ikke en reservation. Det er en ændring i det fælles koordinationsværktøj, så den bør lande
-  som sin egen lille ændring, når #749 er merget.
+- **Integreret i claim-protokollen (2026-11-25):** `tools/agents/claim.mjs push-check` kører `checkBranch` som sit
+  fjerde krav. Kollision giver exit 10 og en git-fejl eller en ulæselig ref exit 11, og begge stopper pushet. En branch
+  uden tilføjede migrationer læser ingen refs. Kontrollen forbliver et øjebliksbillede og ikke en reservation.
+- **Mulig atomisk reservation (anbefaling, ikke gennemført):** den eksisterende D-nummer-reservation
+  (`tools/decisions/reserve.mjs`) er atomisk, fordi GitHub afviser at oprette et tag, der allerede findes, når det
+  pushes uden force. Samme mønster, et tag `migration-version/<14 cifre>` oprettet, før migrationsfilen committes, ville
+  lukke vinduet mellem to sessioner uden et nyt koordinationssystem. Det kræver en ændring af tag-praksis (og evt.
+  guard-reglerne for tag-push) og ejerens særskilte beslutning.

@@ -25,8 +25,11 @@
 //            7 ingen verificeret remote-SHA (kør `verify`) · 8 ALARM efter push: serverens gamle værdi var
 //            ikke den verificerede (en anden har ændret branchen i mellemtiden) ·
 //            9 KONFLIKT: modstridende låse (ny og gammel placering har forskellige ejere) ·
-//            10 mergevinduet er UDLØBET · 11 mergevinduet er ugyldigt (intet eller selvmodsigende tidsrum,
-//            forkert PR, ikke et mergevindue)
+//            10 MIGRATIONSKOLLISION: en migration, branchen tilføjer, deler version med en anden fil (dette træ
+//               eller en hentet origin-branch) · 11 migrationskontrollen kunne ikke gennemføres (git-fejl,
+//               ulæselig ref, manglende base) — fejler lukket, aldrig et stille ok ·
+//            12 mergevinduet er UDLØBET · 13 mergevinduet er ugyldigt (intet eller selvmodsigende tidsrum,
+//               forkert PR, ikke et mergevindue) · 14 låsen blev udskiftet mellem kontrol og frigivelse (intet slettet)
 //
 // Mergevinduer (branchnavne `merge-window/<base>`, fx merge-window/main) er tidsbegrænsede. `claim` registrerer
 // åbningstidspunkt og udløbstidspunkt eksplicit (windowOpenedAt/windowExpiresAt), højst WINDOW_MAX_MINUTES
@@ -38,10 +41,12 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, exists
 import { join, resolve } from "node:path";
 import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { checkBranch, describeCheck } from "../ci/migration-versions.mjs";
 
 export const EXIT = Object.freeze({
   OK: 0, USAGE: 1, OWNED_BY_OTHER: 2, UNCLAIMED: 3, DUPLICATE: 4, REMOTE_MOVED: 5, BROKEN: 6, NOT_VERIFIED: 7, PUSH_ALERT: 8,
-  CONFLICT: 9, WINDOW_EXPIRED: 10, WINDOW_INVALID: 11,
+  CONFLICT: 9, MIGRATION_COLLISION: 10, MIGRATION_ERROR: 11, WINDOW_EXPIRED: 12, WINDOW_INVALID: 13,
+  LOCK_REPLACED: 14,
 });
 export const DEFAULT_STALE_HOURS = 24;
 export const WINDOW_MAX_MINUTES = 120;
@@ -320,7 +325,14 @@ export function windowState(claim, { now = Date.now() } = {}) {
   if (!Number.isFinite(opened) || !Number.isFinite(expires)) return bad("intet registreret åbnings- og udløbstidspunkt (lås fra før tidsgrænsen)");
   if (expires <= opened) return bad("udløbet ligger ikke efter åbningen");
   if (expires - opened > WINDOW_MAX_MINUTES * 60_000) return bad(`tidsrummet er længere end ${WINDOW_MAX_MINUTES} min`);
-  if (opened > now + WINDOW_CLOCK_SKEW_MS) return bad("åbningstidspunktet ligger i fremtiden");
+  // windowPr skrives kun ved oprettelsen. Ældre versioner af værktøjet kan ændre `pr` (claim/heartbeat --pr) uden
+  // at kende vinduet; en sådan ændring gør vinduet ugyldigt i stedet for at flytte autorisationen til en anden PR.
+  if (!/^[1-9][0-9]{0,6}$/.test(String(claim.windowPr ?? ""))) return bad("intet registreret PR-nummer for vinduet (lås fra før tidsgrænsen)");
+  if (String(claim.pr ?? "") !== String(claim.windowPr)) return bad(`PR-feltet er ændret efter reservationen (reserveret til #${claim.windowPr}, nu #${claim.pr ?? "—"})`);
+  // Uret: et åbningstidspunkt mere end WINDOW_CLOCK_SKEW_MS ude i fremtiden betyder, at uret er stillet tilbage
+  // efter reservationen (eller at låsen er skrevet med et forkert ur) — ugyldigt. Stilles uret frem, udløber vinduet
+  // blot tidligere. Et ur stillet tilbage med mindre end WINDOW_CLOCK_SKEW_MS kan forlænge vinduet med højst så meget.
+  if (opened > now + WINDOW_CLOCK_SKEW_MS) return bad("åbningstidspunktet ligger i fremtiden (uret er stillet tilbage siden reservationen)");
   if (now >= expires) return { valid: false, expired: true, reason: `udløbet ${claim.windowExpiresAt}` };
   return { valid: true, expired: false, minutesLeft: Math.floor((expires - now) / 60_000) };
 }
@@ -337,7 +349,7 @@ export function windowCheck(dirs, { branch, pr }, { now = Date.now() } = {}) {
   const w = windowState(c, { now });
   if (w.expired) return { code: EXIT.WINDOW_EXPIRED, claim: c, reason: `mergevinduet ${w.reason} — ikke gyldigt som mergeautorisation` };
   if (!w.valid) return { code: EXIT.WINDOW_INVALID, claim: c, reason: `mergevinduet er ugyldigt: ${w.reason}` };
-  if (String(c.pr ?? "") !== String(pr)) return { code: EXIT.WINDOW_INVALID, claim: c, reason: `mergevinduet er reserveret til PR #${c.pr ?? "—"}, ikke #${pr}` };
+  if (String(c.windowPr) !== String(pr)) return { code: EXIT.WINDOW_INVALID, claim: c, reason: `mergevinduet er reserveret til PR #${c.windowPr}, ikke #${pr}` };
   return { code: EXIT.OK, claim: c, reason: `gyldigt mergevindue for PR #${pr}: åbnet ${c.windowOpenedAt}, udløber ${c.windowExpiresAt} (${w.minutesLeft} min tilbage)` };
 }
 
@@ -377,8 +389,13 @@ export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = 
   const f = claimFile(dir, branch);
   const stamp = new Date(now).toISOString();
   const fresh = { schema: SCHEMA, branch, session, createdAt: stamp, lastActivity: stamp };
-  if (minutes !== null) { fresh.windowOpenedAt = stamp; fresh.windowExpiresAt = new Date(now + minutes * 60_000).toISOString(); }
   for (const k of FIELDS) if (rest[k] !== undefined) fresh[k] = rest[k];
+  if (minutes !== null) {
+    fresh.pr = String(rest.pr);
+    fresh.windowPr = String(rest.pr);
+    fresh.windowOpenedAt = stamp;
+    fresh.windowExpiresAt = new Date(now + minutes * 60_000).toISOString();
+  }
   const tmp = tmpName(f);
   writeFileSync(tmp, JSON.stringify(fresh, null, 2) + "\n", "utf8");
   try {
@@ -396,7 +413,7 @@ export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = 
     // reserveres på ny, så åbningen altid er et eksplicit, nyt tidspunkt. En anden PR kræver også en ny reservation.
     const w = windowState(existing, { now });
     if (!w.valid) return { code: w.expired ? EXIT.WINDOW_EXPIRED : EXIT.WINDOW_INVALID, claim: existing };
-    if (String(existing.pr ?? "") !== String(rest.pr)) return { code: EXIT.WINDOW_INVALID, claim: existing };
+    if (String(existing.windowPr) !== String(rest.pr)) return { code: EXIT.WINDOW_INVALID, claim: existing };
   }
   return update(dir, f, existing, rest, now);
 }
@@ -426,17 +443,41 @@ export function heartbeat(dir, { branch, session, ...rest }, { now = Date.now() 
   if (r.code !== EXIT.OK) return r;
   // Et heartbeat på et mergevindue forlænger aldrig udløbet (update rører ikke window-felterne) og kan ikke
   // flytte vinduet til en anden PR.
-  if (isWindowBranch(branch) && rest.pr !== undefined && String(rest.pr) !== String(r.claim.pr ?? "")) {
+  if (isWindowBranch(branch) && rest.pr !== undefined && String(rest.pr) !== String(r.claim.windowPr ?? r.claim.pr ?? "")) {
     return { code: EXIT.WINDOW_INVALID, claim: r.claim };
   }
   return update(dir, claimFile(dir, branch), r.claim, rest, now);
 }
 
-export function release(dir, { branch, session }) {
+// Frigivelse sletter KUN den lås, der blev kontrolleret. Mellem kontrol og sletning kan låsen være udskiftet (en
+// forsinket eller gentaget release fra samme session, eller et menneske har slettet en forældet lås, og en anden
+// session har reserveret på ny). Derfor omdøbes filen atomisk til et unikt navn og læses: er det samme session OG
+// samme createdAt, slettes den; ellers lægges den tilbage uændret. Lykkes tilbagelægningen ikke, fordi en tredje
+// lås er oprettet imens, bevares den flyttede fil og rapporteres som KONFLIKT — intet slettes. `afterCheck` og
+// `afterMove` er kun testpunkter til at fremprovokere samtidigheden deterministisk.
+export function release(dir, { branch, session }, { afterCheck, afterMove } = {}) {
   const r = check(dir, { branch, session });
   if (r.code !== EXIT.OK) return r;
-  unlinkSync(claimFile(dir, branch));
-  return { code: EXIT.OK, claim: r.claim };
+  if (afterCheck) afterCheck();
+  const f = claimFile(dir, branch);
+  const moved = `${f}.release.${process.pid}.${Math.random().toString(36).slice(2)}`;
+  try { renameSync(f, moved); } catch (e) {
+    if (e.code === "ENOENT") return { code: EXIT.UNCLAIMED, claim: null, reason: "låsen forsvandt mellem kontrol og frigivelse — intet slettet" };
+    throw e;
+  }
+  let got = null;
+  try { got = parseClaim(moved, readFileSync(moved, "utf8"), branch); } catch { got = null; }
+  if (got && got.session === r.claim.session && got.createdAt === r.claim.createdAt) {
+    unlinkSync(moved);
+    return { code: EXIT.OK, claim: r.claim };
+  }
+  if (afterMove) afterMove();
+  try { linkSync(moved, f); unlinkSync(moved); } catch (e) {
+    if (e.code !== "EEXIST") throw e;
+    return { code: EXIT.CONFLICT, claim: got, reason: `låsen blev udskiftet to gange under frigivelsen; den udskiftede lås er bevaret i ${moved} — intet slettet, afklares manuelt` };
+  }
+  return { code: got && got.session !== session ? EXIT.OWNED_BY_OTHER : EXIT.LOCK_REPLACED, claim: got,
+    reason: "låsen blev udskiftet mellem kontrol og frigivelse — den nye lås er lagt tilbage uændret; intet slettet" };
 }
 
 // Alle låse. En ødelagt fil ødelægger ikke oversigten: den vises som { broken: true, file, error }.
@@ -497,10 +538,24 @@ export function verify(dir, { cwd, branch, session, remote = "origin", run = git
   return { ...update(dir, claimFile(dir, branch), r.claim, {}, now, { verifiedRemote: seen }), remoteSha: seen };
 }
 
-// Lige før push. Tre krav, alle skal holde:
+// Migrationsversioner (fjerde krav i push-check). Samme regel og samme kode som tools/ci/migration-versions.mjs:
+// de migrationer, HEAD tilføjer i forhold til <remote>/main, må ikke dele version med en anden fil i træet eller
+// på en hentet origin-branch. En branch uden supabase/migrations, eller uden tilføjede migrationer, læser ingen
+// refs. En git-fejl eller en ulæselig ref er MIGRATION_ERROR (fejler lukket). Et øjebliksbillede af hentede refs,
+// IKKE en reservation: to sessioner, der vælger samme version, før nogen har pushet, ser ikke hinanden.
+export function migrationGate({ cwd, branch, remote = "origin", run = git }) {
+  const r = checkBranch({ base: `${remote}/main`, head: "HEAD", self: branch, run: (args) => run(args, cwd), skipWithoutMigrations: true });
+  if (r.code === 0) return null;
+  const detail = describeCheck(r).join(" · ");
+  if (r.code === 1) return { code: EXIT.MIGRATION_COLLISION, migrations: r, reason: `migrationskollision — vælg en ubrugt version og omdøb: ${detail}` };
+  return { code: EXIT.MIGRATION_ERROR, migrations: r, reason: `migrationskontrollen kunne ikke gennemføres (${r.summary}) — hent (git fetch --prune ${remote}) og prøv igen; intet push: ${detail}` };
+}
+
+// Lige før push. Fire krav, alle skal holde:
 //   1) ejerskab;  2) en verificeret remote-SHA findes, og remote er PRÆCIS den nu (ikke blot en forfader:
 //   en tilbagerulning eller en fremmed commit, som agenten har trukket ind lokalt, ændrer remote-HEAD og
-//   stoppes her);  3) den verificerede SHA er indeholdt i HEAD, så en almindelig push er en fast-forward.
+//   stoppes her);  3) den verificerede SHA er indeholdt i HEAD, så en almindelig push er en fast-forward;
+//   4) migrationsversionerne er unikke (migrationGate) — også for en ny branch.
 export function pushCheck(dir, { cwd, branch, session, remote = "origin", run = git }) {
   const own = check(dir, { branch, session });
   if (own.code !== EXIT.OK) return { ...own, reason: own.claim ? "ejet af en anden session" : "ingen lås" };
@@ -512,12 +567,14 @@ export function pushCheck(dir, { cwd, branch, session, remote = "origin", run = 
     return { code: EXIT.REMOTE_MOVED, remoteSha: now, head,
       reason: `remote er ${now}, verificeret var ${verified} — en anden har pushet eller rullet tilbage; stop, gennemgå forskellen, ingen force` };
   }
-  if (now === ABSENT) return { code: EXIT.OK, remoteSha: now, head, reason: "ny branch på remote (verificeret fraværende)" };
-  if (now !== head) {
+  if (now !== ABSENT && now !== head) {
     try { run(["merge-base", "--is-ancestor", now, head], cwd); } catch {
       return { code: EXIT.REMOTE_MOVED, remoteSha: now, head, reason: `verificeret remote ${now} er ikke indeholdt i HEAD ${head} — en almindelig push ville blive afvist; ingen force` };
     }
   }
+  const mig = migrationGate({ cwd, branch, remote, run });
+  if (mig) return { ...mig, remoteSha: now, head };
+  if (now === ABSENT) return { code: EXIT.OK, remoteSha: now, head, reason: "ny branch på remote (verificeret fraværende)" };
   return { code: EXIT.OK, remoteSha: now, head, reason: "remote uændret siden verificering, fast-forward" };
 }
 
@@ -627,12 +684,12 @@ const USAGE = `Brug: node tools/agents/claim.mjs <kommando> [--flag værdi]
   (--session er valgfri: harnessens CLAUDE_CODE_SESSION_ID bruges; et afvigende --session afvises)
   claim       --branch B --task ID --purpose "…" [--worktree W] [--pr N] [--status …] [--next …]
               (merge-window/<base>: --pr kræves; [--window-minutes 1-120], standard 120; udløbet forlænges aldrig)
-  window-check --branch merge-window/<base> --pr N   (0 = gyldigt vindue for PR N; 3 = intet, 10 = udløbet,
-              11 = ugyldigt/anden PR; kræver ingen session og skriver intet — bruges af tools/merge/merge-pr.ps1)
+  window-check --branch merge-window/<base> --pr N   (0 = gyldigt vindue for PR N; 3 = intet, 12 = udløbet,
+              13 = ugyldigt/anden PR; kræver ingen session og skriver intet — bruges af tools/merge/merge-pr.ps1)
   check       --branch B            (0 = din, 2 = en andens, 3 = ingen lås, 6 = ødelagt, 9 = konflikt)
   heartbeat   --branch B [--status …] [--next …] [--tests …]
   verify      --branch B [--remote origin]   (registrér den remote-HEAD, du har gennemgået)
-  push-check  --branch B [--remote origin]   (0 = push uden force; 5/7/9 = stop)
+  push-check  --branch B [--remote origin]   (0 = push uden force; 5/7/9/10/11 = stop)
   after-push  --branch B --porcelain-file F  (output fra din egen git push --porcelain; 8 = ALARM)
   release     --branch B
   whois       --branch B                     (hvem ejer branchen, kører sessionen, hvilken terminal)
@@ -690,6 +747,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, cw
           r = cmd === "check" ? check(loc.dir, args) : heartbeat(loc.dir, args);
         }
         if (r.code === EXIT.OK) out(`${cmd}: ok — ${describe(r.claim, { staleHours })}`);
+        else if (r.reason) err(`${cmd}: STOP — ${r.reason}${r.claim ? ` · ${describe(r.claim, { staleHours })}` : ""}`);
         else if (r.code === EXIT.UNCLAIMED) err(`${cmd}: ingen lås på ${o.branch} — kør 'claim' før du skriver`);
         else if (r.code === EXIT.WINDOW_EXPIRED || r.code === EXIT.WINDOW_INVALID) {
           err(`${cmd}: STOP — ${describe(r.claim, { staleHours })}` +

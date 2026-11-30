@@ -3,7 +3,8 @@
 // Alt kører i midlertidige mapper med et fast ur; intet rører de rigtige låse eller GitHub.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { mkdtempSync, rmSync, readFileSync, writeFileSync, mkdirSync, readdirSync } from "node:fs";
+import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -191,4 +192,112 @@ test("CLI: window-check needs no session and writes nothing; --window-minutes on
     const c = JSON.parse(before);
     assert.equal(Date.parse(c.windowExpiresAt) - Date.parse(c.windowOpenedAt), 45 * MIN);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("windowPr is written once: an older claim.mjs that changes `pr` makes the window invalid instead of moving it", () => {
+  const dir = tmp();
+  try {
+    open(dir);
+    const c = readClaim(dir, W);
+    assert.equal(c.windowPr, "753");
+    // What an older tool version does on `claim --pr 759` / `heartbeat --pr 759`: it rewrites `pr`, keeps the rest.
+    writeFileSync(claimFile(dir, W), JSON.stringify({ ...c, pr: "759" }));
+    for (const pr of ["759", "753"]) {
+      const r = windowCheck(dirsOf(dir), { branch: W, pr }, { now: T0 + MIN });
+      assert.equal(r.code, EXIT.WINDOW_INVALID, pr);
+      assert.match(r.reason, /PR-feltet er ændret efter reservationen \(reserveret til #753, nu #759\)/);
+    }
+    writeFileSync(claimFile(dir, W), JSON.stringify({ ...c, windowPr: undefined }));
+    assert.match(windowCheck(dirsOf(dir), { branch: W, pr: "753" }, { now: T0 + MIN }).reason, /intet registreret PR-nummer for vinduet/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("system clock: set back after the reservation is refused; set forward only ends the window earlier", () => {
+  const dir = tmp();
+  try {
+    open(dir);
+    const back = windowCheck(dirsOf(dir), { branch: W, pr: "753" }, { now: T0 - 10 * MIN });
+    assert.equal(back.code, EXIT.WINDOW_INVALID);
+    assert.match(back.reason, /uret er stillet tilbage siden reservationen/);
+    assert.equal(windowCheck(dirsOf(dir), { branch: W, pr: "753" }, { now: T0 - 4 * MIN }).code, EXIT.OK,
+      "within the 5-minute tolerance the absolute expiry still applies (at most 5 min of extra real time)");
+    assert.equal(windowCheck(dirsOf(dir), { branch: W, pr: "753" }, { now: T0 + 121 * MIN }).code, EXIT.WINDOW_EXPIRED);
+    assert.equal(heartbeat(dir, { branch: W, session: "A" }, { now: T0 - 60 * MIN }).code, EXIT.OK, "a heartbeat under a wrong clock records activity…");
+    assert.equal(readClaim(dir, W).windowExpiresAt, "2026-11-30T10:00:00.000Z", "…but never moves the window");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("release deletes only the lock it checked: a new reservation made in between survives", () => {
+  const dir = tmp();
+  try {
+    // Another session reserves after a human removed A's stale lock, while A's release is in flight.
+    open(dir);
+    let fresh;
+    const r = release(dir, { branch: W, session: "A" }, { afterCheck: () => {
+      rmSync(claimFile(dir, W));
+      open(dir, { session: "B", pr: "762", now: T0 + 5 * MIN });
+      fresh = raw(dir);
+    } });
+    assert.equal(r.code, EXIT.OWNED_BY_OTHER);
+    assert.match(r.reason, /udskiftet mellem kontrol og frigivelse/);
+    assert.equal(raw(dir), fresh, "B's reservation is back, byte for byte");
+    assert.equal(windowCheck(dirsOf(dir), { branch: W, pr: "762" }, { now: T0 + 6 * MIN }).code, EXIT.OK);
+    // A delayed second release by the SAME session must not remove that session's newer reservation.
+    rmSync(claimFile(dir, W));
+    open(dir);
+    const again = release(dir, { branch: W, session: "A" }, { afterCheck: () => {
+      rmSync(claimFile(dir, W));
+      open(dir, { now: T0 + 30 * MIN });
+      fresh = raw(dir);
+    } });
+    assert.equal(again.code, EXIT.LOCK_REPLACED);
+    assert.equal(raw(dir), fresh);
+    // The lock vanished between check and release: nothing to delete, nothing invented.
+    const gone = release(dir, { branch: W, session: "A" }, { afterCheck: () => rmSync(claimFile(dir, W)) });
+    assert.equal(gone.code, EXIT.UNCLAIMED);
+    // Replaced twice (a third lock appears while the second is moved aside): nothing deleted, both kept.
+    open(dir);
+    let third;
+    const twice = release(dir, { branch: W, session: "A" }, {
+      afterCheck: () => { rmSync(claimFile(dir, W)); open(dir, { session: "B", pr: "762", now: T0 + MIN }); },
+      afterMove: () => { open(dir, { session: "C", pr: "759", now: T0 + 2 * MIN }); third = raw(dir); },
+    });
+    assert.equal(twice.code, EXIT.CONFLICT);
+    assert.equal(raw(dir), third, "the third lock is untouched");
+    const kept = readdirSync(dir).filter((f) => f.includes(".release."));
+    assert.equal(kept.length, 1, "the displaced second lock is kept for a human");
+    assert.equal(JSON.parse(readFileSync(join(dir, kept[0]), "utf8")).session, "B");
+    // The ordinary case still works.
+    rmSync(dir, { recursive: true, force: true }); mkdirSync(dir);
+    open(dir);
+    assert.equal(release(dir, { branch: W, session: "A" }).code, EXIT.OK);
+    assert.equal(readdirSync(dir).length, 0, "nothing left behind");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("concurrent reservations: of eight sessions racing for the window exactly one wins, with one window", async () => {
+  const dir = tmp();
+  try {
+    const MODULE = new URL("../../tools/agents/claim.mjs", import.meta.url).href;
+    const runs = await Promise.all([...Array(8).keys()].map((i) => new Promise((done) => {
+      const p = spawn(process.execPath, ["--input-type=module", "-e",
+        `const m = await import(${JSON.stringify(MODULE)}); process.stdout.write(String(m.claim(${JSON.stringify(dir)}, { branch: "${W}", session: "S${i}", task: "T", purpose: "p", pr: "${700 + i}" }).code));`]);
+      let o = ""; p.stdout.on("data", (d) => { o += d; }); p.on("close", () => done(o));
+    })));
+    assert.equal(runs.filter((c) => c === String(EXIT.OK)).length, 1, runs.join(","));
+    assert.equal(runs.filter((c) => c === String(EXIT.OWNED_BY_OTHER)).length, 7, runs.join(","));
+    const c = readClaim(dir, W);
+    assert.equal(c.windowPr, c.pr);
+    assert.equal(c.pr, String(700 + Number(c.session.slice(1))), "the winner's own PR, not a mix");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("every exit code is distinct — the window codes do not reuse the migration gate's 10/11 (#753)", () => {
+  const values = Object.values(EXIT);
+  assert.equal(new Set(values).size, values.length, JSON.stringify(EXIT));
+  assert.equal(EXIT.MIGRATION_COLLISION, 10);
+  assert.equal(EXIT.MIGRATION_ERROR, 11);
+  assert.equal(EXIT.WINDOW_EXPIRED, 12);
+  assert.equal(EXIT.WINDOW_INVALID, 13);
+  assert.equal(EXIT.LOCK_REPLACED, 14);
 });

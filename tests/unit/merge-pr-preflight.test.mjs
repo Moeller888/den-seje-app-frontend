@@ -56,7 +56,7 @@ function scenario(patch = {}) {
   return typeof patch === "function" ? (patch(base), base) : { ...base, ...patch };
 }
 
-function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT, windowScript = CLAIM } = {}) {
+function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT, windowScript = CLAIM, testMode = "simulerede-klienter", gh = FAKE, windowCommand = FAKE_WINDOW } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "merge-pr-"));
   try {
     const scFile = join(dir, "scenario.json");
@@ -64,10 +64,13 @@ function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, e
     const wlog = join(dir, "window.log");
     writeFileSync(scFile, JSON.stringify(sc));
     const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-      "-PrNumber", pr, "-ExpectedHead", head, "-ExpectedMain", main, "-GhCommand", FAKE,
-      "-WindowCommand", FAKE_WINDOW, "-WindowScript", windowScript, ...extra];
+      "-PrNumber", pr, "-ExpectedHead", head, "-ExpectedMain", main, "-GhCommand", gh,
+      "-WindowCommand", windowCommand, "-WindowScript", windowScript, ...extra];
     if (merge) args.push("-Merge");
-    const r = spawnSync(shell, args, { encoding: "utf8", env: { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log, FAKE_WINDOW_LOG: wlog } });
+    const env = { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log, FAKE_WINDOW_LOG: wlog };
+    delete env.LAERLIG_MERGE_PR_TEST_MODE;
+    if (testMode !== null) env.LAERLIG_MERGE_PR_TEST_MODE = testMode;
+    const r = spawnSync(shell, args, { encoding: "utf8", env });
     const lines = (f) => existsSync(f)
       ? readFileSync(f, "utf8").replace(/^﻿/, "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l.replace(/^﻿/, "")))
       : [];
@@ -188,14 +191,14 @@ for (const shell of SHELLS) {
   });
 
   test(`[${shell}] merge window: missing, expired, invalid or another PR's window stops before the merge`, () => {
-    for (const code of [3, 10, 11, 6, 9, 1]) {
+    for (const code of [3, 12, 13, 6, 9, 1]) {
       const r = run(shell, scenario({ windowExits: [code] }), { merge: true });
       stopsBeforeMerge(r, `AFVIG mergevindue: forventet 'gyldigt vindue på merge-window/main for PR #741 (exitkode 0)', observeret 'exitkode ${code}`);
     }
   });
 
   test(`[${shell}] merge window that expires during the preflight stops after the last main check, with no merge call`, () => {
-    const r = run(shell, scenario({ windowExits: [0, 10] }), { merge: true });
+    const r = run(shell, scenario({ windowExits: [0, 12] }), { merge: true });
     stopsBeforeMerge(r, "AFVIG mergevindue stadig gyldigt lige før merge");
     assert.ok(r.out.includes("STOP: mergevinduet er ikke længere gyldigt. Intet er merget."), r.out);
     assert.equal(r.windowCalls.length, 2);
@@ -206,6 +209,23 @@ for (const shell of SHELLS) {
     assert.equal(r.status, 2, r.out);
     assert.equal(r.calls.length, 0);
     assert.ok(r.out.includes("mergevinduets værktøj findes ikke"), r.out);
+  });
+
+  test(`[${shell}] the test harness cannot be used outside test mode: any simulated client without it stops before any call`, () => {
+    for (const testMode of [null, "", "1", "true", "SIMULEREDE-KLIENTER"]) {
+      const r = run(shell, scenario(), { merge: true, testMode });
+      assert.equal(r.status, 2, `${JSON.stringify(testMode)}: ${r.out}`);
+      assert.equal(r.calls.length, 0, "no gh call");
+      assert.equal(r.windowCalls.length, 0, "no window call");
+      assert.ok(r.out.includes("testparametre uden testtilstand"), r.out);
+    }
+    // One override at a time is enough to stop: the fake window alone, with the real gh and the real claim.mjs.
+    const onlyWindow = run(shell, scenario(), { merge: true, testMode: null, gh: "gh" });
+    assert.equal(onlyWindow.status, 2, onlyWindow.out);
+    assert.ok(onlyWindow.out.includes(`WindowCommand '${FAKE_WINDOW}'`), onlyWindow.out);
+    assert.ok(!onlyWindow.out.includes("GhCommand"), "gh is at its default here");
+    const r = run(shell, scenario(), { merge: true });
+    assert.ok(r.out.includes("TESTTILSTAND: simulerede klienter"), "test mode is announced");
   });
 
   test(`[${shell}] a failing merge call exits 3; deviating merge parents or a deleted branch exit 4`, () => {
