@@ -66,7 +66,8 @@ test("extra parallel runs of a manual dispatch must pass too; an advisory lane i
 });
 
 test("the job list parser fails loud on malformed input", () => {
-  assert.deepEqual(parseJobs('{"name":"a","status":"completed","conclusion":"success"}\n\n'), [job("a")]);
+  assert.deepEqual(parseJobs('{"name":"a","status":"completed","conclusion":"success"}\n\n'), [{ ...job("a"), run_id: null }]);
+  assert.deepEqual(parseJobs('{"name":"a","status":"completed","conclusion":"success","run_id":42}'), [{ ...job("a"), run_id: 42 }]);
   assert.throws(() => parseJobs("{not json}"), /line 1 is not JSON/);
   assert.throws(() => parseJobs('{"status":"completed"}'), /line 1 has no job name/);
   assert.throws(() => parseJobs("null"), /line 1 has no job name/);
@@ -89,6 +90,44 @@ test("the command line: exit 0 on a green run, 1 on a red one, on unreadable inp
     writeFileSync(f, "garbage");
     assert.equal(spawnSync(process.execPath, [SCRIPT, f, "success", "success"], { encoding: "utf8" }).status, 1);
     assert.equal(spawnSync(process.execPath, [SCRIPT], { encoding: "utf8" }).status, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// Workflow-trin 1 (ordre 2026-11-30, punkt B): the list must come from THIS workflow run. The workflow passes
+// github.run_id; every job must carry exactly that run_id, so a list from another run, a list without run ids or
+// an invalid expected id fails closed. A docs-only change (lanes conclude success with their steps skipped) passes.
+test("the job list must come from this run: a foreign, missing or invalid run id fails; docs-only passes", () => {
+  const RUN = 46477165612;
+  const mine = () => green().map((j) => ({ ...j, run_id: RUN }));
+  assert.deepEqual(checkLanes(mine(), { runId: String(RUN) }), { ok: true, problems: [], notes: [] });
+  for (const [jobs, runId, re] of [
+    [mine().map((j, i) => (i === 1 ? { ...j, run_id: RUN - 1 } : j)), String(RUN), /job fra en anden kørsel eller uden run id — isolated-e2e \(run 1\): run_id 46477165611/],
+    [green(), String(RUN), /run_id mangler/],
+    [mine(), "", /forventet run id er ugyldigt: tomt/],
+    [mine(), "abc", /forventet run id er ugyldigt: abc/],
+    [mine(), "0", /forventet run id er ugyldigt: 0/],
+    [[], String(RUN), /ingen jobs i kørslen/],
+  ]) {
+    const r = checkLanes(jobs, { runId });
+    assert.equal(r.ok, false, `${runId} ${JSON.stringify(jobs)}`);
+    assert.match(r.problems.join(" | "), re);
+  }
+  // An incomplete API response (a page without the lanes) is refused by name, run id or not.
+  const partial = mine().filter((j) => !REQUIRED_LANES.includes(j.name));
+  assert.match(checkLanes(partial, { runId: String(RUN) }).problems.join(" | "), /påkrævet bane mangler/);
+  // Docs-only: every lane job concludes success (its steps are skipped, the job is not), so the check passes.
+  assert.equal(checkLanes(mine(), { runId: String(RUN), plan: "success", lanes: "success" }).ok, true);
+  // The command line takes the run id as the fourth argument.
+  const dir = mkdtempSync(join(tmpdir(), "require-all-lanes-run-"));
+  try {
+    const f = join(dir, "jobs.ndjson");
+    writeFileSync(f, mine().map((j) => JSON.stringify(j)).join("\n"));
+    assert.equal(spawnSync(process.execPath, [SCRIPT, f, "success", "success", String(RUN)], { encoding: "utf8" }).status, 0);
+    const other = spawnSync(process.execPath, [SCRIPT, f, "success", "success", String(RUN + 1)], { encoding: "utf8" });
+    assert.equal(other.status, 1);
+    assert.match(other.stderr, /job fra en anden kørsel/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -117,11 +156,18 @@ test("the proposal patch adds exactly this check: always(), actions: read, the l
     /^\+    if: always\(\)$/m,
     /^\+      actions: read$/m,
     /jobs\?filter=latest/,
-    /node tests\/isolated\/require-all-lanes\.mjs jobs\.ndjson "\$PLAN" "\$LANES"/,
+    /^\+          RUN_ID: \$\{\{ github\.run_id \}\}$/m,
+    /-q '\.jobs\[\] \| \{name, status, conclusion, run_id\}'/,
+    /node tests\/isolated\/require-all-lanes\.mjs jobs\.ndjson "\$PLAN" "\$LANES" "\$RUN_ID"/,
   ]) assert.match(PATCH, re);
   // Once the patch is applied, the workflow must keep the same wiring.
   if (/^  isolated-e2e-all:$/m.test(WORKFLOW)) {
     assert.match(WORKFLOW, /node tests\/isolated\/require-all-lanes\.mjs/);
     assert.match(WORKFLOW, /needs: \[plan, isolated-e2e\]\n    if: always\(\)/);
+    // This run's own job list, checked against this run's id.
+    assert.match(WORKFLOW, /RUN_ID: \$\{\{ github\.run_id \}\}\n/);
+    assert.match(WORKFLOW, /actions\/runs\/\$\{\{ github\.run_id \}\}\/jobs\?filter=latest/);
+    assert.match(WORKFLOW, /-q '\.jobs\[\] \| \{name, status, conclusion, run_id\}' > jobs\.ndjson/);
+    assert.match(WORKFLOW, /require-all-lanes\.mjs jobs\.ndjson "\$PLAN" "\$LANES" "\$RUN_ID"/);
   }
 });
