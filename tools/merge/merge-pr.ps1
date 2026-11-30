@@ -93,12 +93,27 @@ $overridden = @()
 if ($GhCommand -cne 'gh') { $overridden += "GhCommand '$GhCommand'" }
 if ($WindowCommand -cne 'node') { $overridden += "WindowCommand '$WindowCommand'" }
 if ($WindowScript -cne $defaultWindowScript) { $overridden += "WindowScript '$WindowScript'" }
+# En simuleret klient er en fil, der bærer markøren nedenfor i sine første linjer. Testtilstand kræver, at BÅDE
+# gh og vindueskontrollen er simulerede (ingen blanding af en simuleret og en rigtig klient), og fjerner gh's
+# adgang for denne proces: tom konfigurationsmappe og ingen tokens, så selv en rigtig gh ikke kan autentificere.
+function Test-SimulatedClient([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+  $head = @(Get-Content -LiteralPath $Path -TotalCount 5 -Encoding UTF8)
+  return (@($head | Where-Object { $_ -match '^\s*#\s*LAERLIG-SIMULERET-KLIENT\s*$' }).Count -eq 1)
+}
 if ($overridden.Count -gt 0) {
-  if ($env:LAERLIG_MERGE_PR_TEST_MODE -ceq 'simulerede-klienter') {
-    Write-Host ("TESTTILSTAND: simulerede klienter ({0}) - kun til tests, aldrig til en rigtig merge" -f ($overridden -join ', ')) -ForegroundColor Yellow
-  } else {
+  if ($env:LAERLIG_MERGE_PR_TEST_MODE -cne 'simulerede-klienter') {
     $usage.Add(("testparametre uden testtilstand: {0}. Den normale procedure bruger standardværdierne (gh, node og tools/agents/claim.mjs fra samme checkout)" -f ($overridden -join ', ')))
+  } elseif (-not (Test-SimulatedClient $GhCommand) -or -not (Test-SimulatedClient $WindowCommand)) {
+    $usage.Add("testtilstand kræver simulerede klienter for BÅDE gh og vindueskontrollen (filer med markøren LAERLIG-SIMULERET-KLIENT); observeret GhCommand '$GhCommand', WindowCommand '$WindowCommand'")
+  } else {
+    # En sti, der ikke findes: en rigtig gh finder ingen login dér.
+    $env:GH_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) ('merge-pr-testtilstand-uden-login-' + [guid]::NewGuid().ToString('N'))
+    foreach ($v in 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN') { Remove-Item -LiteralPath "Env:$v" -ErrorAction SilentlyContinue }
+    Write-Host ("TESTTILSTAND: simulerede klienter ({0}); gh-adgang fjernet for processen - kun til tests, aldrig til en rigtig merge" -f ($overridden -join ', ')) -ForegroundColor Yellow
   }
+} elseif ($env:LAERLIG_MERGE_PR_TEST_MODE) {
+  $usage.Add("LAERLIG_MERGE_PR_TEST_MODE er sat, men ingen simulerede klienter er angivet: en rigtig merge køres aldrig i testtilstand")
 }
 if ($null -eq (Get-Command $WindowCommand -ErrorAction SilentlyContinue)) { $usage.Add("mergevinduets kontrol '$WindowCommand' blev ikke fundet") }
 if (-not (Test-Path -LiteralPath $WindowScript -PathType Leaf)) { $usage.Add("mergevinduets værktøj findes ikke: '$WindowScript'") }

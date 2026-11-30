@@ -29,7 +29,8 @@
 //               eller en hentet origin-branch) · 11 migrationskontrollen kunne ikke gennemføres (git-fejl,
 //               ulæselig ref, manglende base) — fejler lukket, aldrig et stille ok ·
 //            12 mergevinduet er UDLØBET · 13 mergevinduet er ugyldigt (intet eller selvmodsigende tidsrum,
-//               forkert PR, ikke et mergevindue) · 14 låsen blev udskiftet mellem kontrol og frigivelse (intet slettet)
+//               forkert PR, ikke et mergevindue) · 14 låsen er udskiftet med en nyere reservation siden den blev læst
+//               (intet skrevet eller slettet) · 15 låseoperationen er optaget (mutex; intet ændret)
 //
 // Mergevinduer (branchnavne `merge-window/<base>`, fx merge-window/main) er tidsbegrænsede. `claim` registrerer
 // åbningstidspunkt og udløbstidspunkt eksplicit (windowOpenedAt/windowExpiresAt), højst WINDOW_MAX_MINUTES
@@ -37,21 +38,26 @@
 // (det overtages ikke af nogen), men `window-check` — som mergeværktøjet kalder — accepterer det ikke som
 // mergeautorisation. Det frigives af ejeren (eller af Christopher efter afklaring) og reserveres på ny.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, existsSync, renameSync, linkSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, existsSync, renameSync, linkSync, openSync, writeSync, closeSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { homedir } from "node:os";
+import { homedir, uptime } from "node:os";
 import { fileURLToPath } from "node:url";
 import { checkBranch, describeCheck } from "../ci/migration-versions.mjs";
 
 export const EXIT = Object.freeze({
   OK: 0, USAGE: 1, OWNED_BY_OTHER: 2, UNCLAIMED: 3, DUPLICATE: 4, REMOTE_MOVED: 5, BROKEN: 6, NOT_VERIFIED: 7, PUSH_ALERT: 8,
   CONFLICT: 9, MIGRATION_COLLISION: 10, MIGRATION_ERROR: 11, WINDOW_EXPIRED: 12, WINDOW_INVALID: 13,
-  LOCK_REPLACED: 14,
+  LOCK_REPLACED: 14, LOCK_BUSY: 15,
 });
 export const DEFAULT_STALE_HOURS = 24;
 export const WINDOW_MAX_MINUTES = 120;
-// Tilladt urforskydning: et åbningstidspunkt mere end så langt ude i fremtiden er selvmodsigende.
-const WINDOW_CLOCK_SKEW_MS = 5 * 60_000;
+// Mergevinduets tid måles på maskinens MONOTONE oppetid (os.uptime(): på Windows GetTickCount64-familien — fælles for
+// alle processer på maskinen og upåvirket af, at systemuret stilles). Vægur-tidspunkterne (windowOpenedAt/
+// windowExpiresAt) står i låsen for mennesker og krydskontrolleres: afviger vægurets forløbne tid fra den monotone
+// med mere end WINDOW_CLOCK_TOLERANCE_MS, er uret stillet (frem eller tilbage) — vinduet er ugyldigt. En oppetid, der
+// er mindre end ved åbningen, betyder genstart — ugyldigt.
+export const WINDOW_CLOCK_TOLERANCE_MS = 2 * 60_000;
+export const machineUptime = () => uptime();
 export const isWindowBranch = (branch) => typeof branch === "string" && /^merge-window\/[A-Za-z0-9._-]+$/.test(branch);
 export const ABSENT = "absent"; // verificeret: branchen findes ikke på remote
 const SCHEMA = 1;
@@ -298,13 +304,13 @@ export function ageHours(claim, now = Date.now()) {
   return Number.isFinite(t) ? (now - t) / 3_600_000 : Infinity;
 }
 
-export function describe(claim, { now = Date.now(), staleHours = DEFAULT_STALE_HOURS } = {}) {
+export function describe(claim, { now = Date.now(), staleHours = DEFAULT_STALE_HOURS, uptime: up = machineUptime() } = {}) {
   if (claim.broken) return `${claim.file}: ${claim.error}`;
   const h = ageHours(claim, now);
   const stale = h > staleHours;
   let win = "";
   if (isWindowBranch(claim.branch)) {
-    const w = windowState(claim, { now });
+    const w = windowState(claim, { now, uptime: up });
     win = w.valid
       ? `, vindue åbnet ${claim.windowOpenedAt}, udløber ${claim.windowExpiresAt} (${w.minutesLeft} min tilbage)`
       : `, VINDUE ${w.expired ? `UDLØBET ${claim.windowExpiresAt}` : `UGYLDIGT (${w.reason})`} — ingen mergeautorisation; frigiv og reservér på ny`;
@@ -317,7 +323,7 @@ export function describe(claim, { now = Date.now(), staleHours = DEFAULT_STALE_H
 
 // Mergevinduets tilstand ud fra låsens EGNE felter. Fejler lukket: et manglende, ulæseligt eller selvmodsigende
 // tidsrum er ugyldigt, aldrig "uden udløb". Ændrer intet.
-export function windowState(claim, { now = Date.now() } = {}) {
+export function windowState(claim, { now = Date.now(), uptime: up = machineUptime() } = {}) {
   const bad = (reason) => ({ valid: false, expired: false, reason });
   if (!claim || !isWindowBranch(claim.branch)) return bad("ikke et mergevindue");
   const opened = Date.parse(claim.windowOpenedAt ?? "");
@@ -329,24 +335,33 @@ export function windowState(claim, { now = Date.now() } = {}) {
   // at kende vinduet; en sådan ændring gør vinduet ugyldigt i stedet for at flytte autorisationen til en anden PR.
   if (!/^[1-9][0-9]{0,6}$/.test(String(claim.windowPr ?? ""))) return bad("intet registreret PR-nummer for vinduet (lås fra før tidsgrænsen)");
   if (String(claim.pr ?? "") !== String(claim.windowPr)) return bad(`PR-feltet er ændret efter reservationen (reserveret til #${claim.windowPr}, nu #${claim.pr ?? "—"})`);
-  // Uret: et åbningstidspunkt mere end WINDOW_CLOCK_SKEW_MS ude i fremtiden betyder, at uret er stillet tilbage
-  // efter reservationen (eller at låsen er skrevet med et forkert ur) — ugyldigt. Stilles uret frem, udløber vinduet
-  // blot tidligere. Et ur stillet tilbage med mindre end WINDOW_CLOCK_SKEW_MS kan forlænge vinduet med højst så meget.
-  if (opened > now + WINDOW_CLOCK_SKEW_MS) return bad("åbningstidspunktet ligger i fremtiden (uret er stillet tilbage siden reservationen)");
+  // Monoton tid (se WINDOW_CLOCK_TOLERANCE_MS). Udløbet afgøres af den monotone tid; vægurets tid kan aldrig
+  // forlænge vinduet, kun gøre det ugyldigt eller udløbe det tidligere.
+  const upOpen = claim.windowUptimeAtOpen;
+  if (typeof upOpen !== "number" || !Number.isFinite(upOpen) || upOpen < 0) return bad("ingen monoton åbningstid registreret (lås fra før den monotone kontrol)");
+  if (typeof up !== "number" || !Number.isFinite(up) || up < 0) return bad("maskinens monotone oppetid kan ikke læses");
+  const mono = (up - upOpen) * 1000;
+  if (mono < 0) return bad("maskinen er genstartet siden reservationen (oppetiden er mindre end ved åbningen)");
+  const duration = expires - opened;
+  if (mono >= duration) return { valid: false, expired: true, reason: `udløbet efter ${Math.floor(duration / 60_000)} min monoton tid (vægur: ${claim.windowExpiresAt})` };
+  const wall = now - opened;
+  if (Math.abs(wall - mono) > WINDOW_CLOCK_TOLERANCE_MS) {
+    return bad(`systemuret er stillet ${wall < mono ? "tilbage" : "frem"} siden reservationen (vægur ${Math.round(wall / 60_000)} min, monoton tid ${Math.round(mono / 60_000)} min)`);
+  }
   if (now >= expires) return { valid: false, expired: true, reason: `udløbet ${claim.windowExpiresAt}` };
-  return { valid: true, expired: false, minutesLeft: Math.floor((expires - now) / 60_000) };
+  return { valid: true, expired: false, minutesLeft: Math.floor((duration - mono) / 60_000) };
 }
 
 // Mergeværktøjets kontrol: er der et GYLDIGT vindue for netop denne PR? Kræver ingen session (ejeren kører
 // mergeværktøjet uden for Claude Code) og skriver intet.
-export function windowCheck(dirs, { branch, pr }, { now = Date.now() } = {}) {
+export function windowCheck(dirs, { branch, pr }, { now = Date.now(), uptime: up = machineUptime() } = {}) {
   if (!isWindowBranch(branch)) return { code: EXIT.WINDOW_INVALID, reason: `${branch} er ikke et mergevindue (merge-window/<base>)` };
   if (!/^[1-9][0-9]{0,6}$/.test(String(pr ?? ""))) return { code: EXIT.USAGE, reason: "--pr skal være et positivt heltal" };
   const loc = locate(dirs, branch);
   if (loc.conflict) return { code: EXIT.CONFLICT, reason: `KONFLIKT: to ejere (${loc.shared.session} / ${loc.legacy.session})` };
   if (!loc.claim) return { code: EXIT.UNCLAIMED, reason: `${branch}: intet mergevindue er reserveret` };
   const c = loc.claim;
-  const w = windowState(c, { now });
+  const w = windowState(c, { now, uptime: up });
   if (w.expired) return { code: EXIT.WINDOW_EXPIRED, claim: c, reason: `mergevinduet ${w.reason} — ikke gyldigt som mergeautorisation` };
   if (!w.valid) return { code: EXIT.WINDOW_INVALID, claim: c, reason: `mergevinduet er ugyldigt: ${w.reason}` };
   if (String(c.windowPr) !== String(pr)) return { code: EXIT.WINDOW_INVALID, claim: c, reason: `mergevinduet er reserveret til PR #${c.windowPr}, ikke #${pr}` };
@@ -357,19 +372,70 @@ const tmpName = (file) => `${file}.${process.pid}.${Math.random().toString(36).s
 
 // Opdatering af en EKSISTERENDE lås: skriv hele indholdet til en midlertidig fil og omdøb den. En læser ser
 // enten den gamle eller den nye fil, aldrig en halv.
+// Windows: rename fejler med EPERM/EACCES/EBUSY, mens en læser (check, whois, window-check — uden mutex) har målfilen
+// åben et øjeblik. Kort, begrænset genforsøg; lykkes det ikke, fejler operationen synligt, og den midlertidige fil
+// fjernes (låsen er uændret).
 function replaceClaim(file, obj) {
   const tmp = tmpName(file);
   writeFileSync(tmp, JSON.stringify(obj, null, 2) + "\n", "utf8");
-  renameSync(tmp, file);
+  for (let i = 0; ; i++) {
+    try { renameSync(tmp, file); return; } catch (e) {
+      if (!["EPERM", "EACCES", "EBUSY"].includes(e.code) || i >= 40) { try { unlinkSync(tmp); } catch { /* væk */ } throw e; }
+      pause(25);
+    }
+  }
 }
 
 const FIELDS = ["task", "purpose", "worktree", "pr", "status", "next", "blockedBy", "needsApproval", "tests", "sessionName"];
+
+// ── Fælles serialisering af alle skrivende låseoperationer ───────────────────────────────────────────────────
+// claim, heartbeat, release, verify og after-push på samme branch kører én ad gangen på hele maskinen: hver tager
+// først mutex-filen "<lås>.mutex", som oprettes eksklusivt (O_CREAT|O_EXCL — atomisk på tværs af processer) og
+// fjernes igen bagefter. Inden for mutexen er "læs → kontrollér → skriv/slet" ét skridt for alle operationer i
+// denne version: en frigivelse kan ikke slette en reservation, der er oprettet imens, og et heartbeat kan ikke
+// overskrive en nyere reservation. Låsestien fremstår aldrig ledig, mens en lås findes (release sletter direkte,
+// uden midlertidig omdøbning). Læsere (check, whois, list, window-check) tager ingen mutex: skrivninger er atomiske
+// (link/rename). Fejler lukket: er mutexen optaget længere end timeoutMs, stopper operationen med LOCK_BUSY og
+// skriver intet. En mutex efterladt af et nedbrud overtages ALDRIG automatisk; den fjernes manuelt efter afklaring
+// (fejlteksten viser holderen). Ældre versioner af claim.mjs kender ikke mutexen — se overgangsproceduren.
+export const MUTEX_TIMEOUT_MS = 3000;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+export const mutexFile = (dir, branch) => `${claimFile(dir, branch)}.mutex`;
+
+export function serialize(dir, branch, fn, { timeoutMs = MUTEX_TIMEOUT_MS, inside, holder = "" } = {}) {
+  mkdirSync(dir, { recursive: true });
+  const m = mutexFile(dir, branch);
+  const start = Date.now();
+  let fd = null;
+  for (;;) {
+    try { fd = openSync(m, "wx"); break; } catch (e) {
+      // Windows: en mutex, der netop er ved at blive slettet ("delete pending"), giver EPERM/EACCES/EBUSY i stedet
+      // for EEXIST — den er stadig optaget.
+      if (!["EEXIST", "EPERM", "EACCES", "EBUSY"].includes(e.code)) throw e;
+      if (Date.now() - start >= timeoutMs) {
+        let who = "ukendt";
+        try { who = readFileSync(m, "utf8").trim() || "tom fil"; } catch { /* forsvundet imens */ }
+        return { code: EXIT.LOCK_BUSY, claim: null,
+          reason: `låseoperationen på ${branch} er optaget (${m}: ${who}) — intet ændret; prøv igen om lidt. Ligger filen tilbage efter et nedbrud, fjernes den manuelt efter afklaring` };
+      }
+      pause(25);
+    }
+  }
+  try {
+    try { writeSync(fd, JSON.stringify({ pid: process.pid, at: new Date().toISOString(), holder })); } finally { closeSync(fd); }
+    if (inside) inside();
+    return fn();
+  } finally {
+    try { unlinkSync(m); } catch { /* allerede væk */ }
+  }
+}
 
 // Opretter låsen atomisk MED indhold: den midlertidige fil skrives færdig og linkes derefter til det
 // endelige navn (link fejler med EEXIST, hvis låsen findes). Et nedbrud før linket efterlader kun en .tmp-fil
 // — aldrig en tom lås. Findes låsen: samme session = fornyelse, anden session = afvisning.
 // Mergevinduer: åbning = oprettelsen, udløb = åbning + windowMinutes (standard og maksimum WINDOW_MAX_MINUTES).
-// Begge tidspunkter skrives kun her, ved oprettelsen; en fornyet claim eller et heartbeat rører dem aldrig.
+// Tidspunkterne, den monotone åbningstid og windowPr skrives kun her, ved oprettelsen; en fornyet claim eller et
+// heartbeat rører dem aldrig.
 export function windowMinutesOf(branch, value) {
   if (!isWindowBranch(branch)) {
     if (value !== undefined) throw new UsageError("--window-minutes gælder kun mergevinduer (merge-window/<base>)");
@@ -381,52 +447,58 @@ export function windowMinutesOf(branch, value) {
   return n;
 }
 
-export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = Date.now() } = {}) {
+export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = Date.now(), uptime: up = machineUptime(), mutex } = {}) {
   if (!session) throw new UsageError("--session mangler");
   const minutes = windowMinutesOf(branch, windowMinutes);
   if (isWindowBranch(branch) && !/^[1-9][0-9]{0,6}$/.test(String(rest.pr ?? ""))) throw new UsageError("et mergevindue kræver --pr <nummer>");
-  mkdirSync(dir, { recursive: true });
+  if (minutes !== null && (typeof up !== "number" || !Number.isFinite(up) || up < 0)) throw new UsageError("maskinens monotone oppetid kan ikke læses — mergevinduet reserveres ikke");
   const f = claimFile(dir, branch);
-  const stamp = new Date(now).toISOString();
-  const fresh = { schema: SCHEMA, branch, session, createdAt: stamp, lastActivity: stamp };
-  for (const k of FIELDS) if (rest[k] !== undefined) fresh[k] = rest[k];
-  if (minutes !== null) {
-    fresh.pr = String(rest.pr);
-    fresh.windowPr = String(rest.pr);
-    fresh.windowOpenedAt = stamp;
-    fresh.windowExpiresAt = new Date(now + minutes * 60_000).toISOString();
-  }
-  const tmp = tmpName(f);
-  writeFileSync(tmp, JSON.stringify(fresh, null, 2) + "\n", "utf8");
-  try {
-    linkSync(tmp, f);
-    return { code: EXIT.OK, claim: fresh, created: true };
-  } catch (e) {
-    if (e.code !== "EEXIST") throw e;
-  } finally {
-    try { unlinkSync(tmp); } catch { /* allerede væk */ }
-  }
-  const existing = readClaim(dir, branch);
-  if (existing.session !== session) return { code: EXIT.OWNED_BY_OTHER, claim: existing };
-  if (isWindowBranch(branch)) {
-    // Samme session: tidsrummet bevares. Et udløbet eller ugyldigt vindue fornyes ikke — det frigives og
-    // reserveres på ny, så åbningen altid er et eksplicit, nyt tidspunkt. En anden PR kræver også en ny reservation.
-    const w = windowState(existing, { now });
-    if (!w.valid) return { code: w.expired ? EXIT.WINDOW_EXPIRED : EXIT.WINDOW_INVALID, claim: existing };
-    if (String(existing.windowPr) !== String(rest.pr)) return { code: EXIT.WINDOW_INVALID, claim: existing };
-  }
-  return update(dir, f, existing, rest, now);
+  return serialize(dir, branch, () => {
+    const stamp = new Date(now).toISOString();
+    const fresh = { schema: SCHEMA, branch, session, createdAt: stamp, lastActivity: stamp };
+    for (const k of FIELDS) if (rest[k] !== undefined) fresh[k] = rest[k];
+    if (minutes !== null) {
+      fresh.pr = String(rest.pr);
+      fresh.windowPr = String(rest.pr);
+      fresh.windowOpenedAt = stamp;
+      fresh.windowExpiresAt = new Date(now + minutes * 60_000).toISOString();
+      fresh.windowUptimeAtOpen = up;
+    }
+    const tmp = tmpName(f);
+    writeFileSync(tmp, JSON.stringify(fresh, null, 2) + "\n", "utf8");
+    try {
+      linkSync(tmp, f);
+      return { code: EXIT.OK, claim: fresh, created: true };
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+    } finally {
+      try { unlinkSync(tmp); } catch { /* allerede væk */ }
+    }
+    const existing = readClaim(dir, branch);
+    if (existing.session !== session) return { code: EXIT.OWNED_BY_OTHER, claim: existing };
+    if (isWindowBranch(branch)) {
+      // Samme session: tidsrummet bevares. Et udløbet eller ugyldigt vindue fornyes ikke — det frigives og
+      // reserveres på ny, så åbningen altid er et eksplicit, nyt tidspunkt. En anden PR kræver også en ny reservation.
+      const w = windowState(existing, { now, uptime: up });
+      if (!w.valid) return { code: w.expired ? EXIT.WINDOW_EXPIRED : EXIT.WINDOW_INVALID, claim: existing };
+      if (String(existing.windowPr) !== String(rest.pr)) return { code: EXIT.WINDOW_INVALID, claim: existing };
+    }
+    return update(dir, f, existing, rest, now);
+  }, { ...mutex, holder: `claim ${session}` });
 }
 
-// Genlæser låsen umiddelbart før omdøbningen og opgiver, hvis ejeren er skiftet imens. Vinduet mellem
-// genlæsning og rename er ikke nul (se dokumentationen), men et ejerskifte kræver, at et menneske har
-// slettet låsen manuelt — værktøjet selv sletter kun sin egen.
+// Skriver en ny version af en lås, men kun hvis det stadig er PRÆCIS den lås, kalderen har læst (samme session og
+// samme createdAt). Kaldes inden for serialize(); en ældre claim.mjs uden mutex kan stadig skrive imellem — så
+// opdages en udskiftning her (LOCK_REPLACED), en ny ejer (OWNED_BY_OTHER) eller en forsvundet lås (UNCLAIMED).
 export function update(dir, file, current, fields, now, extra = {}) {
   const next = { ...current, ...extra, lastActivity: new Date(now).toISOString() };
   for (const k of FIELDS) if (fields[k] !== undefined) next[k] = fields[k];
   const again = readClaim(dir, current.branch);
   if (!again || again.session !== current.session) {
     return { code: again ? EXIT.OWNED_BY_OTHER : EXIT.UNCLAIMED, claim: again };
+  }
+  if (again.createdAt !== current.createdAt) {
+    return { code: EXIT.LOCK_REPLACED, claim: again, reason: "låsen er udskiftet med en nyere reservation siden den blev læst — intet skrevet" };
   }
   replaceClaim(file, next);
   return { code: EXIT.OK, claim: next, created: false };
@@ -438,46 +510,32 @@ export function check(dir, { branch, session }) {
   return { code: c.session === session ? EXIT.OK : EXIT.OWNED_BY_OTHER, claim: c };
 }
 
-export function heartbeat(dir, { branch, session, ...rest }, { now = Date.now() } = {}) {
-  const r = check(dir, { branch, session });
-  if (r.code !== EXIT.OK) return r;
-  // Et heartbeat på et mergevindue forlænger aldrig udløbet (update rører ikke window-felterne) og kan ikke
-  // flytte vinduet til en anden PR.
-  if (isWindowBranch(branch) && rest.pr !== undefined && String(rest.pr) !== String(r.claim.windowPr ?? r.claim.pr ?? "")) {
-    return { code: EXIT.WINDOW_INVALID, claim: r.claim };
-  }
-  return update(dir, claimFile(dir, branch), r.claim, rest, now);
+export function heartbeat(dir, { branch, session, ...rest }, { now = Date.now(), mutex } = {}) {
+  return serialize(dir, branch, () => {
+    const r = check(dir, { branch, session });
+    if (r.code !== EXIT.OK) return r;
+    // Et heartbeat på et mergevindue forlænger aldrig udløbet (update rører ikke window-felterne) og kan ikke
+    // flytte vinduet til en anden PR.
+    if (isWindowBranch(branch) && rest.pr !== undefined && String(rest.pr) !== String(r.claim.windowPr ?? r.claim.pr ?? "")) {
+      return { code: EXIT.WINDOW_INVALID, claim: r.claim };
+    }
+    return update(dir, claimFile(dir, branch), r.claim, rest, now);
+  }, { ...mutex, holder: `heartbeat ${session}` });
 }
 
-// Frigivelse sletter KUN den lås, der blev kontrolleret. Mellem kontrol og sletning kan låsen være udskiftet (en
-// forsinket eller gentaget release fra samme session, eller et menneske har slettet en forældet lås, og en anden
-// session har reserveret på ny). Derfor omdøbes filen atomisk til et unikt navn og læses: er det samme session OG
-// samme createdAt, slettes den; ellers lægges den tilbage uændret. Lykkes tilbagelægningen ikke, fordi en tredje
-// lås er oprettet imens, bevares den flyttede fil og rapporteres som KONFLIKT — intet slettes. `afterCheck` og
-// `afterMove` er kun testpunkter til at fremprovokere samtidigheden deterministisk.
-export function release(dir, { branch, session }, { afterCheck, afterMove } = {}) {
-  const r = check(dir, { branch, session });
-  if (r.code !== EXIT.OK) return r;
-  if (afterCheck) afterCheck();
-  const f = claimFile(dir, branch);
-  const moved = `${f}.release.${process.pid}.${Math.random().toString(36).slice(2)}`;
-  try { renameSync(f, moved); } catch (e) {
-    if (e.code === "ENOENT") return { code: EXIT.UNCLAIMED, claim: null, reason: "låsen forsvandt mellem kontrol og frigivelse — intet slettet" };
-    throw e;
-  }
-  let got = null;
-  try { got = parseClaim(moved, readFileSync(moved, "utf8"), branch); } catch { got = null; }
-  if (got && got.session === r.claim.session && got.createdAt === r.claim.createdAt) {
-    unlinkSync(moved);
+// Frigivelse: kontrol og sletning sker inden for mutexen, så det er den lås, der netop er kontrolleret, der
+// slettes — aldrig en reservation, som en anden operation i denne version har lagt imellem. Ingen midlertidig
+// omdøbning: låsestien fremstår ikke ledig undervejs. `expectCreatedAt` (valgfri) sletter kun netop den reservation.
+export function release(dir, { branch, session, expectCreatedAt }, { mutex } = {}) {
+  return serialize(dir, branch, () => {
+    const r = check(dir, { branch, session });
+    if (r.code !== EXIT.OK) return r;
+    if (expectCreatedAt !== undefined && r.claim.createdAt !== expectCreatedAt) {
+      return { code: EXIT.LOCK_REPLACED, claim: r.claim, reason: `låsen er en anden reservation (oprettet ${r.claim.createdAt}, forventet ${expectCreatedAt}) — intet slettet` };
+    }
+    unlinkSync(claimFile(dir, branch));
     return { code: EXIT.OK, claim: r.claim };
-  }
-  if (afterMove) afterMove();
-  try { linkSync(moved, f); unlinkSync(moved); } catch (e) {
-    if (e.code !== "EEXIST") throw e;
-    return { code: EXIT.CONFLICT, claim: got, reason: `låsen blev udskiftet to gange under frigivelsen; den udskiftede lås er bevaret i ${moved} — intet slettet, afklares manuelt` };
-  }
-  return { code: got && got.session !== session ? EXIT.OWNED_BY_OTHER : EXIT.LOCK_REPLACED, claim: got,
-    reason: "låsen blev udskiftet mellem kontrol og frigivelse — den nye lås er lagt tilbage uændret; intet slettet" };
+  }, { ...mutex, holder: `release ${session}` });
 }
 
 // Alle låse. En ødelagt fil ødelægger ikke oversigten: den vises som { broken: true, file, error }.
@@ -535,7 +593,9 @@ export function verify(dir, { cwd, branch, session, remote = "origin", run = git
   const r = check(dir, { branch, session });
   if (r.code !== EXIT.OK) return r;
   const seen = remoteHead({ cwd, branch, remote, run });
-  return { ...update(dir, claimFile(dir, branch), r.claim, {}, now, { verifiedRemote: seen }), remoteSha: seen };
+  // Netværkskaldet ligger uden for mutexen; skrivningen inden for den (update afviser en udskiftet lås).
+  const w = serialize(dir, branch, () => update(dir, claimFile(dir, branch), r.claim, {}, now, { verifiedRemote: seen }), { holder: `verify ${session}` });
+  return { ...w, remoteSha: seen };
 }
 
 // Migrationsversioner (fjerde krav i push-check). Samme regel og samme kode som tools/ci/migration-versions.mjs:
@@ -611,7 +671,9 @@ export function afterPush(dir, { cwd, branch, session, porcelain, remote = "orig
   }
   const nowRemote = remoteHead({ cwd, branch, remote, run });
   if (nowRemote !== head) return { code: EXIT.REMOTE_MOVED, reason: `remote er ${nowRemote}, ikke HEAD ${head} efter push` };
-  return { ...update(dir, claimFile(dir, branch), own.claim, {}, now, { verifiedRemote: head }), reason: `push bekræftet; verificeret remote = ${head}` };
+  const w = serialize(dir, branch, () => update(dir, claimFile(dir, branch), own.claim, {}, now, { verifiedRemote: head }), { holder: `after-push ${session}` });
+  return w.code === EXIT.OK ? { ...w, reason: `push bekræftet; verificeret remote = ${head}` }
+    : { ...w, reason: w.reason ?? `push bekræftet, men låsen kunne ikke opdateres (exit ${w.code}) — kør verify` };
 }
 
 const STOP = new Set(["og", "i", "på", "til", "af", "for", "med", "the", "a", "of", "to", "and", "in", "fix", "feat", "docs", "test", "ci", "chore", "ops"]);
@@ -691,8 +753,8 @@ const USAGE = `Brug: node tools/agents/claim.mjs <kommando> [--flag værdi]
   verify      --branch B [--remote origin]   (registrér den remote-HEAD, du har gennemgået)
   push-check  --branch B [--remote origin]   (0 = push uden force; 5/7/9/10/11 = stop)
   after-push  --branch B --porcelain-file F  (output fra din egen git push --porcelain; 8 = ALARM)
-  release     --branch B
-  whois       --branch B                     (hvem ejer branchen, kører sessionen, hvilken terminal)
+  release     --branch B [--expect-created <createdAt>]   (kun netop den reservation; 14 = en anden; 15 = optaget)
+  whois      --branch B                     (hvem ejer branchen, kører sessionen, hvilken terminal)
   migrate-legacy                             (kopiér denne klons gamle låse til den fælles mappe; sletter intet)
   list        [--stale-hours N]
   dupes       --title "…" [--branch B] [--prs-json fil]
@@ -727,6 +789,10 @@ export async function main(argv = process.argv.slice(2), { env = process.env, cw
           pr: o.pr, status: o.status, next: o.next, tests: o.tests };
         if (o["window-minutes"] !== undefined && cmd !== "claim") throw new UsageError("--window-minutes gælder kun claim (et vindues udløb flyttes aldrig)");
         if (cmd === "claim" && o["window-minutes"] !== undefined) args.windowMinutes = o["window-minutes"];
+        if (o["expect-created"] !== undefined) {
+          if (cmd !== "release" || o["expect-created"] === true) throw new UsageError("--expect-created <createdAt> gælder kun release");
+          args.expectCreatedAt = o["expect-created"];
+        }
         let r;
         if (cmd === "claim") {
           // En lås i den gamle placering, der tilhører en anden, stopper — der skrives intet nyt.
@@ -734,7 +800,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, cw
           else {
             const s = findSession(session, { env, alive: alive ?? pidAlive, startOf: startOf ?? tableStartOf });
             r = claim(d.shared, { ...args, ...(s?.name ? { sessionName: s.name } : {}) });
-            if (r.code === EXIT.OK && s?.name && r.claim.sessionName !== s.name) r = update(d.shared, claimFile(d.shared, o.branch), r.claim, {}, Date.now(), { sessionName: s.name });
+            if (r.code === EXIT.OK && s?.name && r.claim.sessionName !== s.name) r = serialize(d.shared, o.branch, () => update(d.shared, claimFile(d.shared, o.branch), r.claim, {}, Date.now(), { sessionName: s.name }), { holder: `claim ${session}` });
           }
         } else if (cmd === "release") {
           r = release(loc.dir, args);

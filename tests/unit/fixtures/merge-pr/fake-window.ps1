@@ -1,4 +1,5 @@
 # Simuleret mergevindue-kontrol (claim.mjs window-check) til tests/unit/merge-pr-preflight.test.mjs.
+# LAERLIG-SIMULERET-KLIENT
 # Scenariet ($env:FAKE_GH_SCENARIO) har windowExits: exitkoden for 1., 2., ... kald (det sidste gentages).
 # Hvert kald logges som én JSON-linje (argv) i $env:FAKE_WINDOW_LOG.
 $ErrorActionPreference = 'Stop'

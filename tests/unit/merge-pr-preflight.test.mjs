@@ -56,7 +56,7 @@ function scenario(patch = {}) {
   return typeof patch === "function" ? (patch(base), base) : { ...base, ...patch };
 }
 
-function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT, windowScript = CLAIM, testMode = "simulerede-klienter", gh = FAKE, windowCommand = FAKE_WINDOW } = {}) {
+function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT, windowScript = CLAIM, testMode = "simulerede-klienter", gh = FAKE, windowCommand = FAKE_WINDOW, envExtra = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "merge-pr-"));
   try {
     const scFile = join(dir, "scenario.json");
@@ -67,14 +67,16 @@ function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, e
       "-PrNumber", pr, "-ExpectedHead", head, "-ExpectedMain", main, "-GhCommand", gh,
       "-WindowCommand", windowCommand, "-WindowScript", windowScript, ...extra];
     if (merge) args.push("-Merge");
-    const env = { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log, FAKE_WINDOW_LOG: wlog };
+    const elog = join(dir, "env.json");
+    const env = { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log, FAKE_WINDOW_LOG: wlog, FAKE_GH_ENV_LOG: elog, ...envExtra };
     delete env.LAERLIG_MERGE_PR_TEST_MODE;
     if (testMode !== null) env.LAERLIG_MERGE_PR_TEST_MODE = testMode;
     const r = spawnSync(shell, args, { encoding: "utf8", env });
     const lines = (f) => existsSync(f)
       ? readFileSync(f, "utf8").replace(/^﻿/, "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l.replace(/^﻿/, "")))
       : [];
-    return { status: r.status, out: `${r.stdout}\n${r.stderr}`, calls: lines(log), windowCalls: lines(wlog) };
+    const envSeen = existsSync(elog) ? JSON.parse(readFileSync(elog, "utf8").replace(/^﻿/, "")) : null;
+    return { status: r.status, out: `${r.stdout}\n${r.stderr}`, calls: lines(log), windowCalls: lines(wlog), envSeen };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -226,6 +228,35 @@ for (const shell of SHELLS) {
     assert.ok(!onlyWindow.out.includes("GhCommand"), "gh is at its default here");
     const r = run(shell, scenario(), { merge: true });
     assert.ok(r.out.includes("TESTTILSTAND: simulerede klienter"), "test mode is announced");
+  });
+
+  test(`[${shell}] test mode never mixes clients: both must be marked simulated clients, and gh loses its login`, () => {
+    // A real gh together with the simulated window, in test mode: refused before any call.
+    const mixed = run(shell, scenario(), { merge: true, gh: "gh" });
+    assert.equal(mixed.status, 2, mixed.out);
+    assert.ok(mixed.out.includes("kræver simulerede klienter for BÅDE gh og vindueskontrollen"), mixed.out);
+    assert.equal(mixed.calls.length + mixed.windowCalls.length, 0);
+    // A script without the marker (a copy of the fake with the marker removed) is not a simulated client.
+    const dir = mkdtempSync(join(tmpdir(), "merge-pr-unmarked-"));
+    try {
+      const unmarked = join(dir, "gh-uden-markoer.ps1");
+      writeFileSync(unmarked, readFileSync(FAKE, "utf8").replace("# LAERLIG-SIMULERET-KLIENT", "# (ingen markør)"));
+      const r = run(shell, scenario(), { merge: true, gh: unmarked });
+      assert.equal(r.status, 2, r.out);
+      assert.equal(r.calls.length, 0);
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+    // Test mode set, but the real clients: a real merge is never run in test mode.
+    const real = run(shell, scenario(), { merge: true, gh: "gh", windowCommand: "node" });
+    assert.equal(real.status, 2, real.out);
+    assert.ok(real.out.includes("en rigtig merge køres aldrig i testtilstand"), real.out);
+    // In test mode the simulated gh sees no login: an isolated, non-existent config dir and no tokens.
+    const iso = run(shell, scenario(), { envExtra: { GH_TOKEN: "ghp_should_not_pass", GITHUB_TOKEN: "x" } });
+    assert.equal(iso.status, 0, iso.out);
+    assert.ok(iso.envSeen, "the fake recorded its environment");
+    assert.match(iso.envSeen.GH_CONFIG_DIR, /merge-pr-testtilstand-uden-login-[0-9a-f]{32}$/);
+    assert.ok(!existsSync(iso.envSeen.GH_CONFIG_DIR), "the config dir does not exist (no login there)");
+    assert.equal(iso.envSeen.GH_TOKEN, false);
+    assert.equal(iso.envSeen.GITHUB_TOKEN, false);
   });
 
   test(`[${shell}] a failing merge call exits 3; deviating merge parents or a deleted branch exit 4`, () => {

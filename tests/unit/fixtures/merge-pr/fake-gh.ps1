@@ -1,6 +1,12 @@
 ﻿# Simuleret gh-klient til tests/unit/merge-pr-preflight.test.mjs. Ingen forbindelse til GitHub.
+# LAERLIG-SIMULERET-KLIENT
 # Scenariet læses fra $env:FAKE_GH_SCENARIO (JSON); hvert kald logges som én JSON-linje (argv) i $env:FAKE_GH_LOG.
 $ErrorActionPreference = 'Stop'
+# Til testen af testtilstandens isolation: hvilken gh-konfiguration og hvilke tokens ser en simuleret klient?
+if ($env:FAKE_GH_ENV_LOG) {
+  $seen = [ordered]@{ GH_CONFIG_DIR = [string]$env:GH_CONFIG_DIR; GH_TOKEN = [bool]$env:GH_TOKEN; GITHUB_TOKEN = [bool]$env:GITHUB_TOKEN }
+  Set-Content -LiteralPath $env:FAKE_GH_ENV_LOG -Value (ConvertTo-Json -Compress -InputObject $seen) -Encoding UTF8
+}
 $scenario = (Get-Content -LiteralPath $env:FAKE_GH_SCENARIO -Raw -Encoding UTF8) | ConvertFrom-Json
 $logPath = $env:FAKE_GH_LOG
 $prior = @()
