@@ -30,6 +30,7 @@ const D357 = read("supabase/migrations/20261106120000_avatar_northstar_choice.sq
 const FREE = { outfit: "FRI", top: "top-tee-hip-blue", pants: "bottom-trousers-square-navy", shoes: "shoes-sneakers-white" };
 const STYLES = ["h25d1", "h25v1", "h25n9"];
 const G2 = STYLES.flatMap((s) => [s + "-grey", s + "-brown"]);
+const G4 = ["h25v5", "h25d5", "h25d4"].flatMap((s) => [s + "-grey", s + "-brown"]);   // D-388's G4, open by default, last under Hoved
 const LABELS = { h25d1: "Korte krøller", h25v1: "Glat sideskilning", h25n9: "Langt glat hår" };
 const TRIAL = { h25d1: "D1", h25v1: "V1", h25n9: "N9P-A2" };
 const G1 = ["h25n2", "h25n3", "h25n6", "h25n7", "h25v2", "h25n5"].flatMap((s) => [s + "-grey", s + "-brown"]);
@@ -53,7 +54,7 @@ test("D-387 open: the six group-2 cards are shown by default, last under Hoved a
   const L = await layers(false);
   assert.equal(L.NORTHSTAR_HAIR_H25G2, true, "the cards are shown by default");
   assert.equal(L.isNorthstarHairH25g2On(), true);
-  assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G2], "twenty-five cards, group 2 last");
+  assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G2, ...G4], "thirty-one cards, group 2 before D-388's G4");
   // free like the other hairstyles: a hairstyle entry is only its file and label — no price, no shop item, nothing to unlock
   for (const [k, h] of Object.entries(L.northstarSelectableHairs())) assert.deepEqual(Object.keys(h).sort(), ["file", "label"], k + " carries no price");
   L.northstarUseAccount({ northstar: { ...FREE } });
@@ -73,7 +74,7 @@ test("D-387 catalogue: six group-2 hairstyles in the owner's order with their Da
   assert.deepEqual(Object.keys(L.NORTHSTAR_HAIRS_H25G1), G1, "D-386's catalogue is unchanged");
   assert.equal(L.NORTHSTAR_HAIR_NH5B, true); assert.equal(L.NORTHSTAR_HAIR_NH5C, true); assert.equal(L.NORTHSTAR_HAIR_H25G1, true);
   assert.equal(L.isNorthstarHairH25g2On(), false);
-  assert.deepEqual(Object.keys(L.northstarSelectableHairs()), BEFORE, "no group-2 card without the opt-in: today's nineteen cards");
+  assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G4], "no group-2 card without the opt-in: the nineteen before it and D-388's G4");
   L.northstarUseAccount({ northstar: { ...FREE } });
   for (const k of G2) assert.equal(L.northstarFitHair(k), null, k + " cannot be put on while its cards are hidden");
   for (const k of BEFORE) assert.deepEqual(L.northstarFitHair(k).choice, { ...FREE, hair: k }, k + " still goes on");
@@ -83,7 +84,7 @@ test("D-387 on by default (and, with the flag off, a browser's opt-in): every gr
   for (const [optIn, flagOff] of [[false, false], [true, true]]) {
     const L = await layers(optIn, { flagOff });
     assert.equal(L.isNorthstarHairH25g2On(), true, JSON.stringify({ optIn, flagOff }));
-    assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G2], "twenty-five cards, group 2 last");
+    assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G2, ...G4], "thirty-one cards, group 2 before D-388's G4");
     for (const id of G2) assert.deepEqual(Object.keys(L.northstarSelectableHairs()[id]).sort(), ["file", "label"], id + ": free like the other hairstyles");
     const plans = {};
     for (const hair of ["standard", ...G2]) {

@@ -4,9 +4,9 @@
 // SELF-SERVED + FIXTURE-INTERCEPTED (as northstar-hair-h25g1-d386.spec.ts): a local static server serves this branch's code; every
 // *.supabase.co call is answered from a fictitious, stateful pupil (the stored choice changes as set_avatar_northstar is called). No real
 // backend, account or token. It proves:
-//   - open by default, WITHOUT any opt-in: 104 cards, the six last under Hoved, with no price; older saved avatars are drawn as before;
-//   - the flag still switches the cards off: this branch's avatar-layers.js served with NORTHSTAR_HAIR_H25G2 = false has 98 cards and no
-//     group-2 card; a browser's opt-in (?northstarh25g2=1) shows them (104) and ?northstarh25g2=0 hides them again; a STORED group-2
+//   - open by default, WITHOUT any opt-in: 110 cards, the six under Hoved after group 1 and before G4, with no price; older saved avatars are drawn as before;
+//   - the flag still switches the cards off: this branch's avatar-layers.js served with NORTHSTAR_HAIR_H25G2 = false has 104 cards and no
+//     group-2 card; a browser's opt-in (?northstarh25g2=1) shows them (110) and ?northstarh25g2=0 hides them again; a STORED group-2
 //     head is still drawn on Avatar, Hub and in the quiz;
 //   - each of the six goes on in place (no reload), the outfit stays and the hairstyle is saved with it; a part (tank top, sweater)
 //     keeps the hairstyle; after a reload both stay; another hairstyle after the part keeps the part; Hub and the quiz draw the same head
@@ -129,19 +129,21 @@ const G1 = ["h25n2", "h25n3", "h25n6", "h25n7", "h25v2", "h25n5"].flatMap((s) =>
 const SEVEN = [["standard", "Standardhår"], ["nh4-grey", "Kort pjusket hår · gråt"], ["nh4-brown", "Kort pjusket hår · brunt"], ["nh5b-grey", "Topknude · gråt"], ["nh5b-brown", "Topknude · brunt"], ["nh5c-grey", "Nakkelokker · gråt"], ["nh5c-brown", "Nakkelokker · brunt"]];
 const NINETEEN = [...SEVEN, ...G1.map((k) => [k, FX1.hairs[k].label])];   // today's hair cards (D-386 open)
 const TWENTYFIVE = [...NINETEEN, ...G2.map((k) => [k, FX.hairs[k].label])];
+// D-388's G4, open by default since its own production trial, last under Hoved after group 2
+const G4_TAIL = [["h25v5-grey", "Sidefletning · gråt"], ["h25v5-brown", "Sidefletning · brunt"], ["h25d5-grey", "Lange fletninger · gråt"], ["h25d5-brown", "Lange fletninger · brunt"], ["h25d4-grey", "Høj hestehale · gråt"], ["h25d4-brown", "Høj hestehale · brunt"]];
 const HEAD = (hair: string) => "/assets/avatar-northstar-hair/head-" + hair + "-v1.webp";
 const TOPS = ["top-tee-hip-cream", "top-tank-navy", "top-sweater-ls2-heather"];   // T-shirt, tank top, sweater
 
-test("D-387 open by default: the six last under Hoved without any opt-in (104 cards), free; with the flag off 98 cards and no group-2 card, ?northstarh25g2=1 shows them and =0 hides them, and stored group-2 heads are still drawn on Avatar, Hub and in the quiz; older saved avatars as before", async ({ browser, browserName }) => {
+test("D-387 open by default: the six under Hoved without any opt-in (110 cards), free; with the flag off 104 cards and no group-2 card, ?northstarh25g2=1 shows them and =0 hides them, and stored group-2 heads are still drawn on Avatar, Hub and in the quiz; older saved avatars as before", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "UI dedup");
   test.setTimeout(480000);
   expect(TWENTYFIVE.slice(19).map(([, l]) => l)).toEqual(["Korte krøller · gråt", "Korte krøller · brunt", "Glat sideskilning · gråt", "Glat sideskilning · brunt", "Langt glat hår · gråt", "Langt glat hår · brunt"]);
   {
     const pupil: Pupil = { northstar: { ...FREE }, sent: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openAvatar(page, 104);
+    await openAvatar(page, 110);
     expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_hair_h25g2")), "no opt-in in this browser").toBe(null);
-    expect(await hairIds(page)).toEqual(TWENTYFIVE);
+    expect(await hairIds(page)).toEqual([...TWENTYFIVE, ...G4_TAIL]);
     // free like the other hairstyles: no hair card carries a price, and every group-2 card has its equip button
     await expect(page.locator("#northstarWardrobeCards [data-wardrobe-category='hair'] .price-tag")).toHaveCount(0);
     for (const k of G2) await expect(hairCard(page, k).locator(".equip-btn")).toHaveCount(1);
@@ -152,16 +154,16 @@ test("D-387 open by default: the six last under Hoved without any opt-in (104 ca
   {
     const pupil: Pupil = { northstar: { ...FREE }, sent: [] };
     const { ctx, page, errs } = await openPage(browser, pupil, { g2FlagOff: true });
-    await openAvatar(page, 98);
-    expect(await hairIds(page), "the flag off: today's nineteen, no group-2 card").toEqual(NINETEEN);
+    await openAvatar(page, 104);
+    expect(await hairIds(page), "the flag off: no group-2 card, G4 still last").toEqual([...NINETEEN, ...G4_TAIL]);
     for (const k of G2) await expect(hairCard(page, k)).toHaveCount(0);
-    await openAvatar(page, 104, "?northstarh25g2=1");
+    await openAvatar(page, 110, "?northstarh25g2=1");
     expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_hair_h25g2"))).toBe("1");
-    expect(await hairIds(page)).toEqual(TWENTYFIVE);
-    await openAvatar(page, 104);   // the opt-in is kept in this browser
-    await openAvatar(page, 98, "?northstarh25g2=0");
+    expect(await hairIds(page)).toEqual([...TWENTYFIVE, ...G4_TAIL]);
+    await openAvatar(page, 110);   // the opt-in is kept in this browser
+    await openAvatar(page, 104, "?northstarh25g2=0");
     expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_hair_h25g2"))).toBe(null);
-    expect(await hairIds(page)).toEqual(NINETEEN);
+    expect(await hairIds(page)).toEqual([...NINETEEN, ...G4_TAIL]);
     expect(pupil.sent, "the opt-in saves nothing").toEqual([]);
     expect(errs).toEqual([]);
     await ctx.close();
@@ -169,7 +171,7 @@ test("D-387 open by default: the six last under Hoved without any opt-in (104 ca
   for (const hair of G2) {
     const pupil: Pupil = { northstar: { ...FREE, top: "top-tank-navy", hair }, sent: [] };
     const { ctx, page, errs } = await openPage(browser, pupil, { g2FlagOff: true });   // no opt-in, the flag off: drawn whatever the flag
-    await openAvatar(page, 98);
+    await openAvatar(page, 104);
     await drawn(page);
     expect(await headOn(page, "avatar"), "stored " + hair + " on Avatar").toEqual({ hair, head: [HEAD(hair)] });
     for (const [url, el, surface] of [["hub.html", "profileAvatar", "hub"], ["index.html", "avatar-display", "quiz"]]) {
@@ -186,7 +188,7 @@ test("D-387 open by default: the six last under Hoved without any opt-in (104 ca
   for (const [choice, want] of older) {
     const pupil: Pupil = { northstar: choice ? { ...choice } : null, sent: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openAvatar(page, 104);
+    await openAvatar(page, 110);
     if (want) {
       await expect.poll(async () => (await figure(page)).path, { timeout: 30000 }).toBe("northstar");
       expect(await headOn(page, "avatar"), JSON.stringify(choice)).toEqual({ hair: want, head: [HEAD(want)] });
@@ -205,12 +207,12 @@ test("D-387 on by default: all six go on in place, keep the outfit and are saved
   test.setTimeout(240000);
   const pupil: Pupil = { northstar: { ...FREE }, sent: [] };
   const { ctx, page, errs } = await openPage(browser, pupil);
-  await openAvatar(page, 104);
+  await openAvatar(page, 110);
   expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_hair_h25g2")), "no opt-in").toBe(null);
   await page.waitForLoadState("load");
   await drawn(page);
   await page.getByRole("tab", { name: "Hoved", exact: true }).click();
-  expect(await hairIds(page)).toEqual(TWENTYFIVE);
+  expect(await hairIds(page)).toEqual([...TWENTYFIVE, ...G4_TAIL]);
   await expect(hairCard(page, "standard")).toHaveClass(/equipped/);
   let loads = 0; page.on("load", () => { loads++; });
   const outfit = await outfitNow(page);
@@ -237,7 +239,7 @@ test("D-387 on by default: all six go on in place, keep the outfit and are saved
   expect(JSON.parse(pupil.sent[n + 1])).toEqual({ ...FREE, top: "top-sweater-ls2-heather", hair: last });
   expect(await headOn(page, "avatar"), "the part keeps the hairstyle on the figure").toEqual({ hair: last, head: [HEAD(last)] });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("#northstarWardrobeCards .item-card")).toHaveCount(104, { timeout: 30000 });
+  await expect(page.locator("#northstarWardrobeCards .item-card")).toHaveCount(110, { timeout: 30000 });
   expect(await headOn(page, "avatar")).toEqual({ hair: last, head: [HEAD(last)] });
   expect(await outfitNow(page), "the part stays after the reload").toBe("top-sweater-ls2-heather+bottom-trousers-square-navy+shoes-sneakers-white");
   await page.getByRole("tab", { name: "Hoved", exact: true }).click();
@@ -247,7 +249,7 @@ test("D-387 on by default: all six go on in place, keep the outfit and are saved
   await expect.poll(() => pupil.sent.length).toBe(n + 3);
   expect(JSON.parse(pupil.sent[n + 2])).toEqual({ ...FREE, top: "top-sweater-ls2-heather", hair: "h25d1-grey" });
   await page.reload({ waitUntil: "domcontentloaded" });
-  await expect(page.locator("#northstarWardrobeCards .item-card")).toHaveCount(104, { timeout: 30000 });
+  await expect(page.locator("#northstarWardrobeCards .item-card")).toHaveCount(110, { timeout: 30000 });
   expect(await headOn(page, "avatar")).toEqual({ hair: "h25d1-grey", head: [HEAD("h25d1-grey")] });
   expect(await outfitNow(page)).toBe("top-sweater-ls2-heather+bottom-trousers-square-navy+shoes-sneakers-white");
   for (const [url, el, surface] of [["hub.html", "profileAvatar", "hub"], ["index.html", "avatar-display", "quiz"]]) {
@@ -282,7 +284,7 @@ test("D-387 as approved: with a T-shirt, a tank top and a sweater, the browser d
   for (const top of TOPS) {
     const pupil: Pupil = { northstar: { ...START, top }, sent: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openAvatar(page, 104);
+    await openAvatar(page, 110);
     await drawn(page);
     expect(await page.evaluate(async () => { const L: any = await import("/js/avatar-layers.js"); const o = L.NORTHSTAR_OUTFITS[L.NORTHSTAR_START_OUTFIT]; return [o.bottom, o.shoes]; }), "the approved pictures wear the start outfit").toEqual([START.pants, START.shoes]);
     expect(await headOn(page, "avatar")).toEqual({ hair: "standard", head: [HEAD("standard")] });

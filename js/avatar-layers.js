@@ -1419,11 +1419,12 @@ export const NORTHSTAR_HAIRS_H25G2 = Object.freeze({
 // D-388: HAIR-25 trial G4 — three hairstyles (V5H-2, D5-2, D4-1) approved by the owner 2026-11-26 in neutral grey and Northstar's brown,
 // exactly as shown on the private G4 assessment page (vurdering.html); six more heads on the same shared base (lossless WebP of the
 // approved head PNGs, bound by sha256 in tools/avatar/fixtures/northstar-hair-d388/approval-h25g4-v1.json). V5H is a separate private
-// recipe variant of V5 (documented in the fixture). Their six cards are HIDDEN by default (NORTHSTAR_HAIR_H25G4 = false), because
-// production's validate_avatar_identity refuses the values until D-388's migration is applied; only a browser that opts in shows them,
-// last under Hoved after group 2: localStorage avatar_northstar_hair_h25g4 = "1" (or avatar.html?northstarh25g4=1; =0 removes it). Free
-// like every other hairstyle. A stored G4 head is drawn on every surface whatever the flag (Avatar, Hub, quiz).
-export const NORTHSTAR_HAIR_H25G4 = false;
+// recipe variant of V5 (documented in the fixture). Their six cards are SHOWN by default since the production trial passed (D-388,
+// NORTHSTAR_HAIR_H25G4 = true), last under Hoved after group 2, free like every other hairstyle. OFF (false): the cards are hidden, and
+// only a browser that opts in shows them: localStorage avatar_northstar_hair_h25g4 = "1" (or avatar.html?northstarh25g4=1; =0 removes
+// it). A stored G4 head is drawn on every surface whatever the flag (Avatar, Hub, quiz). The database accepts the six values through
+// D-388's migration (applied in production 2026-11-30, 20261130080040).
+export const NORTHSTAR_HAIR_H25G4 = true;
 export const NORTHSTAR_HAIR_H25G4_OPT_IN_KEY = "avatar_northstar_hair_h25g4";
 export const NORTHSTAR_HAIRS_H25G4 = Object.freeze({
   "h25v5-grey": Object.freeze({ file: "head-h25v5-grey-v1.webp", label: "Sidefletning · gråt" }),
