@@ -10,6 +10,9 @@
   samtlige kontroller bestod, og main er uændret lige før kaldet.
 
   Kontroller (alle køres og rapporteres med FORVENTET og OBSERVERET værdi; én afvigelse = intet merges):
+    0. Mergevindue: `node tools/agents/claim.mjs window-check --branch merge-window/main --pr <nummer>` skal
+       svare 0 — et reserveret, ikke-udløbet vindue (højst 2 timer fra åbningen) for netop denne PR. Et udløbet,
+       manglende, ugyldigt eller andet PR's vindue stopper. Kontrollen gentages lige før merge-kaldet (trin 5).
     1. PR: nummer, state OPEN, ikke draft, head-SHA, head-branch (valgfri), base main, samme repository,
        mergeable MERGEABLE, mergeStateStatus CLEAN, reviewDecision '' eller APPROVED.
     2. main-SHA.
@@ -40,7 +43,12 @@ param(
   [string]$ExpectedChecksFile = '',
   [string]$Repo = 'Moeller888/den-seje-app-frontend',
   [switch]$Merge,
-  [string]$GhCommand = 'gh'
+  # De tre næste findes KUN til tests (simulerede klienter). En afvigende værdi kræver
+  # $env:LAERLIG_MERGE_PR_TEST_MODE = 'simulerede-klienter'; ellers stopper værktøjet med exit 2 før ét eneste kald,
+  # så den normale procedure aldrig kan springe GitHub- eller vindueskontrollen over. Vinduets branch er fast.
+  [string]$GhCommand = 'gh',
+  [string]$WindowCommand = 'node',
+  [string]$WindowScript = ''
 )
 
 Set-StrictMode -Version 1.0
@@ -79,6 +87,37 @@ if (-not (Test-Path -LiteralPath $ExpectedChecksFile -PathType Leaf)) {
   }
 }
 if ($null -eq (Get-Command $GhCommand -ErrorAction SilentlyContinue)) { $usage.Add("GitHub CLI '$GhCommand' blev ikke fundet") }
+$defaultWindowScript = Join-Path (Split-Path -Parent $PSScriptRoot) (Join-Path 'agents' 'claim.mjs')
+if ($WindowScript -eq '') { $WindowScript = $defaultWindowScript }
+$overridden = @()
+if ($GhCommand -cne 'gh') { $overridden += "GhCommand '$GhCommand'" }
+if ($WindowCommand -cne 'node') { $overridden += "WindowCommand '$WindowCommand'" }
+if ($WindowScript -cne $defaultWindowScript) { $overridden += "WindowScript '$WindowScript'" }
+# En simuleret klient er en fil, der bærer markøren nedenfor i sine første linjer. Testtilstand kræver, at BÅDE
+# gh og vindueskontrollen er simulerede (ingen blanding af en simuleret og en rigtig klient), og fjerner gh's
+# adgang for denne proces: tom konfigurationsmappe og ingen tokens, så selv en rigtig gh ikke kan autentificere.
+function Test-SimulatedClient([string]$Path) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
+  $head = @(Get-Content -LiteralPath $Path -TotalCount 5 -Encoding UTF8)
+  return (@($head | Where-Object { $_ -match '^\s*#\s*LAERLIG-SIMULERET-KLIENT\s*$' }).Count -eq 1)
+}
+if ($overridden.Count -gt 0) {
+  if ($env:LAERLIG_MERGE_PR_TEST_MODE -cne 'simulerede-klienter') {
+    $usage.Add(("testparametre uden testtilstand: {0}. Den normale procedure bruger standardværdierne (gh, node og tools/agents/claim.mjs fra samme checkout)" -f ($overridden -join ', ')))
+  } elseif (-not (Test-SimulatedClient $GhCommand) -or -not (Test-SimulatedClient $WindowCommand)) {
+    $usage.Add("testtilstand kræver simulerede klienter for BÅDE gh og vindueskontrollen (filer med markøren LAERLIG-SIMULERET-KLIENT); observeret GhCommand '$GhCommand', WindowCommand '$WindowCommand'")
+  } else {
+    # En sti, der ikke findes: en rigtig gh finder ingen login dér.
+    $env:GH_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) ('merge-pr-testtilstand-uden-login-' + [guid]::NewGuid().ToString('N'))
+    foreach ($v in 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN') { Remove-Item -LiteralPath "Env:$v" -ErrorAction SilentlyContinue }
+    Write-Host ("TESTTILSTAND: simulerede klienter ({0}); gh-adgang fjernet for processen - kun til tests, aldrig til en rigtig merge" -f ($overridden -join ', ')) -ForegroundColor Yellow
+  }
+} elseif ($env:LAERLIG_MERGE_PR_TEST_MODE) {
+  $usage.Add("LAERLIG_MERGE_PR_TEST_MODE er sat, men ingen simulerede klienter er angivet: en rigtig merge køres aldrig i testtilstand")
+}
+if ($null -eq (Get-Command $WindowCommand -ErrorAction SilentlyContinue)) { $usage.Add("mergevinduets kontrol '$WindowCommand' blev ikke fundet") }
+if (-not (Test-Path -LiteralPath $WindowScript -PathType Leaf)) { $usage.Add("mergevinduets værktøj findes ikke: '$WindowScript'") }
+$windowBranch = 'merge-window/main'
 
 if ($usage.Count -gt 0) {
   foreach ($u in $usage) { Write-Host "FEJL  $u" -ForegroundColor Red }
@@ -129,11 +168,32 @@ function Get-GhJson([string]$What, [string[]]$GhArgs) {
   catch { Test-Condition "$What (JSON)" $false 'gyldig JSON' 'ugyldig JSON'; return $null }
 }
 
+# Mergevinduet: exitkode 0 = gyldigt vindue for netop denne PR. Alt andet (intet, udløbet, ugyldigt, anden PR,
+# ødelagt lås, konflikt, værktøjsfejl) er en afvigelse. Værktøjets egen forklaring vises som observeret værdi.
+function Test-MergeWindow([string]$What) {
+  $global:LASTEXITCODE = 0
+  $code = 0
+  $text = ''
+  try {
+    $raw = & $WindowCommand $WindowScript 'window-check' '--branch' $windowBranch '--pr' $PrNumber 2>&1
+    $code = $LASTEXITCODE
+    $text = ((@($raw) | ForEach-Object { [string]$_ }) -join ' ').Trim()
+  } catch {
+    $code = 127
+    $text = $_.Exception.Message
+  }
+  if ($null -eq $code) { $code = 0 }
+  Test-Condition $What ([int]$code -eq 0) "gyldigt vindue på $windowBranch for PR #$PrNumber (exitkode 0)" ("exitkode {0}: {1}" -f $code, $text)
+}
+
 function Get-MainSha([string]$What) {
   $obj = Get-GhJson $What @('api', "repos/$Repo/commits/main")
   if ($null -eq $obj) { return '' }
   return [string]$obj.sha
 }
+
+# ── 0. Mergevindue ──────────────────────────────────────────────────────────────────────────────────────
+Test-MergeWindow 'mergevindue'
 
 # ── 1. PR ───────────────────────────────────────────────────────────────────────────────────────────────
 $prFields = 'number,state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository,mergeable,mergeStateStatus,reviewDecision'
@@ -193,6 +253,12 @@ $mainBefore = Get-MainSha 'gh api main (lige før merge)'
 Test-Value 'main uændret lige før merge' $ExpectedMain $mainBefore
 if ($failures.Count -gt 0) {
   Write-Host ("STOP: main flyttede sig under preflight. Intet er merget.") -ForegroundColor Red
+  exit 1
+}
+# Vinduet kan være udløbet under preflight: kontrolleres igen som det sidste før merge-kaldet.
+Test-MergeWindow 'mergevindue stadig gyldigt lige før merge'
+if ($failures.Count -gt 0) {
+  Write-Host ("STOP: mergevinduet er ikke længere gyldigt. Intet er merget.") -ForegroundColor Red
   exit 1
 }
 
