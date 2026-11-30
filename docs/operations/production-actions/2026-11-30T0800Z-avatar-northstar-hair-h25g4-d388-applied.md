@@ -41,4 +41,4 @@ go: Ejerens godkendelse 2026-11-30 i session dda698b8 ("Jeg godkender derefter a
   - den ene trigger (md5 `7fc2762705f7b9f4ae855ba16cdcce6c`).
 - 0 profiler havde en G4-frisure.
 
-**Virkning:** ingen for eleverne. Kortene var skjult (`NORTHSTAR_HAIR_H25G4 = false` live), så kun en browser med tilvalget kunne vælge G4. Accepten er bevist ved produktionsprøven med testeleven, se `2026-11-30T0801Z-d388-g4-trial-test-pupil.md`.
+**Virkning:** ingen for eleverne. Kortene var skjult (`NORTHSTAR_HAIR_H25G4 = false` live), så kun en browser med tilvalget kunne vælge G4. Accepten er bevist ved produktionsprøven med testeleven, se `2026-11-30T0759Z-d388-g4-trial-test-pupil.md`.
