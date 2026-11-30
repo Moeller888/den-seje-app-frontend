@@ -15,6 +15,8 @@ import { join, resolve } from "node:path";
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const SCRIPT = join(ROOT, "tools", "merge", "merge-pr.ps1");
 const FAKE = join(ROOT, "tests", "unit", "fixtures", "merge-pr", "fake-gh.ps1");
+const FAKE_WINDOW = join(ROOT, "tests", "unit", "fixtures", "merge-pr", "fake-window.ps1");
+const CLAIM = join(ROOT, "tools", "agents", "claim.mjs");
 const CHECKS = JSON.parse(readFileSync(join(ROOT, "tools", "merge", "expected-checks.json"), "utf8")).checks;
 
 const REPO = "Moeller888/den-seje-app-frontend";
@@ -49,24 +51,27 @@ function scenario(patch = {}) {
     mergeCommit: { sha: MC, parents: [{ sha: MAIN }, { sha: HEAD }] },
     branch: { commit: { sha: HEAD } },
     failKeys: [],
+    windowExits: [0],
   };
   return typeof patch === "function" ? (patch(base), base) : { ...base, ...patch };
 }
 
-function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT } = {}) {
+function run(shell, sc, { pr = "741", head = HEAD, main = MAIN, merge = false, extra = [], script = SCRIPT, windowScript = CLAIM } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "merge-pr-"));
   try {
     const scFile = join(dir, "scenario.json");
     const log = join(dir, "calls.log");
+    const wlog = join(dir, "window.log");
     writeFileSync(scFile, JSON.stringify(sc));
     const args = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
-      "-PrNumber", pr, "-ExpectedHead", head, "-ExpectedMain", main, "-GhCommand", FAKE, ...extra];
+      "-PrNumber", pr, "-ExpectedHead", head, "-ExpectedMain", main, "-GhCommand", FAKE,
+      "-WindowCommand", FAKE_WINDOW, "-WindowScript", windowScript, ...extra];
     if (merge) args.push("-Merge");
-    const r = spawnSync(shell, args, { encoding: "utf8", env: { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log } });
-    const calls = existsSync(log)
-      ? readFileSync(log, "utf8").replace(/^﻿/, "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l.replace(/^﻿/, "")))
+    const r = spawnSync(shell, args, { encoding: "utf8", env: { ...process.env, FAKE_GH_SCENARIO: scFile, FAKE_GH_LOG: log, FAKE_WINDOW_LOG: wlog } });
+    const lines = (f) => existsSync(f)
+      ? readFileSync(f, "utf8").replace(/^﻿/, "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l.replace(/^﻿/, "")))
       : [];
-    return { status: r.status, out: `${r.stdout}\n${r.stderr}`, calls };
+    return { status: r.status, out: `${r.stdout}\n${r.stderr}`, calls: lines(log), windowCalls: lines(wlog) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -167,6 +172,40 @@ for (const shell of SHELLS) {
       [(s) => { s.repoSettings.delete_branch_on_merge = true; }, "AFVIG repo delete_branch_on_merge: forventet 'False', observeret 'True'"],
       [(s) => { s.repoSettings.allow_merge_commit = false; }, "AFVIG repo allow_merge_commit: forventet 'True', observeret 'False'"],
     ]) stopsBeforeMerge(run(shell, scenario(patch), { merge: true }), text);
+  });
+
+  test(`[${shell}] merge window: checked for this PR at preflight and again right before the merge call`, () => {
+    const r = run(shell, scenario(), { merge: true });
+    assert.equal(r.status, 0, r.out);
+    assert.equal(r.windowCalls.length, 2, r.out);
+    for (const c of r.windowCalls) assert.deepEqual(c, [CLAIM, "window-check", "--branch", "merge-window/main", "--pr", "741"]);
+    assert.ok(r.out.includes("OK    mergevindue = exitkode 0"), r.out);
+    assert.ok(r.out.includes("OK    mergevindue stadig gyldigt lige før merge"), r.out);
+    const dry = run(shell, scenario());
+    assert.equal(dry.status, 0, dry.out);
+    assert.equal(dry.windowCalls.length, 2, "the dry-run runs the same final check as a merge (step 5), then stops");
+    assert.equal(mergeCalls(dry).length, 0);
+  });
+
+  test(`[${shell}] merge window: missing, expired, invalid or another PR's window stops before the merge`, () => {
+    for (const code of [3, 10, 11, 6, 9, 1]) {
+      const r = run(shell, scenario({ windowExits: [code] }), { merge: true });
+      stopsBeforeMerge(r, `AFVIG mergevindue: forventet 'gyldigt vindue på merge-window/main for PR #741 (exitkode 0)', observeret 'exitkode ${code}`);
+    }
+  });
+
+  test(`[${shell}] merge window that expires during the preflight stops after the last main check, with no merge call`, () => {
+    const r = run(shell, scenario({ windowExits: [0, 10] }), { merge: true });
+    stopsBeforeMerge(r, "AFVIG mergevindue stadig gyldigt lige før merge");
+    assert.ok(r.out.includes("STOP: mergevinduet er ikke længere gyldigt. Intet er merget."), r.out);
+    assert.equal(r.windowCalls.length, 2);
+  });
+
+  test(`[${shell}] the window check cannot be skipped: a missing window tool stops before any GitHub call`, () => {
+    const r = run(shell, scenario(), { merge: true, windowScript: join(ROOT, "does-not-exist.mjs") });
+    assert.equal(r.status, 2, r.out);
+    assert.equal(r.calls.length, 0);
+    assert.ok(r.out.includes("mergevinduets værktøj findes ikke"), r.out);
   });
 
   test(`[${shell}] a failing merge call exits 3; deviating merge parents or a deleted branch exit 4`, () => {

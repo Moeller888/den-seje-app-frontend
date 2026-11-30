@@ -39,12 +39,13 @@ observeret '…'`). Én afvigelse betyder, at intet merges.
 
 | Trin | Kontrol |
 |---|---|
-| Argumenter | PR-nummer er et positivt heltal (cifre, intet fortegn, ingen decimaler eller mellemrum); begge SHA'er er fulde 40 tegn små hex. Ellers exit 2 før ét eneste GitHub-kald. |
+| Argumenter | PR-nummer er et positivt heltal (cifre, intet fortegn, ingen decimaler eller mellemrum); begge SHA'er er fulde 40 tegn små hex. Ellers exit 2 før ét eneste GitHub-kald. Mangler `node` eller `tools/agents/claim.mjs`, er det også exit 2: vindueskontrollen kan ikke springes over. |
+| 0. Mergevindue | `node tools/agents/claim.mjs window-check --branch merge-window/main --pr <nummer>` skal svare 0: et reserveret, ikke-udløbet vindue for netop denne PR (se "Mergevinduets tidsgrænse"). |
 | 1. PR | nummer (GitHubs svar skal være præcis det angivne), `OPEN`, ikke draft, head-SHA, base `main`, ikke fra et andet repository, `MERGEABLE`, `CLEAN`, review `''` eller `APPROVED`. |
 | 2. main | main-SHA er den forventede. |
 | 3. CI | præcis de navngivne checks på head: ingen manglende, ingen ekstra, ingen dubletter, alle `completed` med forventet conclusion; GitHubs `total_count` skal svare til det modtagne (ingen ekstra side). |
 | 4. Repository | `allow_merge_commit = true`, `delete_branch_on_merge = false`. |
-| 5. main igen | main læses igen umiddelbart før merge-kaldet. |
+| 5. main og vindue igen | main læses igen, og mergevinduet kontrolleres igen, umiddelbart før merge-kaldet (et vindue kan udløbe under preflight). Dry-run kører samme trin. |
 | 6. Merge | `gh pr merge <nummer> --repo <repo> --merge --match-head-commit <head>`: argumenterne er et array af strenge; PR-nummeret er den validerede cifferstreng. Ingen `--auto`, ingen `--delete-branch`. |
 | 7. Efterkontrol | PR `MERGED`; merge-committet har præcis to forældre: main og head; head-branchen peger stadig på head. |
 
@@ -59,7 +60,32 @@ blev overskrevet af `$pr = ConvertFrom-Json …`, fordi PowerShell ikke skelner 
 variabelnavne) og viser, at argv-kontrollen fanger det. Negative kontroller dækker forkert head, ændret main (ved
 preflight og mellem preflight og merge), manglende, fejlende, ventende, dublerede og uventede checks, forkert
 PR-nummer fra GitHub og fejlformede argumenter, fejlende GitHub-kald, PR-tilstand, review og
-repository-indstillinger, et fejlende merge-kald og afvigende merge-forældre eller slettet branch.
+repository-indstillinger, et fejlende merge-kald og afvigende merge-forældre eller slettet branch. Vindueskontrollen
+simuleres med `tests/unit/fixtures/merge-pr/fake-window.ps1`: et manglende, udløbet, ugyldigt eller andet PR's vindue
+og et vindue, der udløber mellem preflight og merge-kaldet, stopper alle uden merge-kald.
+
+## Mergevinduets tidsgrænse
+
+Mergevinduet er låsen `merge-window/main` i `tools/agents/claim.mjs`: kun den session, der har det, forbereder en
+merge til main, og ejeren merger kun den PR, vinduet er reserveret til. Indført 2026-11-30, efter at en reservation
+stod i 84 timer uden merge.
+
+- **Eksplicit tidsrum.** `claim --branch merge-window/main --pr <nummer> --task … --purpose …` skriver
+  `windowOpenedAt` (= oprettelsen) og `windowExpiresAt` i låsen. Standard og maksimum er 120 minutter;
+  `--window-minutes 1-120` vælger kortere. `--pr` er påkrævet.
+- **Ingen forlængelse.** Hverken `heartbeat` eller en fornyet `claim` fra samme session flytter de to tidspunkter.
+  Et udløbet vindue fornyes ikke: det frigives (`release`) og reserveres på ny, så åbningen altid er et nyt,
+  eksplicit tidspunkt. Vinduet kan heller ikke flyttes til en anden PR uden frigivelse.
+- **Udløbet er ingen autorisation.** `window-check` (exit 0 gyldigt · 3 intet vindue · 10 udløbet · 11 ugyldigt
+  eller anden PR · 6/9 ødelagt eller modstridende lås) fejler lukket: en lås uden tidspunkter (fra før denne
+  ændring), et tidsrum over 120 minutter, et udløb før åbningen eller en åbning i fremtiden er ugyldige.
+  Mergeværktøjet kræver exit 0 i trin 0 og trin 5. `window-check` skriver intet og kræver ingen session.
+- **Ingen overtagelse.** Et udløbet vindue er fortsat en lås: en anden session kan hverken reservere eller frigive
+  det. Ejersessionen frigiver det ved sin næste aktivitet; ellers frigiver Christopher det efter afklaring.
+  `whois` og `list` viser `VINDUE UDLØBET …`.
+- **Grænse.** Låsene er frivillig koordinering på én maskine, ikke adgangskontrol (se `agent-coordination.md`):
+  den, der kan skrive låsefilen, kan også skrive tidspunkterne. Kontrollen forhindrer en glemt eller forældet
+  reservation i at blive brugt som autorisation, ikke en bevidst omgåelse. Tiden er maskinens ur.
 
 ## Begrænsninger
 
