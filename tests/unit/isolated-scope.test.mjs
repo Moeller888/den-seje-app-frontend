@@ -165,6 +165,10 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
       assert.ok(s.includes("\n        if: needs.plan.outputs.scope != 'docs-md' && matrix.profile == 'production'\n"), n);
       continue;
     }
+    // Workflow-trin 1 (D-385): the aggregate check "isolated-e2e (alle baner)" is its own job after the lanes. Its
+    // decision step must run on EVERY path, docs-md included (a docs-only change concludes the lanes success with
+    // their steps skipped, and the aggregate must still read the job list) — so it may carry no `if:` at all.
+    if (n === "Every required isolated lane must exist and have passed") { assert.doesNotMatch(s, /\n        if:/, n); continue; }
     // Every other step: skipped ONLY for the exact value "docs-md"; any other value runs it.
     assert.match(s, /\n        if: (?:(?:always|failure)\(\) && )?needs\.plan\.outputs\.scope != 'docs-md'\n/, n);
   }
