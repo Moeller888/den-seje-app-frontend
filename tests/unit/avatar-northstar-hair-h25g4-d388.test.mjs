@@ -1,12 +1,12 @@
 // D-388: HAIR-25 trial G4 — three hairstyles (V5H-2, D5-2, D4-1) approved by the owner 2026-11-26 in neutral grey and Northstar's brown,
 // exactly as shown on the private G4 assessment page (vurdering.html; ONLY these three candidates, not V5H-1, D5-1, D4-2) — as six heads on
-// the shared head base. V5H is a separate private recipe variant of V5 (bound in the fixture). Their six cards are HIDDEN by default
-// (NORTHSTAR_HAIR_H25G4 = false) until D-388's migration is applied in production; a browser's opt-in (avatar_northstar_hair_h25g4) shows
-// them, and the flag turned on (a copy of the module with only that line changed) shows the same. A stored G4 head is drawn on every
-// surface whatever the flag. Every earlier hairstyle (D-373, D-377, D-381, D-386, D-387) is unchanged. The published heads are byte for
+// the shared head base. V5H is a separate private recipe variant of V5 (bound in the fixture). Their six cards are SHOWN by default
+// since the production trial passed (NORTHSTAR_HAIR_H25G4 = true), free like every other hairstyle; with the flag off (a copy of the module
+// with only that line changed) they are hidden and shown only to a browser that opts in (avatar_northstar_hair_h25g4). A stored G4 head is
+// drawn on every surface whatever the flag. Every earlier hairstyle (D-373, D-377, D-381, D-386, D-387) is unchanged. The published heads are byte for
 // byte the WebP files bound in the approval fixture (lossless encodings of the approved PNG heads, which stay outside the repository); the
 // fixture also records that the long hair lies in front of every top at the ears and shoulders. The migration extends D-387's validation
-// (production's definition today) with the six values and keeps every other rule (PGlite). Free like every other hairstyle. 0 image calls.
+// (production's definition until 2026-11-30, when it was applied as 20261130080040) with the six values and keeps every other rule (PGlite). Free like every other hairstyle. 0 image calls.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync, readdirSync } from "node:fs";
@@ -41,22 +41,33 @@ const HEAD = (hair) => "/assets/avatar-northstar-hair/head-" + hair + "-v1.webp"
 // the six tops of the G4 assessment page and the two of the page's tank/sweater pictures
 const TOPS = ["top-tee-hip-cream", "top-sweater-ls2-navy", "top-tank-burgundy-pique", "top-tee-hip-breton-stripe", "top-sweater-ls2-sand-fox", "top-tank-heather", "top-tank-navy", "top-sweater-ls2-heather"];
 
-// a fresh module per case, with or without this browser's opt-in to G4; flagOn: the same module with only the flag line set to true
+// a fresh module per case, with or without this browser's opt-in to G4; flagOff: the same module with only the flag line set to false
 // (the module has no imports, so it loads as a data: URL, as in D-386's and D-387's tests)
-const FLAG_OFF = "export const NORTHSTAR_HAIR_H25G4 = false;";
-async function layers(optIn, { flagOn = false } = {}) {
+const FLAG_ON = "export const NORTHSTAR_HAIR_H25G4 = true;";
+async function layers(optIn, { flagOff = false } = {}) {
   const store = new Map(optIn ? [["avatar_northstar_hair_h25g4", "1"]] : []);
   globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) };
-  if (!flagOn) return import("../../js/avatar-layers.js?d388=" + Math.random());
+  if (!flagOff) return import("../../js/avatar-layers.js?d388=" + Math.random());
   const src = read("js/avatar-layers.js").toString("utf8");
-  assert.equal(src.split(FLAG_OFF).length, 2, "the flag line occurs once");
-  return import("data:text/javascript;base64," + Buffer.from(src.replace(FLAG_OFF, "export const NORTHSTAR_HAIR_H25G4 = true;") + "\n// " + Math.random()).toString("base64"));
+  assert.equal(src.split(FLAG_ON).length, 2, "the flag line occurs once");
+  return import("data:text/javascript;base64," + Buffer.from(src.replace(FLAG_ON, "export const NORTHSTAR_HAIR_H25G4 = false;") + "\n// " + Math.random()).toString("base64"));
 }
 const headOf = (r) => r.plan.filter((s) => s.op === "draw" && /head/.test(s.src)).map((s) => s.src);
 
-test("D-388 catalogue: six G4 hairstyles in the owner's order with their Danish labels, free, hidden by default; every earlier hairstyle unchanged and still selectable", async () => {
+test("D-388 open: the six G4 cards are shown by default, last under Hoved after group 2, free like every other hairstyle, and go on without any opt-in", async () => {
   const L = await layers(false);
-  assert.equal(L.NORTHSTAR_HAIR_H25G4, false, "hidden until the migration is applied");
+  assert.equal(L.NORTHSTAR_HAIR_H25G4, true, "the cards are shown by default");
+  assert.equal(L.isNorthstarHairH25g4On(), true);
+  assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G4], "thirty-one cards, G4 last");
+  // free like the other hairstyles: a hairstyle entry is only its file and label — no price, no shop item, nothing to unlock
+  for (const [k, h] of Object.entries(L.northstarSelectableHairs())) assert.deepEqual(Object.keys(h).sort(), ["file", "label"], k + " carries no price");
+  L.northstarUseAccount({ northstar: { ...FREE } });
+  for (const k of [...BEFORE, ...G4]) assert.deepEqual(L.northstarFitHair(k).choice, { ...FREE, hair: k }, k + " goes on and keeps the outfit");
+});
+
+test("D-388 catalogue: six G4 hairstyles in the owner's order with their Danish labels, free; with the flag off they are hidden; every earlier hairstyle unchanged and still selectable", async () => {
+  const L = await layers(false, { flagOff: true });
+  assert.equal(L.NORTHSTAR_HAIR_H25G4, false, "the copy has the flag off");
   assert.equal(L.NORTHSTAR_HAIR_H25G4_OPT_IN_KEY, "avatar_northstar_hair_h25g4");
   assert.deepEqual(Object.keys(L.NORTHSTAR_HAIRS_H25G4), G4);
   for (const s of STYLES) for (const [c, w] of [["grey", "gråt"], ["brown", "brunt"]])
@@ -74,10 +85,10 @@ test("D-388 catalogue: six G4 hairstyles in the owner's order with their Danish 
   for (const k of BEFORE) assert.deepEqual(L.northstarFitHair(k).choice, { ...FREE, hair: k }, k + " still goes on");
 });
 
-test("D-388 with a browser's opt-in (and with the flag turned on): every G4 hairstyle goes on in both colours and keeps the outfit; every top, a skirt and shoes keep the hairstyle; only the head differs; Avatar, Hub and the quiz draw it", async () => {
-  for (const [optIn, flagOn] of [[true, false], [false, true]]) {
-    const L = await layers(optIn, { flagOn });
-    assert.equal(L.isNorthstarHairH25g4On(), true, JSON.stringify({ optIn, flagOn }));
+test("D-388 on by default (and, with the flag off, a browser's opt-in): every G4 hairstyle goes on in both colours and keeps the outfit; every top, a skirt and shoes keep the hairstyle; only the head differs; Avatar, Hub and the quiz draw it", async () => {
+  for (const [optIn, flagOff] of [[false, false], [true, true]]) {
+    const L = await layers(optIn, { flagOff });
+    assert.equal(L.isNorthstarHairH25g4On(), true, JSON.stringify({ optIn, flagOff }));
     assert.deepEqual(Object.keys(L.northstarSelectableHairs()), [...BEFORE, ...G4], "thirty-one cards, G4 last");
     for (const [k, h] of Object.entries(L.northstarSelectableHairs())) assert.deepEqual(Object.keys(h).sort(), ["file", "label"], k + ": free like the other hairstyles");
     const plans = {};
@@ -106,8 +117,8 @@ test("D-388 with a browser's opt-in (and with the flag turned on): every G4 hair
   }
 });
 
-test("D-388 saved avatars: a stored G4 head is drawn on Avatar, Hub and in the quiz without any opt-in; every older choice is drawn as before; unknown values and the unapproved candidates get the standard hair", async () => {
-  const L = await layers(false);
+test("D-388 saved avatars: a stored G4 head is drawn on Avatar, Hub and in the quiz without any opt-in, also with the flag off; every older choice is drawn as before; unknown values and the unapproved candidates get the standard hair", async () => {
+  const L = await layers(false, { flagOff: true });
   for (const hair of G4) { L.northstarUseAccount({ northstar: { ...FREE, hair } }); for (const s of ["avatar", "hub", "quiz"]) assert.deepEqual(headOf(L.northstarRenderFor(s, [])), [HEAD(hair)], hair + " on " + s + " (flag off, no opt-in)"); }
   const cases = [[{ ...FREE }, "standard"], ...BEFORE.map((h) => [{ ...FREE, hair: h }, h]), [{ ...FREE, hair: "h25v5-blue" }, "standard"], [{ ...FREE, hair: "h25d3-grey" }, "standard"], [{ ...FREE, hair: "h25v5h-grey" }, "standard"], [{ outfit: "K01" }, "standard"]];
   for (const [choice, hair] of cases) {
@@ -184,9 +195,8 @@ test("D-388 migration: D-387's validation verbatim, the hair list extended with 
   const msgWas = "h25n9-grey, h25n9-brown';", msgNow = "h25n9-grey, h25n9-brown, " + G4.join(", ") + "';";
   assert.equal(body(MIGRATION), body(D387).replace(was, now).replace(msgWas, msgNow), "only the hair list and its message change");
   assert.match(MIGRATION, /md5 635d2535ec73ff22ff319036081ecdea/, "production's definition read before the change");
-  assert.ok(NAME in REPO_AHEAD_OF_PRODUCTION, "not applied in production: replayed in the isolated stack as an open production task");
-  assert.match(REPO_AHEAD_OF_PRODUCTION[NAME], /open production task D-388/);
-  assert.ok(!(NAME in NOT_IN_PRODUCTION) && !(NAME in APPLIED_IN_PRODUCTION));
+  assert.equal(APPLIED_IN_PRODUCTION[NAME], "20261130080040", "applied in production 2026-11-30 (D-388)");
+  assert.ok(!(NAME in NOT_IN_PRODUCTION) && !(NAME in REPO_AHEAD_OF_PRODUCTION));
   const pg = new PGlite();
   await pg.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
