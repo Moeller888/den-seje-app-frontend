@@ -1,0 +1,1 @@
+{ "seconds": 115, "source": "ESTIMATE: local Windows runs 115 s (2026-11-26) and 36.6 s (2026-11-30, 7cc1f9f5); the higher value is used so the shard planner does not underestimate; replace with the CI measurement of #745" }
