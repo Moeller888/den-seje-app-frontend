@@ -1,17 +1,21 @@
 diff --git a/.github/workflows/playwright.yml b/.github/workflows/playwright.yml
+index cc7d5b50..316a39ce 100644
 --- a/.github/workflows/playwright.yml
 +++ b/.github/workflows/playwright.yml
-@@ -132,6 +132,46 @@ jobs:
+@@ -138,6 +138,59 @@ jobs:
            echo "unit shards: $SHARDS"
            test "$SHARDS" = "success"
  
-+  # Lærligverset, fase L (rollback lane; proposal docs/operations/ci-workflow-proposals/rollback-lane.md). The rollback
-+  # matrix (tests/unit/laerligverse-rollback-matrix-migrations-run.test.mjs) also runs in the unit shards, but there the
-+  # checkout is shallow and the cells of the OLD Edge versions are skipped. Here the two commits are fetched and
++  # Lærligverset, fase L (rollback lane; docs/operations/ci-workflow-proposals/rollback-lane.md, workflow step 2). The
++  # rollback matrix (tests/unit/laerligverse-rollback-matrix-migrations-run.test.mjs) also runs in the unit shards, but
++  # there the checkout is shallow and the cells of the OLD Edge versions are skipped. Here the three pinned commits are
++  # fetched (production a7450b0f, #739 05a4a34f, #740's candidate f51f39e4 — the matrix's F8 rows need it) and
 +  # ROLLBACK_EDGE_REQUIRED=1 makes a missing one a FAILURE: every Edge version × database state × flag is run against a
-+  # real PostgreSQL 17.6. Not a required check until it has been green on main for 10 runs (merge-gate proposal).
++  # real PostgreSQL 17.6, the roll-forward scenario included. A skipped or todo test fails the job too (the TAP totals
++  # are checked), so a cell can never silently stop running. Not a required RULESET check until it has been green on
++  # main for 10 runs; tools/merge/expected-checks.json lists it from the start, so a merge never overlooks it.
 +  rollback-matrix:
-+    name: rollback-matrix (Lærligverset, fase L)
++    name: rollback-matrix (fase L)
 +    runs-on: ubuntu-latest
 +    timeout-minutes: 15
 +    services:
@@ -28,11 +32,13 @@ diff --git a/.github/workflows/playwright.yml b/.github/workflows/playwright.yml
 +          --health-retries 12
 +    steps:
 +      - uses: actions/checkout@v4
-+      - name: Fetch the Edge versions the matrix rolls back to (production a7450b0f, #739 05a4a34f)
++      - name: Fetch the Edge versions the matrix rolls back to (production a7450b0f, #739 05a4a34f, #740 f51f39e4)
 +        run: |
-+          git fetch --no-tags --depth=1 origin a7450b0fab679ca1358997d55bf332766d77d849 05a4a34fb566e68adcb8a4f8a9d3821eb5d465a1
++          set -euo pipefail
++          git fetch --no-tags --depth=1 origin a7450b0fab679ca1358997d55bf332766d77d849 05a4a34fb566e68adcb8a4f8a9d3821eb5d465a1 f51f39e44913364d06cff50d2ac4d7517abad8a3
 +          git cat-file -e a7450b0fab679ca1358997d55bf332766d77d849^{commit}
 +          git cat-file -e 05a4a34fb566e68adcb8a4f8a9d3821eb5d465a1^{commit}
++          git cat-file -e f51f39e44913364d06cff50d2ac4d7517abad8a3^{commit}
 +      - uses: actions/setup-node@v4
 +        with:
 +          node-version: lts/*
@@ -43,7 +49,15 @@ diff --git a/.github/workflows/playwright.yml b/.github/workflows/playwright.yml
 +          LEVEL_ENGINE_PG_URL: postgres://postgres@localhost:5432/postgres
 +          LEVEL_ENGINE_PG_REQUIRED: "1"
 +          ROLLBACK_EDGE_REQUIRED: "1"
-+        run: node --test --test-reporter=spec tests/unit/laerligverse-rollback-matrix-migrations-run.test.mjs
++        run: |
++          set -euo pipefail
++          node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=tap --test-reporter-destination="$RUNNER_TEMP/rollback.tap" tests/unit/laerligverse-rollback-matrix-migrations-run.test.mjs
++          total() { sed -n "s/^# $1 //p" "$RUNNER_TEMP/rollback.tap" | tail -1; }
++          echo "rollback matrix: tests $(total tests), pass $(total pass), skipped $(total skipped), todo $(total todo)"
++          test "$(total skipped)" = "0"
++          test "$(total todo)" = "0"
++          test "$(total tests)" = "$(total pass)"
++          test "$(total pass)" -ge 20
 +
    classify:
      runs-on: ubuntu-latest

@@ -271,8 +271,10 @@ En produktionsændring af `is_active` kræver ejerens GO.
 - PostgREST er en stand-in. En bane med rigtig PostgREST og `supabase functions serve` pr. version er foreslået i
   `docs/operations/ci-workflow-proposals/rollback-lane.md`.
 - Klienten (`spil.html`) køres ikke. Hvad eleven **ser** ved `course_round_open`, dækkes af introduktionsbanen.
-- **Gamle Edge-versioner kræver deres commits.** CI tjekker shallow ud: cellerne springes over med begrundelse. Det foreslåede
-  rollback-job henter de to commits og sætter `ROLLBACK_EDGE_REQUIRED=1`, så de dér ikke kan springes over.
+- **Gamle Edge-versioner kræver deres commits.** Unit-shards tjekker shallow ud: cellerne springes over med begrundelse.
+  Rollback-jobbet `rollback-matrix (fase L)` i `playwright.yml` (workflow-trin 2) henter de tre fastlåste commits
+  (`a7450b0f`, `05a4a34f`, `f51f39e4`) og sætter `ROLLBACK_EDGE_REQUIRED=1`. Dér kan intet springes over: en manglende
+  commit gør tilgængelighedstesten og scenarie 4 røde, og jobbet fejler, hvis TAP-totalen viser en eneste skip eller todo.
 - **Tre testprofiler med forskellig tyngde.** Unit-sharden (rigtig PostgreSQL, shallow checkout) springer de gamle
   Edge-versioner, scenarie 3 og scenarie 4 over og målte 4,9 s i #746's CI (`0e9068c5`). Den værdi er planlægningsvægten
   i `tests/unit-ci-weights.json`. Med F8 i træet kører scenarie 3, og filen bliver tungere. Den skal måles i F8's egen

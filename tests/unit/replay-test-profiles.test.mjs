@@ -151,9 +151,13 @@ test("5. only the isolated workflow uses a profile, and it is fenced", () => {
   // The introduction flags are switched on in the introduction lane ONLY, and nowhere else in any workflow.
   const edge = wf.split("- name: Edge Functions")[1].split("\n      - name:")[0];
   assert.match(edge, /REPLAY_PROFILE: \$\{\{ matrix\.profile \}\}/);
-  assert.match(edge, /if \[ "\$REPLAY_PROFILE" = "introduction" \]; then\n\s+echo 'LAERLIGVERSE_INTRODUCTION=on' >> "\$RUNNER_TEMP\/functions\.env"\n\s+echo 'LAERLIGVERSE_PRESENTED=on' >> "\$RUNNER_TEMP\/functions\.env"\n\s+fi\n/);
+  // Workflow step 2: F8's course-round parking (D-384) joins them — the introduction lane is the only one whose schema
+  // replays 20261124160000 — as the block's last line, behind its comment, and nowhere else (no other lane, no other
+  // workflow, no other value).
+  assert.match(edge, /if \[ "\$REPLAY_PROFILE" = "introduction" \]; then\n\s+echo 'LAERLIGVERSE_INTRODUCTION=on' >> "\$RUNNER_TEMP\/functions\.env"\n\s+echo 'LAERLIGVERSE_PRESENTED=on' >> "\$RUNNER_TEMP\/functions\.env"\n(\s+#[^\n]*\n)+\s+echo 'LAERLIGVERSE_COURSE_PARKING=on' >> "\$RUNNER_TEMP\/functions\.env"\n\s+fi\n/);
   assert.equal(wf.split("LAERLIGVERSE_INTRODUCTION=on").length - 1, 1);
   assert.equal(wf.split("LAERLIGVERSE_PRESENTED=on").length - 1, 1);
+  assert.equal(wf.split("LAERLIGVERSE_COURSE_PARKING").length - 1, 1, "the parking flag is named exactly once in the workflow");
   // The guard step that refuses non-isolated targets precedes everything and is unchanged.
   assert.match(wf, /- name: Guard — refuse anything that is not isolated/);
 
@@ -162,7 +166,7 @@ test("5. only the isolated workflow uses a profile, and it is fenced", () => {
     const body = readFileSync(join(dir, f), "utf8");
     if (f !== "isolated-e2e.yml") assert.ok(!/--profile|replay\.mjs/.test(body), `${f} must not run the replay or pass a profile`);
     assert.ok(!/functions deploy|apply_migration|supabase\s+db\s+(push|reset --linked)/.test(body), `${f} must not deploy or apply migrations`);
-    if (f !== "isolated-e2e.yml") assert.ok(!/LAERLIGVERSE_(INTRODUCTION|PRESENTED)/.test(body), `${f} must not switch on the introduction`);
+    if (f !== "isolated-e2e.yml") assert.ok(!/LAERLIGVERSE_(INTRODUCTION|PRESENTED|COURSE_PARKING)/.test(body), `${f} must not switch on the introduction or course parking`);
   }
 
   const engine = read("tests/isolated/schema/replay.mjs");
