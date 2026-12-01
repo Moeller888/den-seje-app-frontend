@@ -97,13 +97,91 @@ function artifactFindings(yaml) {
   return findings;
 }
 
-function workflowSecretFindings(yaml) {
+// ONE owner-approved exception (PR #767, 2026-11-30): the aggregate job `isolated-e2e-all` in
+// isolated-e2e.yml reads its own run's job list with the run's automatic token, written exactly as
+// `GH_TOKEN: ${{ github.token }}` — the same token as secrets.GITHUB_TOKEN, not a stored credential.
+// It is allowed ONLY when all of these hold, so the exception cannot widen:
+//   - the file is .github/workflows/isolated-e2e.yml and the line sits inside job `isolated-e2e-all`;
+//   - the line is exactly `          GH_TOKEN: ${{ github.token }}` (block style, no quotes, no
+//     surrounding text, no flow mapping, no folded/literal scalar);
+//   - the job has a job-level block `permissions:` with exactly `contents: read` and `actions: read`
+//     (no write, no extra scope, no `read-all`/`write-all`, no flow form, no missing block);
+//   - the job contains the reference once, never names GH_TOKEN anywhere else (no echo, no file, no
+//     hand-off), dumps no environment and uploads no artifact.
+// Every other `github.token` anywhere in any workflow is a finding.
+const TOKEN_EXCEPTION = Object.freeze({
+  file: ".github/workflows/isolated-e2e.yml",
+  job: "isolated-e2e-all",
+  line: "          GH_TOKEN: ${{ github.token }}",
+  permissions: Object.freeze({ actions: "read", contents: "read" }),
+});
+
+// The job's own block: from `  <job>:` to the next line indented two spaces (the next job) or the end.
+function jobBlock(yaml, job) {
+  const lines = yaml.split(/\r?\n/);
+  const start = lines.findIndex((l) => l === `  ${job}:`);
+  if (start === -1) return null;
+  let end = start + 1;
+  while (end < lines.length && !/^ {2}\S/.test(lines[end]) && !/^\S/.test(lines[end])) end++;
+  return { start, end, lines: lines.slice(start, end) };
+}
+
+// Job-level permissions in block form only: `    permissions:` followed by `      key: value` lines.
+function jobPermissions(block) {
+  const i = block.lines.findIndex((l) => /^ {4}permissions\s*:/.test(l));
+  if (i === -1) return { form: "missing" };
+  if (!/^ {4}permissions:\s*$/.test(block.lines[i])) return { form: "not-block" };
+  const map = {};
+  for (let j = i + 1; j < block.lines.length && /^ {6}\S/.test(block.lines[j]); j++) {
+    const m = block.lines[j].match(/^ {6}([a-z-]+):\s*([a-z-]+)\s*$/);
+    if (!m) return { form: "not-block" };
+    map[m[1]] = m[2];
+  }
+  return { form: "block", map };
+}
+
+function tokenExceptionFindings(yaml, file) {
+  const findings = [];
+  const lines = yaml.split(/\r?\n/);
+  const uses = lines.map((l, i) => ({ l, i })).filter(({ l }) => /github\s*\.\s*token|github\s*\[\s*['"]token['"]\s*\]/i.test(l));
+  if (uses.length === 0) return findings;
+  const block = file === TOKEN_EXCEPTION.file ? jobBlock(yaml, TOKEN_EXCEPTION.job) : null;
+  const inJob = (i) => block !== null && i > block.start && i < block.end;
+  let allowed = 0;
+  for (const { l, i } of uses) {
+    if (inJob(i) && l === TOKEN_EXCEPTION.line) allowed++;
+    else findings.push("github.token outside the single approved aggregate-job reference");
+  }
+  if (allowed === 0) return findings;
+  if (allowed > 1) findings.push("github.token referenced more than once in the aggregate job");
+  const perms = jobPermissions(block);
+  if (perms.form !== "block") findings.push(`aggregate job permissions ${perms.form === "missing" ? "missing" : "not an explicit block"}`);
+  else if (JSON.stringify(Object.keys(perms.map).sort().map((k) => [k, perms.map[k]])) !== JSON.stringify(Object.entries(TOKEN_EXCEPTION.permissions))) {
+    findings.push("aggregate job permissions are not exactly contents: read + actions: read");
+  }
+  const body = block.lines.join("\n");
+  if ((body.match(/GH_TOKEN/g) ?? []).length !== 1) findings.push("GH_TOKEN is used beyond its env line in the aggregate job");
+  if (/\bprintenv\b|^\s*(?:run:\s*)?env\s*$|\bset\s+-x\b|ACTIONS_STEP_DEBUG/m.test(body)) findings.push("aggregate job dumps or traces its environment");
+  if (/upload-artifact/.test(body)) findings.push("aggregate job uploads an artifact");
+  return findings;
+}
+
+function workflowSecretFindings(yaml, file = "") {
   const findings = [];
   if (/^on:[\s\S]*?pull_request_target/m.test(yaml)) findings.push("pull_request_target");
   if (/secrets:\s*inherit/.test(yaml)) findings.push("secrets: inherit");
-  for (const [, name, value] of yaml.matchAll(/^\s+([A-Z0-9_]*(?:PASSWORD|KEY|TOKEN|SECRET))\s*:\s*(.+)$/gm)) {
-    if (!/\$\{\{\s*(?:secrets|vars|env|inputs)\./.test(value)) findings.push(`${name} is not read from secrets`);
-  }
+  const exception = tokenExceptionFindings(yaml, file);
+  findings.push(...exception);
+  const lines = yaml.split(/\r?\n/);
+  const block = file === TOKEN_EXCEPTION.file ? jobBlock(yaml, TOKEN_EXCEPTION.job) : null;
+  lines.forEach((line, i) => {
+    const m = line.match(/^\s+([A-Z0-9_]*(?:PASSWORD|KEY|TOKEN|SECRET))\s*:\s*(.+)$/);
+    if (!m) return;
+    if (/\$\{\{\s*(?:secrets|vars|env|inputs)\./.test(m[2])) return;
+    // The approved line is judged (strictly) by tokenExceptionFindings above, never waved through here.
+    if (block !== null && i > block.start && i < block.end && line === TOKEN_EXCEPTION.line && exception.length === 0) return;
+    findings.push(`${m[1]} is not read from secrets`);
+  });
   return findings;
 }
 
@@ -294,9 +372,67 @@ test("both E2E workflows pass the required test-account secrets from GitHub Secr
 test("no workflow runs on pull_request_target, inherits secrets or hardcodes a credential", () => {
   const offenders = [];
   for (const file of workflowFiles()) {
-    for (const finding of workflowSecretFindings(read(file))) offenders.push(`${file}: ${finding}`);
+    for (const finding of workflowSecretFindings(read(file), file)) offenders.push(`${file}: ${finding}`);
   }
   assert.deepEqual(offenders, []);
+});
+
+// ── the single github.token exception (#767): positive control + negative controls ─────────────
+const EXC_FILE = ".github/workflows/isolated-e2e.yml";
+const aggregate = ({ perms = "    permissions:\n      contents: read\n      actions: read\n", token = "          GH_TOKEN: ${{ github.token }}", extra = "", job = "isolated-e2e-all" } = {}) =>
+  `name: isolated\non:\n  pull_request:\njobs:\n  plan:\n    runs-on: ubuntu-24.04\n    steps:\n      - run: echo plan\n` +
+  `  ${job}:\n    name: isolated-e2e (alle baner)\n    needs: [plan]\n    if: always()\n    runs-on: ubuntu-24.04\n${perms}` +
+  `    steps:\n      - uses: actions/checkout@v4\n      - name: Every required isolated lane must exist and have passed\n        env:\n` +
+  `${token}\n          PLAN: \${{ needs.plan.result }}\n        run: |\n          gh api --paginate "repos/x/y/actions/runs/1/jobs" -q '.jobs[]' > jobs.ndjson\n${extra}`;
+
+test("the github.token exception holds for the real aggregate job and nothing else in the repo", () => {
+  const real = read(EXC_FILE);
+  assert.ok(real.includes(TOKEN_EXCEPTION.line), "the approved reference is present in isolated-e2e.yml");
+  assert.deepEqual(workflowSecretFindings(real, EXC_FILE), []);
+  assert.deepEqual(jobPermissions(jobBlock(real, TOKEN_EXCEPTION.job)), { form: "block", map: { contents: "read", actions: "read" } });
+  for (const file of workflowFiles().filter((f) => f !== EXC_FILE)) {
+    assert.equal(/github\s*\.\s*token/i.test(read(file)), false, `${file} must not reference github.token`);
+  }
+});
+
+test("negative control: the github.token exception cannot be widened", () => {
+  const bad = (text, file = EXC_FILE) => workflowSecretFindings(text, file).length > 0;
+  assert.deepEqual(workflowSecretFindings(aggregate(), EXC_FILE), [], "positive control: the approved shape passes");
+  // wrong file / wrong job
+  assert.ok(bad(aggregate(), ".github/workflows/other.yml"), "same job text in another workflow");
+  assert.ok(bad(aggregate({ job: "isolated-e2e" })), "reference in another job");
+  assert.ok(bad(aggregate() + "  later:\n    runs-on: x\n    steps:\n      - env:\n          GH_TOKEN: ${{ github.token }}\n        run: gh api x\n"), "second reference in another job");
+  // permissions
+  assert.ok(bad(aggregate({ perms: "" })), "missing permissions block");
+  assert.ok(bad(aggregate({ perms: "    permissions:\n      contents: write\n      actions: read\n" })), "contents: write");
+  assert.ok(bad(aggregate({ perms: "    permissions:\n      contents: read\n      actions: write\n" })), "actions: write");
+  assert.ok(bad(aggregate({ perms: "    permissions:\n      contents: read\n      actions: read\n      pull-requests: read\n" })), "extra scope");
+  assert.ok(bad(aggregate({ perms: "    permissions:\n      contents: read\n" })), "missing actions: read (different scope set)");
+  assert.ok(bad(aggregate({ perms: "    permissions: read-all\n" })), "read-all");
+  assert.ok(bad(aggregate({ perms: "    permissions: write-all\n" })), "write-all");
+  assert.ok(bad(aggregate({ perms: "    permissions: { contents: read, actions: read }\n" })), "flow-style permissions");
+  // the reference itself: text around it and alternative YAML forms
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: x-${{ github.token }}" })), "text before the reference");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: ${{ github.token }} # note" })), "text after the reference");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: \"${{ github.token }}\"" })), "double-quoted value");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: '${{ github.token }}'" })), "single-quoted value");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: >-\n            ${{ github.token }}" })), "folded >- scalar");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: |\n            ${{ github.token }}" })), "literal | scalar");
+  assert.ok(bad(aggregate({ token: "          { GH_TOKEN: ${{ github.token }} }" })), "flow mapping");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: ${{ github['token'] }}" })), "index syntax");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: ${{github.token}}" })), "different spacing");
+  assert.ok(bad(aggregate({ token: "          OTHER_TOKEN: ${{ github.token }}" })), "different variable name");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: ${{ github.token }}\n          GH_TOKEN2: ${{ github.token }}" })), "two references");
+  // exposure: echo, file, hand-off, env dump, tracing, artifact
+  assert.ok(bad(aggregate({ extra: "          echo \"$GH_TOKEN\"\n" })), "echo of the token");
+  assert.ok(bad(aggregate({ extra: "          echo \"$GH_TOKEN\" > token.txt\n" })), "token written to a file");
+  assert.ok(bad(aggregate({ extra: "          printenv\n" })), "environment dump");
+  assert.ok(bad(aggregate({ extra: "          set -x\n" })), "shell tracing");
+  assert.ok(bad(aggregate({ extra: "      - uses: actions/upload-artifact@v4\n        with:\n          path: jobs.ndjson\n" })), "artifact upload");
+  // the general rules still hold next to the exception
+  assert.ok(bad(aggregate().replace("  pull_request:", "  pull_request_target:")), "pull_request_target still forbidden");
+  assert.ok(bad(aggregate({ extra: "    secrets: inherit\n" })), "secrets: inherit still forbidden");
+  assert.ok(bad(aggregate({ token: "          GH_TOKEN: ghp_literal_value_123" })), "a literal token is still a finding");
 });
 
 test("negative control: the workflow matcher fires on unsafe trigger and env shapes", () => {

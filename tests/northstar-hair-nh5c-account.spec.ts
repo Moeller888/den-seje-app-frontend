@@ -18,7 +18,7 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 
 const STUDENT_EMAIL = process.env.TEST_STUDENT_EMAIL!;
 const STUDENT_PASS  = process.env.TEST_STUDENT_PASSWORD!;
-const CARDS = 104;         // the 79 parts, D-373's 3 hairstyles, the two top knots (D-378), the two nape locks (D-381), group 1's twelve (D-386) and group 2's six (D-387)
+const CARDS = 110;         // the 79 parts, D-373's 3 hairstyles, the two top knots (D-378), the two nape locks (D-381), group 1's twelve (D-386), group 2's six (D-387) and G4's six (D-388)
 
 async function signedIn(browser: Browser): Promise<{ ctx: BrowserContext; page: Page }> {
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
