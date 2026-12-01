@@ -1,0 +1,112 @@
+// SEC-KEY-01 Q-05 — reset-student-password on the shared key resolver, deployed FROM MAIN
+// (offline, source-only: no network, no Supabase, no deploy).
+//
+// The runbook (docs/operations/sec-key-01-key-migration-runbook.md, Q-05) deploys this function from
+// a clean checkout of main. That is only safe while main's index.ts is EXACTLY the deployed v12
+// source plus the key-resolution lines. These tests make that a mechanical check:
+//   (a) reverting ONLY the allow-listed resolver lines reproduces the deployed source byte for byte
+//       (SHA-256 + length of the deployed file, ezbr 66657345…, pinned in the runbook rollback table);
+//   (b) negative controls: any other change — role check, ownership check, status code — breaks it;
+//   (c) main reads no legacy key variable and takes its privileged key from _shared/supabase-keys.ts;
+//   (d) the access-control chain is intact (401 → teacher-only 403 → teacher_id ownership 403 → update)
+//       and verify_jwt stays false.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { dirname, join } from "node:path";
+
+const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const FN_DIR = join(REPO, "supabase", "functions", "reset-student-password");
+const INDEX = join(FN_DIR, "index.ts");
+const RESOLVER = join(REPO, "supabase", "functions", "_shared", "supabase-keys.ts");
+const CONFIG = join(REPO, "supabase", "config.toml");
+
+// Deployed reset-student-password v12 (ezbr_sha256 66657345170309068176d211ec55f7e9d9152b9d9e197a3bd13e11e6083e78aa):
+// byte-identical to git blob supabase/functions/reset-student-password/index.ts @ 30e16336.
+const DEPLOYED_INDEX_SHA256 = "041ad1e396ffc99c9ff5cf83441c170ab193ddb3841c8d064d4aed9f321e6f8c";
+const DEPLOYED_INDEX_BYTES = 4113;
+
+const RESOLVER_IMPORT = 'import { serviceKey } from "../_shared/supabase-keys.ts";\n';
+const RESOLVED_KEY = "const SUPABASE_SERVICE_ROLE_KEY = serviceKey()\n";
+const LEGACY_KEY = 'const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!\n';
+
+const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+const text = (p) => readFileSync(p, "utf8");
+
+function occurrences(haystack, needle) {
+  let n = 0;
+  for (let i = haystack.indexOf(needle); i !== -1; i = haystack.indexOf(needle, i + needle.length)) n++;
+  return n;
+}
+
+function revertToDeployed(src) {
+  assert.equal(occurrences(src, RESOLVER_IMPORT), 1, "the resolver import must appear exactly once");
+  assert.equal(occurrences(src, RESOLVED_KEY), 1, "serviceKey() must be assigned exactly once");
+  return src.replace(RESOLVER_IMPORT, "").replace(RESOLVED_KEY, LEGACY_KEY);
+}
+
+test("(a) main's reset-student-password is the deployed v12 source plus ONLY the resolver lines", () => {
+  const reverted = Buffer.from(revertToDeployed(text(INDEX)), "utf8");
+  assert.equal(reverted.length, DEPLOYED_INDEX_BYTES, "byte length of the reconstructed deployed source");
+  assert.equal(sha256(reverted), DEPLOYED_INDEX_SHA256, "reverting the key lines must reproduce the deployed file exactly");
+});
+
+test("(b) negative control: an access-control or behaviour change on main breaks the reproduction", () => {
+  const src = text(INDEX);
+  const mutations = [
+    ['callerProfile.role !== "teacher"', 'callerProfile.role !== "student"'], // wrong role allowed
+    ['.eq("teacher_id", user.id)', '.eq("id", user.id)'],                   // ownership check dropped
+    ["status: 401", "status: 200"],                                          // unauthenticated accepted
+    ["must_reset_password: true", "must_reset_password: false"],             // forced change lost
+  ];
+  for (const [from, to] of mutations) {
+    assert.ok(src.includes(from), `fixture expects ${from} in main`);
+    const mutated = Buffer.from(revertToDeployed(src.replace(from, to)), "utf8");
+    assert.notEqual(sha256(mutated), DEPLOYED_INDEX_SHA256, `mutation ${from} → ${to} must be detected`);
+  }
+});
+
+test("(b) negative control: a second resolver call or a missing import is refused, not reverted", () => {
+  const src = text(INDEX);
+  assert.throws(() => revertToDeployed(src.replace(RESOLVED_KEY, RESOLVED_KEY + RESOLVED_KEY)));
+  assert.throws(() => revertToDeployed(src.replace(RESOLVER_IMPORT, "")));
+});
+
+test("(c) main reads no legacy key variable and takes its privileged key from the shared resolver", () => {
+  const src = text(INDEX);
+  assert.equal(/Deno\.env\.get\(\s*["']SUPABASE_(ANON_KEY|SERVICE_ROLE_KEY|SECRET_KEYS|PUBLISHABLE_KEYS)["']/.test(src), false,
+    "no Supabase key variable may be read outside the resolver");
+  assert.equal(/\boptionalServiceKey\s*\(/.test(src), false, "the throwing resolver is used, never the empty-string variant");
+  assert.equal(/\b(publishableKey|optionalPublishableKey)\s*\(/.test(src), false, "no public key is introduced");
+  assert.ok(existsSync(RESOLVER), "_shared/supabase-keys.ts must exist next to the function");
+  assert.ok(/export function serviceKey\(/.test(text(RESOLVER)), "the resolver exports serviceKey()");
+});
+
+test("(c) negative control: the legacy-read matcher fires on the deployed form", () => {
+  const legacy = revertToDeployed(text(INDEX));
+  assert.equal(/Deno\.env\.get\(\s*["']SUPABASE_SERVICE_ROLE_KEY["']/.test(legacy), true);
+});
+
+test("(d) the access-control chain is intact, in order, and verify_jwt stays false", () => {
+  const src = text(INDEX);
+  const order = [
+    'req.headers.get("Authorization")',
+    "supabase.auth.getUser(token)",
+    'callerProfile.role !== "teacher"',
+    '.eq("teacher_id", user.id)',
+    "auth.admin.updateUserById(",
+  ];
+  let last = -1;
+  for (const marker of order) {
+    const at = src.indexOf(marker);
+    assert.ok(at > last, `${marker} must exist and come after the previous check`);
+    last = at;
+  }
+  assert.equal(occurrences(src, 'JSON.stringify({ error: "Unauthorized" })'), 2, "both 401 paths remain");
+  assert.equal(occurrences(src, 'JSON.stringify({ error: "Forbidden" })'), 2, "both 403 paths remain");
+  const block = text(CONFIG).match(/\[functions\.reset-student-password\]([\s\S]*?)(?=\n\[|$)/);
+  assert.ok(block, "config.toml has a [functions.reset-student-password] block");
+  assert.match(block[1], /^verify_jwt = false$/m, "verify_jwt must stay false (deployed value)");
+});
