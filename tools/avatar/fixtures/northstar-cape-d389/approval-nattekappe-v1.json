@@ -1,0 +1,56 @@
+{
+  "decision": "D-389",
+  "what": "Nattekappe — butikkens første betalte særlige beklædning til den nye figur (Northstar): ét ryglag bag figuren",
+  "approvedOn": "2026-12-01",
+  "ownerText": "Jeg vælger og godkender Nattekappe variant B som vist på vurderingssiden. Prisen fastsættes til 600 mønter.",
+  "variant": "B",
+  "version": "nattekappe-v1-b1",
+  "price": 600,
+  "item": {
+    "id": "cape-nattekappe",
+    "name": "Nattekappe",
+    "rarity": "rare",
+    "slot": "back",
+    "figure": "northstar"
+  },
+  "approvedPage": {
+    "path": "nattekappe/godkendt-b/vurdering.html",
+    "sha256": "9f251e844c920f81cae1794b584a2c8eda6bf32c277caa23169aa47e1f12af02"
+  },
+  "compare": {
+    "path": "nattekappe/godkendt-b/compare.json",
+    "sha256": "81a70fda0bff7d4438a2cd5b6bb14051e76f6fa5fdf1e8ed87646799457811ce"
+  },
+  "drawTool": {
+    "path": "nattekappe/godkendt-b/cape-draw-b.js",
+    "sha256": "3167fc5402bf21157119ddb96da0e01ab8f13c0d926646b1280b60a91e25546f",
+    "note": "lokalt, deterministisk vektorværktøj; 0 billedkald"
+  },
+  "layer": {
+    "file": "assets/avatar-northstar-cape/nattekappe-back-v1.png",
+    "sha256": "2e943986f9012ba554890c9a8d236e037e357275a8c2a6b0256c51d8fa6f0690",
+    "bytes": 385837,
+    "width": 1024,
+    "height": 1536,
+    "bbox": [
+      253,
+      769,
+      413,
+      1184
+    ],
+    "note": "det godkendte lag, byte for byte (ingen konvertering)"
+  },
+  "preview": {
+    "file": "assets/avatar-northstar-cape/nattekappe-preview-v1.png",
+    "sha256": "241ff481462609f0c737c0345641d7920c619554ec1e689902004385a2f1e183",
+    "width": 240,
+    "height": 360,
+    "note": "afledt: det godkendte lag bag startoutfittet K07 med standardhår, sat sammen med appens egen Northstar-plan (northstarPlanFor/northstarCompose); butikkens faste eksempelbillede"
+  },
+  "notApproved": [
+    "variant A (nattekappe-v1-r2)",
+    "de gamle kappers placering (cape-red, galaxy-cape)",
+    "Dragevinger"
+  ],
+  "imageCalls": 0
+}

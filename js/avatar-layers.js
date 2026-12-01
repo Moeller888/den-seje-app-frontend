@@ -841,6 +841,60 @@ export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar"]);
 // aura and back paint behind the figure; every other equipped slot makes the WHOLE avatar keep
 // today's path (no silent item loss, as D-082).
 export const NORTHSTAR_SUPPORTED_COSMETIC_SLOTS = Object.freeze(["aura", "back"]);
+// D-389: Nattekappe — the shop's first paid special garment, drawn for the new figure (Northstar) only: one back layer behind the figure,
+// the owner-approved variant B byte for byte (bound by sha256 in tools/avatar/fixtures/northstar-cape-d389/approval-nattekappe-v1.json).
+// Bought, owned, equipped and removed through the shop's existing purchase_item / equip_item / unequip_item and the "back" slot; the
+// database lets only a pupil who uses the new figure buy or equip it (D-389's migration). HIDDEN by default (NORTHSTAR_CAPE = false) until
+// the migration and the production trial are approved and done: the shop shows its card only in a browser that opts in (localStorage
+// avatar_northstar_cape = "1", or shop.html?northstarkappe=1; =0 removes it). An owned cape is always listed in Avatar, and an equipped
+// cape is drawn on the Northstar figure whatever the flag. Today's figure (C2/R2) never draws it (withoutNorthstarOnly).
+export const NORTHSTAR_CAPE = false;
+export const NORTHSTAR_CAPE_OPT_IN_KEY = "avatar_northstar_cape";
+export const NORTHSTAR_ONLY_BASE_PATH = "/assets/avatar-northstar-cape";
+export const NORTHSTAR_ONLY_ITEMS = Object.freeze({
+  "cape-nattekappe": Object.freeze({ layer: NORTHSTAR_ONLY_BASE_PATH + "/nattekappe-back-v1.png", preview: NORTHSTAR_ONLY_BASE_PATH + "/nattekappe-preview-v1.png" }),
+});
+// True for a shop item id that is drawn for the new figure only.
+export function isNorthstarOnlyItem(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_ONLY_ITEMS, id);
+}
+// True for a layer src of such an item (as the surfaces resolve it from shop_items.image_url, with or without an origin).
+export function isNorthstarOnlySrc(src) {
+  return typeof src === "string" && src.indexOf(NORTHSTAR_ONLY_BASE_PATH + "/") !== -1;
+}
+// The cosmetics today's figure (C2/R2) may draw: every layer except those drawn for the new figure only. Never throws.
+export function withoutNorthstarOnly(cosmetics) {
+  return (Array.isArray(cosmetics) ? cosmetics : []).filter((c) => !(c && isNorthstarOnlySrc(c.src)));
+}
+// Does this stored identity use the new figure? (a stored Northstar choice; "Brug min nuværende avatar" removes it). The database's check
+// in purchase_item / equip_item is the same: avatar_identity->'northstar' is a JSON object.
+export function usesNorthstarFigure(identity) {
+  const c = identity && typeof identity === "object" ? identity.northstar : null;
+  return !!c && typeof c === "object" && !Array.isArray(c);
+}
+// The cape's shop card: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarCapeOn() {
+  if (NORTHSTAR_CAPE) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_CAPE_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// The shop items a page may list or count (Butik, Hub's and Samling's collection totals): an item for the new figure only is left out
+// while its card is hidden (flag off, no opt-in), unless the pupil owns it. ownedIds: a Set of owned item ids (or nothing). Never throws.
+export function shopItemsShown(items, ownedIds) {
+  const owned = ownedIds instanceof Set ? ownedIds : new Set();
+  const on = isNorthstarCapeOn();
+  return (Array.isArray(items) ? items : []).filter((i) => !i || !isNorthstarOnlyItem(i.id) || on || owned.has(i.id));
+}
+// ?northstarkappe=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarCapeUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstarkappe"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_CAPE_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_CAPE_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
 // D-274/D-275: the 16 owner-approved print tees (D-274's approval file; TP-FOX-COR and TP-FOX-MUS are not approved). Each is the
