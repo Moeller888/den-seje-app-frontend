@@ -43,13 +43,18 @@ const saveChoice = (page: Page, choice: Record<string, string>) => page.evaluate
 const myId = (page: Page) => page.evaluate(async () => { const { supabase }: any = await import("/js/supabase.js"); const { data } = await supabase.auth.getUser(); return data.user.id as string; });
 const capeExists = (page: Page) => page.evaluate(async (id) => { const { supabase }: any = await import("/js/supabase.js"); const { data, error } = await supabase.from("shop_items").select("id, price, slot_type").eq("id", id).limit(1); if (error) throw new Error(error.message); return data && data[0] ? data[0] : null; }, CAPE);
 const capeCard = (page: Page) => page.locator(`.shop-card[data-item-id='${CAPE}']`);
+/** A real page load every time: going to the URL the page already shows (only a #fragment) would not reload it, so reload instead. */
+async function load(page: Page, url: string) {
+  if (page.url() === url) await page.reload({ waitUntil: "domcontentloaded" });
+  else await page.goto(url, { waitUntil: "domcontentloaded" });
+}
 const openShop = async (page: Page, query = "") => {
-  await page.goto(`${PROD}/shop.html${query}#kategori=ryg`, { waitUntil: "domcontentloaded" });
+  await load(page, `${PROD}/shop.html${query}#kategori=ryg`);
   await expect(capeCard(page)).toBeVisible({ timeout: 30000 });
 };
 const invCard = (page: Page) => page.locator("#inventoryGrid .item-card").filter({ hasText: "Nattekappe" });
 const openAvatar = async (page: Page) => {
-  await page.goto(`${PROD}/avatar.html#kategori=ryg`, { waitUntil: "domcontentloaded" });
+  await load(page, `${PROD}/avatar.html#kategori=ryg`);
   await expect(invCard(page)).toBeVisible({ timeout: 30000 });
 };
 async function drawnOn(page: Page, url: string, el: string) {

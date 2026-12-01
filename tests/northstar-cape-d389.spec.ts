@@ -106,13 +106,18 @@ async function openPage(browser: Browser, pupil: Pupil) {
   return { ctx, page, errs };
 }
 const capeCard = (page: Page) => page.locator(`.shop-card[data-item-id='${CAPE}']`);
+/** A real page load every time: going to the URL the page already shows (only a #fragment) would not reload it, so reload instead. */
+async function load(page: Page, url: string) {
+  if (page.url() === url) await page.reload({ waitUntil: "domcontentloaded" });
+  else await page.goto(url, { waitUntil: "domcontentloaded" });
+}
 const openShop = async (page: Page, query = "") => {
-  await page.goto(`${baseUrl}/shop.html${query}#kategori=ryg`, { waitUntil: "domcontentloaded" });
+  await load(page, `${baseUrl}/shop.html${query}#kategori=ryg`);
   await expect(page.locator(".shop-card[data-item-id='cape-red']")).toBeVisible({ timeout: 30000 });
 };
 const invCard = (page: Page) => page.locator("#inventoryGrid .item-card").filter({ hasText: "Nattekappe" });
 const openAvatar = async (page: Page) => {
-  await page.goto(`${baseUrl}/avatar.html#kategori=ryg`, { waitUntil: "domcontentloaded" });
+  await load(page, `${baseUrl}/avatar.html#kategori=ryg`);
   await expect(invCard(page)).toBeVisible({ timeout: 30000 });
 };
 /** What a surface's avatar element draws: its render path and whether the cape layer is among its layers (and behind the figure). */
