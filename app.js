@@ -510,6 +510,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!itemId) return;
       const item = shopItems.find(i => i.id === itemId);
       if (!item || !item.image_url) return;
+      if (avatarLayersModule.isNorthstarOnlyItem?.(itemId)) return;   // D-389: drawn for the new figure only, never on this path
 
       const z = SLOT_Z[slot] ?? 1;
       const img = document.createElement("img");

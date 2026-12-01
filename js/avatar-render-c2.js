@@ -9,7 +9,7 @@
 // this module inlines the SVG and sets those two CSS variables from the identity's
 // resolved token pair. All other layers stay <img> (sandboxed, no recolor needed).
 
-import { baseLayersForC2, hairColorTokensFor, C2_LAYER_Z, isAvatarR2, r2StackSrcsFor, R2_STACK_Z, R2_IRIS_DEFAULT, R2_COSMETIC_Z, r2HeadwearTransformFor, r2EyesTransformFor, r2FaceTransformFor, r2FaceZFor, r2RequiresC2Fallback, r2CosmeticRenderable, r2ItemAssetSrcFor, northstarRenderFor, northstarUseAccount, NORTHSTAR_SURFACES, northstarCompose, NORTHSTAR_CANVAS } from "./avatar-layers.js";
+import { baseLayersForC2, hairColorTokensFor, C2_LAYER_Z, isAvatarR2, r2StackSrcsFor, R2_STACK_Z, R2_IRIS_DEFAULT, R2_COSMETIC_Z, r2HeadwearTransformFor, r2EyesTransformFor, r2FaceTransformFor, r2FaceZFor, r2RequiresC2Fallback, r2CosmeticRenderable, r2ItemAssetSrcFor, northstarRenderFor, northstarUseAccount, NORTHSTAR_SURFACES, northstarCompose, NORTHSTAR_CANVAS, withoutNorthstarOnly } from "./avatar-layers.js";
 import { cdnUrl } from "./cloudinary.js";
 import { emitR2RenderObservability } from "./avatar-r2-observability.js";
 
@@ -305,6 +305,10 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
       nsLayers = null;
     }
   }
+
+  // D-389: today's figure (R2/C2) never draws an item made for the new figure only (Nattekappe): it is left out, not drawn wrongly.
+  // The pupil keeps owning and wearing it; the Northstar path above draws it as a back layer.
+  if (!nsLayers) cosmetics = withoutNorthstarOnly(cosmetics);
 
   let r2Layers = (!nsLayers && !forceC2 && isAvatarR2()) ? composeR2Layers(identity, cosmetics) : null;
 
