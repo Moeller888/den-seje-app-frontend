@@ -150,6 +150,10 @@ jobs:
     name: rollback-matrix (fase L)
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Read-only explicitly (not just the repository default), and no credential left in .git/config while npm ci's
+    # lifecycle scripts and the historical Edge code run: the repository is public, the three SHAs need no token.
+    permissions:
+      contents: read
     services:
       postgres:
         image: postgres:17.6
@@ -164,6 +168,8 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Fetch the Edge versions the matrix rolls back to (production a7450b0f, #739 05a4a34f, #740 f51f39e4)
         run: |
           set -euo pipefail

@@ -7,7 +7,10 @@ token med `workflow`-scope må ændre dem). Patchen her er den anvendte diff. Æ
 - med F8 på main henter jobbet **tre** commits: også `f51f39e4` (#740-kandidaten), som matrixens F8-rækker bruger;
 - jobbet fejler, hvis TAP-totalen viser skip eller todo, hvis antallet af beståede ikke er lig antallet af tests, eller hvis
   færre end 20 tests har kørt; scenarie 4 springes aldrig over, når `ROLLBACK_EDGE_REQUIRED=1`;
-- `tools/merge/expected-checks.json` kræver jobbet grønt fra første dag (rulesettet først efter 10 grønne kørsler på main).
+- `tools/merge/expected-checks.json` kræver jobbet grønt fra første dag (rulesettet først efter 10 grønne kørsler på main);
+- efter Automatiks sikkerhedsgennemgang (2026-12-01): eksplicit `permissions: contents: read` på jobbet og
+  `persist-credentials: false` på checkout. Repoet er offentligt, så de tre SHA'er hentes uden token, og intet token ligger
+  i `.git/config`, mens `npm ci` og den historiske kode kører.
 Matrixen og dens test er almindelige filer og ligger allerede i repositoriet (se
 `docs/operations/laerligverse-rollback-matrix.md`).
 

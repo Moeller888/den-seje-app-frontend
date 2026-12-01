@@ -1,8 +1,8 @@
 diff --git a/.github/workflows/playwright.yml b/.github/workflows/playwright.yml
-index cc7d5b50..316a39ce 100644
+index cc7d5b50..18a2d7e8 100644
 --- a/.github/workflows/playwright.yml
 +++ b/.github/workflows/playwright.yml
-@@ -138,6 +138,59 @@ jobs:
+@@ -138,6 +138,65 @@ jobs:
            echo "unit shards: $SHARDS"
            test "$SHARDS" = "success"
  
@@ -18,6 +18,10 @@ index cc7d5b50..316a39ce 100644
 +    name: rollback-matrix (fase L)
 +    runs-on: ubuntu-latest
 +    timeout-minutes: 15
++    # Read-only explicitly (not just the repository default), and no credential left in .git/config while npm ci's
++    # lifecycle scripts and the historical Edge code run: the repository is public, the three SHAs need no token.
++    permissions:
++      contents: read
 +    services:
 +      postgres:
 +        image: postgres:17.6
@@ -32,6 +36,8 @@ index cc7d5b50..316a39ce 100644
 +          --health-retries 12
 +    steps:
 +      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
 +      - name: Fetch the Edge versions the matrix rolls back to (production a7450b0f, #739 05a4a34f, #740 f51f39e4)
 +        run: |
 +          set -euo pipefail
