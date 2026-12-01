@@ -84,6 +84,12 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   A new spec joins that list only if it meets the admission rules pinned by
   `tests/unit/offline-e2e-config.test.mjs`.
 - **Always run tests BEFORE and AFTER a change.** Never assume a fix works; re-run.
+- **New unit test file → weight fragment in the same commit.** Every new `tests/unit/*.test.mjs` needs
+  `tests/unit-ci-weights.d/<file>.test.mjs.json` (`seconds` > 0 and `source`; rules in
+  `tests/unit-ci-weights.d/README.md`). Until the PR's first CI run, `seconds` is an estimate and `source` says so;
+  afterwards replace it with the measured time from that run (run id + shard). New weights go only in fragments,
+  never into the shared `tests/unit-ci-weights.json`. Run `node --test tests/unit/ci-timing-metrics.test.mjs`
+  before every push: a missing fragment fails the required `unit` check (PR #769, 2026-12-01).
 - **Never weaken a test to make it pass:** do not raise timeouts without a root cause, do not remove
   assertions, do not switch to weaker selectors, do not bypass failing conditions. **Fix the
   implementation, not the test.** A test only changes if it is _objectively_ incorrect.
