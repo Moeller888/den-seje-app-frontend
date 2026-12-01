@@ -35,9 +35,11 @@ async function signedIn(browser: Browser): Promise<{ ctx: BrowserContext; page: 
   await page.waitForURL(`${PROD}/hub.html`, { timeout: 20000 });
   return { ctx, page };
 }
-/** Through the page's own signed-in client (the pupil's rights): an RPC's error message, or null. */
-const rpc = (page: Page, fn: string, args: Record<string, unknown>) => page.evaluate(async ([f, a]) => {
-  const { supabase }: any = await import("/js/supabase.js"); const { error } = await supabase.rpc(f, a); return error ? String(error.message) : null; }, [fn, args] as [string, Record<string, unknown>]);
+/** Through the page's own signed-in client (the pupil's rights): the RPC's error message, or null. Each call is named literally, so the
+ *  reviewed-endpoint check (tests/unit/e2e-writes-slot-scoped.test.mjs, D) sees it. */
+const purchase = (page: Page) => page.evaluate(async (id) => { const { supabase }: any = await import("/js/supabase.js"); const { error } = await supabase.rpc("purchase_item", { p_item_id: id }); return error ? String(error.message) : null; }, CAPE);
+const equip = (page: Page) => page.evaluate(async (id) => { const { supabase }: any = await import("/js/supabase.js"); const { error } = await supabase.rpc("equip_item", { p_item_id: id }); return error ? String(error.message) : null; }, CAPE);
+const saveChoice = (page: Page, choice: Record<string, string>) => page.evaluate(async (c) => { const { supabase }: any = await import("/js/supabase.js"); const { error } = await supabase.rpc("set_avatar_northstar", { p_choice: c }); return error ? String(error.message) : null; }, choice);
 const myId = (page: Page) => page.evaluate(async () => { const { supabase }: any = await import("/js/supabase.js"); const { data } = await supabase.auth.getUser(); return data.user.id as string; });
 const capeExists = (page: Page) => page.evaluate(async (id) => { const { supabase }: any = await import("/js/supabase.js"); const { data, error } = await supabase.from("shop_items").select("id, price, slot_type").eq("id", id).limit(1); if (error) throw new Error(error.message); return data && data[0] ? data[0] : null; }, CAPE);
 const capeCard = (page: Page) => page.locator(`.shop-card[data-item-id='${CAPE}']`);
@@ -86,16 +88,16 @@ test("D-389: Nattekappe is bought, owned, put on and taken off on the test pupil
   expect(original.owned, "the test pupil does not own the cape before the test").toBe(0);
   try {
     // today's figure: no stored choice
-    expect(await rpc(page, "set_avatar_northstar", { p_choice: {} })).toBe(null);
+    expect(await saveChoice(page, {})).toBe(null);
     await setCoins(1000);
     await openShop(page, "?northstarkappe=1");
     await expect(capeCard(page).locator(".ns-only-note")).toContainText("kan kun ses på den nye figur");
     await expect(capeCard(page).locator(".buy-btn")).toHaveCount(0);
     await expect(capeCard(page).locator("[data-action='goto-figure']")).toHaveText("Skift figur først");
-    expect(await rpc(page, "purchase_item", { p_item_id: CAPE })).toMatch(/requires_northstar/);
+    expect(await purchase(page)).toMatch(/requires_northstar/);
     expect(await read()).toMatchObject({ coins: 1000, owned: 0 });
     // a figure switch (the wardrobe's own save) buys nothing
-    expect(await rpc(page, "set_avatar_northstar", { p_choice: START })).toBe(null);
+    expect(await saveChoice(page, START)).toBe(null);
     expect(await read()).toMatchObject({ coins: 1000, owned: 0, northstar: START });
 
     // too few coins: refused through the shop, nothing changes
@@ -112,7 +114,7 @@ test("D-389: Nattekappe is bought, owned, put on and taken off on the test pupil
     await expect(capeCard(page).locator(".bought-success")).toBeVisible({ timeout: 20000 });
     expect(await read()).toMatchObject({ coins: 50, owned: 1 });
     // a second purchase is refused, and the shop shows it as owned
-    expect(await rpc(page, "purchase_item", { p_item_id: CAPE })).toMatch(/already_owned/);
+    expect(await purchase(page)).toMatch(/already_owned/);
     expect(await read()).toMatchObject({ coins: 50, owned: 1 });
     await openShop(page);
     await expect(capeCard(page).locator(".owned-indicator")).toBeVisible();
@@ -146,15 +148,15 @@ test("D-389: Nattekappe is bought, owned, put on and taken off on the test pupil
     expect((await drawnOn(page, "", "avatar-preview")).cape).toBe(false);
 
     // back on today's figure: equip_item refuses it, and nothing is put on
-    expect(await rpc(page, "set_avatar_northstar", { p_choice: {} })).toBe(null);
-    expect(await rpc(page, "equip_item", { p_item_id: CAPE })).toMatch(/requires_northstar/);
+    expect(await saveChoice(page, {})).toBe(null);
+    expect(await equip(page)).toMatch(/requires_northstar/);
     expect((await read()).equipped.back).toBeUndefined();
   } finally {
     // restore: no cape owned, the original coins, equipped slots and wardrobe choice
     await admin.from("user_items").delete().eq("user_id", id).eq("item_id", CAPE);
     await admin.from("student_progress").update({ coins: original.coins }).eq("student_id", id);
     await admin.from("profiles").update({ equipped_slots: original.equipped }).eq("id", id);
-    await rpc(page, "set_avatar_northstar", { p_choice: original.northstar || {} }).catch(() => null);
+    await saveChoice(page, original.northstar || {}).catch(() => null);
     await ctx.close();
   }
   const end = await (async () => { const [{ data: s }, { data: u }] = await Promise.all([
