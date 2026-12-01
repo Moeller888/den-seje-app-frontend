@@ -142,6 +142,29 @@ hentet main. Overgangen fejler lukket:
 5. **Anbefaling til sessionerne:** reservér, kontrollér og frigiv mergevinduet med
    `node <mergeværktøjets checkout>/tools/agents/claim.mjs …`, ikke med en ældre kopi i en arbejds-worktree.
 
+### Fælles værktøjsgrundlag og versionsstempel
+
+Siden #763 (main `cd596e37`) er `C:\lw\tools-main` det fælles, verificerede værktøjsgrundlag: en frakoblet worktree
+på en navngiven main-commit. Alle sessioner kører `node C:/lw/tools-main/tools/agents/claim.mjs …` og
+`C:/lw/tools-main/tools/merge/merge-pr.ps1`. Grundlaget flyttes kun til en ny main-commit efter en merge af lås- eller
+mergeværktøjet, og først når den nye commit er verificeret; den nye sha256 for begge filer meddeles alle sessioner,
+som bekræfter med deres egen beregning.
+
+En hashbekræftelse viser ikke, at en session også fremover skriver med den fælles version. Derfor stempler
+`claim.mjs` hver skrivning (`claim`, `heartbeat`, `verify`, `after-push`) med `writer: {sha256, path, at}`, hvor `at`
+er lås-skrivningens `lastActivity`. `whois` og `list` viser for hver lås:
+
+- `skrevet af denne claim.mjs (<sha12>)` — den seneste skrivning kom fra samme fil-indhold som den, der læser.
+- `SKREVET AF EN ANDEN claim.mjs (<sha12> fra <sti>)` — en anden stemplende kopi.
+- `SENESTE SKRIVNING UDEN VERSIONSSTEMPEL` — en ældre version har skrevet låsen efter det sidste stempel (den
+  bevarer det gamle stempel, men `at` passer ikke længere med `lastActivity`).
+- `uden versionsstempel` — låsen er oprettet og kun skrevet af en ældre version.
+
+Kontrol: `node C:/lw/tools-main/tools/agents/claim.mjs list` efter overgangen — alle låse, der er skrevet efter
+overgangen, skal vise `skrevet af denne claim.mjs`. Begrænsninger: en sletning (`release`) med en ældre version
+efterlader intet spor; stemplet er en hjælp mod fejlbrug, ikke en sikkerhedsgrænse (en proces med skriveadgang til
+låsemappen kan skrive et vilkårligt stempel).
+
 ## Begrænsninger
 
 - **Main låses ikke atomisk.** `--match-head-commit` låser kun PR'ens head. GitHub har ingen tilsvarende lås på
