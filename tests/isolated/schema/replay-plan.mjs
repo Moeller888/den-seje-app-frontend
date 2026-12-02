@@ -212,8 +212,6 @@ export const REPO_AHEAD_OF_PRODUCTION = Object.freeze({
     "repository ahead of production: the repository's request-password-help calls public.reserve_password_help, which production does not have (catalog, 2026-10-25) — open production task D-243",
   "20261030211428_question_attempts_v2.sql":
     "repository ahead of production: the repository's process-event calls process_question_attempt_v2 / process_text_answer_v2 behind the H5 switch, which production does not have (catalog, 2026-11-01) — open production task D-266/D-273 (H5)",
-  "20261201113847_shop_nattekappe_d389.sql":
-    "repository ahead of production: D-389's Nattekappe shop item and the new-figure check in purchase_item / equip_item; the card is hidden (NORTHSTAR_CAPE = false) until the owner authorises the migration and the production trial — open production task D-389",
 });
 
 // Every timestamped migration from ACCOUNTED_FROM on must be accounted for in exactly one place:
@@ -275,6 +273,7 @@ export const APPLIED_IN_PRODUCTION = Object.freeze({
   "20261124120000_avatar_northstar_hair_h25g1_d386.sql": "20261124160706",
   "20261125113412_avatar_northstar_hair_h25g2_d387.sql": "20261125194022",
   "20261126154317_avatar_northstar_hair_h25g4_d388.sql": "20261130080040",
+  "20261201113847_shop_nattekappe_d389.sql": "20261201154422",
 });
 
 // Non-timestamped files the Supabase CLI never replays, but which production has (applied by hand),
