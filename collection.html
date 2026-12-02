@@ -669,7 +669,7 @@
   import { supabase }             from "./supabaseClient.js";
   import { loadTheme }            from "./js/themeManager.js";
   import { calculateLevelFromXP } from "./js/progression.js";
-  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS } from "./js/avatar-layers.js";
+  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS, shopItemsShown, NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem } from "./js/avatar-layers.js";
 
   // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -788,7 +788,7 @@
 
   const allShopItems   = shopItemsResult.data ?? [];
   const ownedItemIds   = new Set((userItemsResult.data ?? []).map(r => r.item_id));
-  const equipableItems = allShopItems.filter(i => !!i.slot_type);
+  const equipableItems = shopItemsShown(allShopItems, ownedItemIds).filter(i => !!i.slot_type);   // D-389: a hidden item is not listed
 
   const allThemes      = themesResult.data ?? [];
   const ownedThemeSet  = new Set((userThemesResult.data ?? []).map(r => r.theme_id));
@@ -854,6 +854,7 @@
       if (!itemId) continue;
       const def = equipableItems.find(i => i.id === itemId);
       if (!def?.image_url) continue;
+      if (isNorthstarOnlyItem(itemId)) continue;   // D-389: drawn for the new figure only, never on this figure
       layers.push({ src: def.image_url, z: SLOT_Z[slot] ?? 1 });
     }
     layers.sort((a, b) => a.z - b.z);
@@ -952,13 +953,15 @@
         // Base body layer
         const baseImg = document.createElement("img");
         baseImg.className = "coll-preview-layer";
-        baseImg.src = BASE_SRC;
+        // D-389: an item for the new figure only is shown as its fixed picture on the new figure, never on this figure
+        const nsOnly = isNorthstarOnlyItem(item.id);
+        baseImg.src = nsOnly ? NORTHSTAR_ONLY_ITEMS[item.id].preview : BASE_SRC;
         baseImg.alt = "";
         baseImg.style.zIndex = "0";
         preview.appendChild(baseImg);
 
         // Item layer on top
-        if (item.image_url) {
+        if (item.image_url && !nsOnly) {
           const itemImg = document.createElement("img");
           itemImg.className = "coll-preview-layer";
           itemImg.src = item.image_url;

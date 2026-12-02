@@ -122,6 +122,8 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261124160000_course_round_parking.sql":
+    "D-384 (F8), not applied in production: an open course round can be parked (parked_at/parked_objective, idx_one_open_question becomes one ACTIVE open round, park/resume RPCs) and D-383's three repeat functions and release_open_question_outside learn the parked state; it requires 20261120150000 (not applied either); applying it needs its own owner GO",
   "20261123100000_course_scope_before_candidate_limit.sql":
     "D-383 follow-up, not applied in production: it re-creates get_unserved_questions_for_student and get_question_candidates_for_student with p_course_scope (course items filtered before the limit); it requires 20261120150000 (not applied either); applying it needs its own owner GO",
   "20261120150000_course_items_out_of_ordinary_quiz.sql":
@@ -210,6 +212,8 @@ export const REPO_AHEAD_OF_PRODUCTION = Object.freeze({
     "repository ahead of production: the repository's request-password-help calls public.reserve_password_help, which production does not have (catalog, 2026-10-25) — open production task D-243",
   "20261030211428_question_attempts_v2.sql":
     "repository ahead of production: the repository's process-event calls process_question_attempt_v2 / process_text_answer_v2 behind the H5 switch, which production does not have (catalog, 2026-11-01) — open production task D-266/D-273 (H5)",
+  "20261201113847_shop_nattekappe_d389.sql":
+    "repository ahead of production: D-389's Nattekappe shop item and the new-figure check in purchase_item / equip_item; the card is hidden (NORTHSTAR_CAPE = false) until the owner authorises the migration and the production trial — open production task D-389",
 });
 
 // Every timestamped migration from ACCOUNTED_FROM on must be accounted for in exactly one place:
@@ -343,6 +347,8 @@ export const TEST_PROFILES = Object.freeze({
       "TEST PROFILE introduction: D-383 (NOT applied in production) — course items out of the ordinary quiz's level candidates and repeats; the lane where course items and ordinary requests meet",
     "20261123100000_course_scope_before_candidate_limit.sql":
       "TEST PROFILE introduction: D-383 follow-up (NOT applied in production) — the shared candidate RPCs filter course items before their limit (p_course_scope)",
+    "20261124160000_course_round_parking.sql":
+      "TEST PROFILE introduction: D-384 (NOT applied in production) — an open course round is parked when the pupil leaves the course and resumed inside it; the lane where course rounds and ordinary requests meet",
   }),
 });
 

@@ -413,6 +413,9 @@ jobs:
           if [ "$REPLAY_PROFILE" = "introduction" ]; then
             echo 'LAERLIGVERSE_INTRODUCTION=on' >> "$RUNNER_TEMP/functions.env"
             echo 'LAERLIGVERSE_PRESENTED=on' >> "$RUNNER_TEMP/functions.env"
+            # D-384 (F8, workflow step 2): course-round parking, ON only in the introduction lane — the only lane whose
+            # schema replays migration 20261124160000 (parked_at, activation_no). Unset — off — everywhere else.
+            echo 'LAERLIGVERSE_COURSE_PARKING=on' >> "$RUNNER_TEMP/functions.env"
           fi
           echo "edge flags: $(cut -d= -f1 "$RUNNER_TEMP/functions.env" | paste -sd ' ')"
           # A PULL failure of the edge-runtime image (Docker Hub "toomanyrequests", run 44384257941: all three attempts

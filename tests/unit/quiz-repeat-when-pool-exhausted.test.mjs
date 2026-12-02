@@ -498,6 +498,13 @@ test("the reviewed spelling migration is the only later definition of the repeat
   // round, an inactive course round included), so no released round can come back as a first attempt. Its runtime suite
   // (course-items-out-of-ordinary-quiz-migration-run) proves the bodies' diff, that a course round is never reopened
   // and that an ordinary repeat is reopened as before.
+  // D-384 / F8 (20261124160000, not applied) re-creates the same four functions as D-383's bodies with ONLY marked lines
+  // added: in the three request_repeat_* guards "no unanswered round" ONE condition, AND qi.parked_at IS NULL (a parked
+  // course round does not block repeats); in release_open_question_outside's two statements an inactive parked round is
+  // released exactly as before and also clears parked_at/parked_objective. The reopen (answered true → false,
+  // repeat_count + 1, the lost-race NULL, the MC re-key), the award and process_question_attempt are untouched. Its
+  // runtime suite (course-round-parking-migration-run, "bodies: D-383's four bodies plus ONLY the marked lines") proves
+  // the diff; "repeats: a parked course round no longer blocks…" and "resume … answered once, paid once" prove the rest.
   assert.deepEqual(touching.filter(n => n > "20261002000000_quiz_repeat_when_pool_exhausted.sql"),
     ["20261018143726_fix_danish_question_bank_text.sql",
      "20261027120000_repeat_answer_coin_reward.sql",
@@ -505,7 +512,8 @@ test("the reviewed spelling migration is the only later definition of the repeat
      "20261031194700_mc_length_cue_top10.sql",
      "20261101150000_grading_meaningful_characters.sql",
      "20261102100000_release_open_rounds_on_inactive_questions.sql",
-     "20261120150000_course_items_out_of_ordinary_quiz.sql"]);
+     "20261120150000_course_items_out_of_ordinary_quiz.sql",
+     "20261124160000_course_round_parking.sql"]);
 });
 
 test("the migration version is not shared with any other migration", () => {

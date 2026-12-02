@@ -48,6 +48,8 @@ const CHAIN = [
   "20261120150000_course_items_out_of_ordinary_quiz.sql",
   // D-383 follow-up: p_course_scope on the shared candidate RPCs (requires D-383).
   "20261123100000_course_scope_before_candidate_limit.sql",
+  // D-384 / F8: course-round parking, replayed in this lane after D-383 and its follow-up (replay-plan TEST_PROFILES).
+  "20261124160000_course_round_parking.sql",
 ];
 
 let db;

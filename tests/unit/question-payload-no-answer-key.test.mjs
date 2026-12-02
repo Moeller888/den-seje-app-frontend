@@ -147,20 +147,33 @@ test("the key-bearing reads run on the backend client, scoped to the verified st
   // K1_SERVED_SNAPSHOT=on, and scoped to the instance AND the verified student.
   // D-329 adds a fifth, on the targeted path only: the lost-race check, which reads ONLY the id of the pupil's
   // open instance (no content, no key).
+  // D-384 (F8) adds ONLY activation_no (the round's activation counter — no content, no key) to the due and repeat reads,
+  // and only with LAERLIGVERSE_COURSE_PARKING on. The repeat read's columns became a named string (repeatColumns): the
+  // select is resolved to that string's literal definition, so its exact text stays pinned (an unresolvable select fails).
   const reads = [...INDEX_CODE.matchAll(/await admin\(\)\s*\.from\("question_instances"\)[\s\S]*?;/g)].map((m) => m[0]);
-  const selected = reads.map((r) => /\.select\((["`])([\s\S]*?)\1\)/.exec(r)?.[2].replace(/\s+/g, " ").trim());
+  const columnsOf = (r) => {
+    const literal = /\.select\((["`])([\s\S]*?)\1\)/.exec(r);
+    if (literal) return literal[2];
+    const name = /\.select\(([A-Za-z_]\w*)\)/.exec(r)?.[1];
+    const defs = name ? [...INDEX_CODE.matchAll(new RegExp(`const ${name}: string = \`([\\s\\S]*?)\`;`, "g"))] : [];
+    assert.equal(defs.length, 1, `the select ${name ?? "(none)"} resolves to exactly one literal column string`);
+    return defs[0][1];
+  };
+  const selected = reads.map((r) => columnsOf(r).replace(/\s+/g, " ").trim());
   assert.deepEqual(selected, [
     "answered, was_correct, answered_at, questions!inner(learning_objective, metadata)", // D-338 step history (sequence only)
     "correct_answer",                                                          // Match par's key (match only)
     "served_snapshot",                                                         // L1 K1's delivered version
-    'id, repeat_count, next_review_at, questions (${targeting.mode === "on" ? "\\n learning_objective," : ""} content, answer_format, answer_type, metadata, is_active )', // due (+ D-329's objective)
-    "id",                                                                      // D-329 lost-race check
-    "id, repeat_count, questions ( content, answer_format, answer_type, metadata, is_active )",                 // repeat
+    'id, repeat_count,${courseParking ? "\\n activation_no," : ""} next_review_at, questions (${targeting.mode === "on" ? "\\n learning_objective," : ""} content, answer_format, answer_type, metadata, is_active )', // due (+ D-329's objective, + D-384's activation)
+    "id",                                                                      // D-329 lost-race check (D-384: active rounds only)
+    'id, repeat_count,${courseParking ? "\\n activation_no," : ""} questions ( content, answer_format, answer_type, metadata, is_active )', // repeat (+ D-384's activation)
   ]);
   // D-338: the step-history read carries no content and no key — only the verdict, time and step tag.
   assert.equal(/content|correct_answer/.test(selected[0]), false);
   const idOnly = reads.filter((r) => /\.select\("id"\)/.test(r));
   assert.match(idOnly[0], /\.eq\("student_id", student_id\)\s*\.eq\("answered", false\)/);
+  // D-384: the lost-race check has two branches (parking on: active rounds only); BOTH stay scoped to the verified student.
+  assert.equal((idOnly[0].match(/\.from\("question_instances"\)\s*\.select\("id"\)\s*\.eq\("student_id", student_id\)\s*\.eq\("answered", false\)/g) ?? []).length, 2);
   assert.ok(INDEX_CODE.indexOf(idOnly[0]) > INDEX_CODE.indexOf('if (!inserted && targeting.mode === "on") {'), "only on the targeted path");
   for (const r of reads) assert.match(r, /\.eq\("student_id", student_id\)/);
   assert.match(reads[1], /\.eq\("id", instanceId\)\s*\.eq\("student_id", student_id\)/);

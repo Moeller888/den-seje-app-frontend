@@ -8,7 +8,7 @@ testet i CI. Workflowet kalder dem bare.
 |---|---|---|---|
 | `unit-5-shards.patch` | D-385 § 1 | `playwright.yml`: matrix `[1, 2, 3, 4, 5]` plus begrundelse i kommentaren | PR #741 (vægtene) merget |
 | `isolated-e2e-all-lanes.patch` | D-385 § 2 | `isolated-e2e.yml`: nyt job `isolated-e2e (alle baner)` | PR #741 (`tests/isolated/require-all-lanes.mjs`) merget |
-| `rollback-lane.patch` | se `rollback-lane.md` | rollback-banen | rollback-PR'en; landes i sin egen PR |
+| `rollback-lane.patch` | se `rollback-lane.md` | rollback-banen `rollback-matrix (fase L)` (anvendt i workflow-trin 2 sammen med F8-flaget i introduktionsbanen) | #746 og #745 merget |
 
 ## Ejerens handling (én gang, fra en ren checkout af `main` efter #741)
 
