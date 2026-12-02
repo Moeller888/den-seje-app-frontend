@@ -10,7 +10,11 @@
 //   (b) negative controls: any other change — auth, status code, RPC — breaks that reproduction;
 //   (c) main reads no legacy key variable and takes its public key from _shared/supabase-keys.ts;
 //   (d) the caller is still authenticated (forwarded JWT → auth.getUser → 401) and verify_jwt stays false;
-//   (e) deno.json differs from the deployed one only in line endings.
+//   (e) deno.json is the deployed one (modulo line endings) plus ONLY the supabase-js pin line;
+//   (f) supabase-js is pinned: the source keeps the deployed specifier `https://esm.sh/@supabase/supabase-js@2`
+//       byte for byte, and deno.json remaps exactly that URL to an exact version, so the deploy AND the
+//       rollback source (the reconstructed deployed file, deployed with this deno.json) resolve the same
+//       client. Every remote specifier in both sources resolves to an exact x.y.z version.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
@@ -32,6 +36,15 @@ const DEPLOYED_INDEX_BYTES = 2668;
 // Deployed deno.json is the same text with CRLF line endings (90 bytes); main's is LF (85 bytes).
 const DEPLOYED_DENO_JSON_SHA256 = "199d42a93255f88b1f7567397cdcbf008d364e7a0bd664c581e1b84057b47af4";
 const MAIN_DENO_JSON_SHA256 = "776494746017e3d2b06d84933befb734499e53c2ef2e951566801b8cb65882ba";
+
+// supabase-js pin (H10 fase A, ejerbeslutning 2026-12-02): the same exact version as get-next-question
+// (ejerbeslutning 2026-10-30, docs/operations/level-engine-rollout.md §3.1). The source keeps the
+// floating specifier so it stays byte-identical to the deployed file; the import map pins it.
+const FN_NAME = "buy-item";
+const ROLLBACK_NAME = "deployed v39";
+const FLOATING_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2";
+const PINNED_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2.118.0";
+const PIN_LINE = `,\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"`;
 
 // The ONLY lines the migration may add or change, and what each one was in the deployed source.
 const RESOLVER_IMPORT = 'import { publishableKey } from "../_shared/supabase-keys.ts";\n';
@@ -112,10 +125,70 @@ test("(d) the caller is still authenticated and verify_jwt stays false", () => {
   assert.match(block[1], /^verify_jwt = false$/m, "verify_jwt must stay false (deployed value)");
 });
 
-test("(e) deno.json differs from the deployed bundle only in line endings", () => {
+test("(e) deno.json is the deployed one (modulo line endings) plus ONLY the supabase-js pin line", () => {
   const main = readFileSync(DENO_JSON);
-  assert.equal(sha256(main), MAIN_DENO_JSON_SHA256);
   assert.equal(main.includes(Buffer.from("\r")), false, "main's deno.json is LF");
-  const asCrlf = Buffer.from(main.toString("utf8").replace(/\n/g, "\r\n"), "utf8");
+  const src = main.toString("utf8");
+  assert.equal(occurrences(src, PIN_LINE), 1, "the pin line must appear exactly once");
+  const unpinnedJson = Buffer.from(src.replace(PIN_LINE, ""), "utf8");
+  assert.equal(sha256(unpinnedJson), MAIN_DENO_JSON_SHA256, "without the pin line it is main's previous deno.json");
+  const asCrlf = Buffer.from(unpinnedJson.toString("utf8").replace(/\n/g, "\r\n"), "utf8");
   assert.equal(sha256(asCrlf), DEPLOYED_DENO_JSON_SHA256, "with CRLF it is the deployed file");
+});
+
+// ---- (f) supabase-js pin ----
+// Every static or dynamic specifier of a source, as written.
+function specifiers(src) {
+  const out = [];
+  for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm)) out.push(m[1]);
+  return out;
+}
+const EXACT = /@\d+\.\d+\.\d+(?=[/?]|$)/;
+// The non-relative specifiers that do NOT resolve to an https URL with an exact x.y.z version under the import map.
+function unpinned(src, imports) {
+  return specifiers(src)
+    .filter((s) => !s.startsWith("./") && !s.startsWith("../"))
+    .map((s) => (Object.prototype.hasOwnProperty.call(imports, s) ? imports[s] : s))
+    .filter((target) => !(/^https:\/\//.test(target) && EXACT.test(target)));
+}
+function importsOf(json) {
+  const parsed = JSON.parse(json);
+  assert.ok(parsed && typeof parsed === "object" && parsed.imports && typeof parsed.imports === "object", "deno.json has an imports object");
+  return parsed.imports;
+}
+
+test("(f) supabase-js is pinned to an exact version for the deploy AND the rollback source", () => {
+  const imports = importsOf(text(DENO_JSON));
+  assert.equal(imports[FLOATING_SUPABASE_JS], PINNED_SUPABASE_JS, "deno.json remaps the floating URL to the exact version");
+  assert.match(PINNED_SUPABASE_JS, EXACT);
+  const deploySrc = text(INDEX);
+  const rollbackSrc = revertToDeployed(deploySrc);
+  for (const [name, src] of [["deploy (main)", deploySrc], [`rollback (${ROLLBACK_NAME})`, rollbackSrc]]) {
+    assert.equal(occurrences(src, `"${FLOATING_SUPABASE_JS}"`), 1, `${name}: the source keeps the deployed specifier byte for byte`);
+    assert.deepEqual(unpinned(src, imports), [], `${name}: every remote specifier resolves to an exact version`);
+  }
+  // A ranged entry may stay in deno.json only while nothing imports it (it never enters the module graph).
+  for (const [key, target] of Object.entries(imports)) {
+    if (key === FLOATING_SUPABASE_JS) continue;
+    assert.equal(specifiers(deploySrc).some((s) => s === key || s.startsWith(key + "/")), false,
+      `index.ts imports nothing through the other import-map entry ${key} → ${target}`);
+  }
+  // The deploy uploads this deno.json as the import map.
+  const block = text(CONFIG).match(new RegExp(`\\[functions\\.${FN_NAME}\\]([\\s\\S]*?)(?=\\n\\[|$)`));
+  assert.ok(block, `config.toml has a [functions.${FN_NAME}] block`);
+  assert.ok(block[1].split("\n").includes(`import_map = "./functions/${FN_NAME}/deno.json"`),
+    "config.toml points the deploy at this deno.json");
+});
+
+test("(f) negative control: a missing, floating or ranged pin — or a new unpinned import — is detected", () => {
+  const imports = importsOf(text(DENO_JSON));
+  const src = text(INDEX);
+  const without = { ...imports };
+  delete without[FLOATING_SUPABASE_JS];
+  assert.deepEqual(unpinned(src, without), [FLOATING_SUPABASE_JS], "without the mapping the floating specifier is reported");
+  for (const bad of ["https://esm.sh/@supabase/supabase-js@2", "https://esm.sh/@supabase/supabase-js@^2.118.0", "https://esm.sh/@supabase/supabase-js@2.118", "npm:@supabase/supabase-js@2"]) {
+    assert.equal(unpinned(src, { ...imports, [FLOATING_SUPABASE_JS]: bad }).length, 1, `${bad} is not an exact pin`);
+  }
+  const extra = 'import { z } from "https://esm.sh/zod@3";\n' + src;
+  assert.deepEqual(unpinned(extra, imports), ["https://esm.sh/zod@3"], "a new floating import is reported");
 });
