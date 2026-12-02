@@ -42,7 +42,8 @@ import {
 import { startBand } from "../../supabase/functions/get-next-question/server-band.ts";
 import { classifyQuestion, isServableKind, INTERACTION_KINDS } from "../../supabase/functions/_shared/interaction-kinds.ts";
 
-export const SIM_VERSION = "1.1.0"; // 1.1.0 (2026-12-02): F1/F3 round — policies, real+N, streak, added metrics
+export const SIM_VERSION = "1.2.0"; // 1.2.0 (2026-12-02): round 3 — R3 policies, weighted fold, multigap/tiny/multigapH, frozen/tracking/emergency metrics
+// earlier: "1.1.0"; // 1.1.0 (2026-12-02): F1/F3 round — policies, real+N, streak, added metrics
 export const PRODUCTION = Object.freeze({ levelStep, foldLevel, toLevelRelative, orderByLevel, relativeBand });
 export { CELL_WIDTH, MIN_LEVEL, MAX_LEVEL };
 
@@ -128,7 +129,15 @@ export const BANKS = Object.freeze({
   // uniform without any question between 4,000 and 6,000 (a missing interval of the scale).
   gap: () => BANKS.uniform().filter((q) => q.difficulty_level < 4000 || q.difficulty_level > 6000),
   empty: () => [],
+  // ROUND 3 (2026-12-02). multigap: uniform with three separate holes (screening). tiny: ONE question per
+  // cell (35) — the repeat gap cannot be met, so the emergency path is exercised. multigapH: four OTHER
+  // holes, used only in the S3 holdout (never seen in development).
+  multigap: () => BANKS.uniform().filter((q) => !HOLES_SCREEN.some(([a, b]) => q.difficulty_level >= a && q.difficulty_level <= b)),
+  tiny: () => Array.from({ length: 35 }, (_, i) => makeRow(i, { level: Math.round((i + 0.5) * 10000 / 35) })),
+  multigapH: () => BANKS.uniform().filter((q) => !HOLES_HOLDOUT.some(([a, b]) => q.difficulty_level >= a && q.difficulty_level <= b)),
 });
+const HOLES_SCREEN = [[1500, 2300], [4600, 5400], [7500, 8300]];
+const HOLES_HOLDOUT = [[800, 1500], [3000, 3800], [6200, 7000], [8800, 9500]];
 // "real+N": the real bank shape with every one of the 35 cells topped up to at least N questions
 // (synthetic MC at the cell's backfill level) — "would more content alone prevent F1?".
 export function resolveBank(name) {
@@ -232,8 +241,47 @@ export function validateParams(p) {
 // non-folding repeats freeze the level): a near repeat's verdict then moves the level like a new answer.
 // Repetition is still NOT modelled as learning; model.memory (hypothetical) raises P(correct) on a repeat
 // of a question the pupil answered correctly before: P' = P + memory·(1 − P).
+//
+// ROUND 3 (kind "R3", 2026-12-02; parameters fixed before the screening, see reports/…/R3-KRITERIER.md):
+//   selection  a NEW candidate within `near` cells is served. Otherwise an answered auto-graded question within
+//              `near` cells, last seen ≥ `gap` answers ago and shown fewer than `maxServes` times (nearest, then
+//              oldest). Otherwise the far NEW question (never a block, never a freeze). With no new question
+//              left: production's repeat order, restricted by gap/maxServes; if nothing qualifies, an EMERGENCY
+//              repeat that ignores both (counted separately).
+//   fold       every auto-graded, non-long verdict folds (also repeats), with a WEIGHT w ∈ (0, 1]:
+//              level ± w·step (rounded), evidence n += w, step = levelStep(floor(n)). w = 1 everywhere ≡ foldLevel.
+//              weight "graded"      (R3-A): w = max(wMin, far/|d|) when |d| > far cells, for every verdict;
+//              weight "directional" (R3-B): as graded, but only for the EXPECTED verdict (wrong on a harder
+//                                           question, right on an easier one); a surprising verdict keeps w = 1;
+//              repWeightRight / repWeightWrong (R3-C): an extra factor on repeats (remembering ≠ competence).
+export function validateR3(p) {
+  const num = (k, lo, hi) => { if (!(typeof p[k] === "number" && Number.isFinite(p[k]) && p[k] >= lo && p[k] <= hi)) throw new Error(`level-sim: invalid policy ${k}`); };
+  num("near", 0.25, 10); num("gap", 1, 1000); num("maxServes", 1, 1000); num("far", 0.25, 35); num("wMin", 0.01, 1);
+  num("repWeightRight", 0.01, 1); num("repWeightWrong", 0.01, 1);
+  if (!["graded", "directional"].includes(p.weight)) throw new Error("level-sim: invalid policy weight");
+  for (const k of Object.keys(p)) if (!["kind", "near", "gap", "maxServes", "far", "wMin", "weight", "repWeightRight", "repWeightWrong"].includes(k)) throw new Error(`level-sim: unknown policy field ${k}`);
+}
+// The R3 fold weight of one verdict (d = question level − pupil level, in cells).
+export function r3Weight(p, d, correct, isRepeat) {
+  let w = 1;
+  const ad = Math.abs(d);
+  if (ad > p.far) {
+    const expected = (d > 0 && !correct) || (d < 0 && correct);
+    if (p.weight === "graded" || expected) w = Math.max(p.wMin, p.far / ad);
+  }
+  if (isRepeat) w *= correct ? p.repWeightRight : p.repWeightWrong;
+  return w;
+}
+// Weighted fold: w = 1 for every verdict reproduces foldLevel exactly (test: level-engine-sim-r3.test.mjs).
+export function foldWeighted(state, correct, w) {
+  const ev = state.ev ?? state.answered;
+  const step = levelStep(Math.floor(ev));
+  const level = correct ? Math.min(MAX_LEVEL, state.level + Math.round(w * step)) : Math.max(MIN_LEVEL, state.level - Math.round(w * 3 * step));
+  return { level, answered: state.answered + 1, ev: ev + w };
+}
 export function validatePolicy(p) {
   if (p === undefined || p === null) return;
+  if (typeof p === "object" && p.kind === "R3") { validateR3(p); return; }
   if (typeof p !== "object" || !["A", "B", "C", "D"].includes(p.kind)) throw new Error("level-sim: invalid policy kind");
   const num = (k, lo, hi) => { if (!(typeof p[k] === "number" && Number.isFinite(p[k]) && p[k] >= lo && p[k] <= hi)) throw new Error(`level-sim: invalid policy ${k}`); };
   if (p.kind !== "C") { num("near", 0.25, 10); num("gap", 1, 1000); }
@@ -304,7 +352,8 @@ export function runPupil({ bankSorted, profileKey, idx, seedSet, model, engine =
   const rec = { seed, grade, levels: new Int16Array(length), abilities: new Float32Array(length), fitAt: new Int8Array(length).fill(-1), stoppedAt: null,
     served: 0, repeats: 0, tooEasy: 0, fit: 0, tooHard: 0, extremeHard: 0, outsideNear: 0, kinds: {}, correct: 0, folded: 0, foldSkipped: 0,
     repeatGapSum: 0, repeatGapMin: null, lowServed: 0, servedLevelSum: 0, maxServes: 0,
-    bigDrops: 0, outOfBounds: 0, duplicates: 0, maxLevel: seed, maxGain: 0, trace: trace ? [] : null };
+    bigDrops: 0, outOfBounds: 0, duplicates: 0, maxLevel: seed, maxGain: 0, trace: trace ? [] : null,
+    emergency: 0, emergencyGapMin: null, weightSum: 0, farServedNoNear: 0 };
   const pol = engine.policy ?? null;
   const control = prof.control === true;
 
@@ -321,7 +370,30 @@ export function runPupil({ bankSorted, profileKey, idx, seedSet, model, engine =
     const ordered = engine.order(toLevelRelative(cands, level), st.phase, null);
     let q = ordered.length > 0 ? ordered[0] : null;
     let repeat = null;
-    if (pol && pol.kind !== "C") {
+    let emergency = false;
+    if (pol && pol.kind === "R3") {
+      const nearEnough = (x) => Math.abs(x.difficulty_level - level) <= pol.near * CELL_WIDTH;
+      const allowed = (x) => x.q.autoGraded && t - x.answeredAt >= pol.gap && (x.n ?? 1) < pol.maxServes;
+      if (!q || !nearEnough(q)) {
+        const elig = instances.filter((x) => allowed(x) && nearEnough(x.q));
+        if (elig.length > 0) {
+          elig.sort((a, b) => Math.abs(a.q.difficulty_level - level) - Math.abs(b.q.difficulty_level - level) || a.answeredAt - b.answeredAt || (a.q.id < b.q.id ? -1 : 1));
+          repeat = elig[0]; q = null;
+        } else if (q) rec.farServedNoNear++;
+      }
+      if (!q && !repeat) {
+        // No new question left: production's order (incorrect first, oldest first), within gap/maxServes;
+        // otherwise an EMERGENCY repeat that ignores both.
+        const order = (a, b) => (a.wasCorrect === b.wasCorrect ? 0 : a.wasCorrect ? 1 : -1) || a.answeredAt - b.answeredAt;
+        const ok = instances.filter(allowed).sort(order);
+        if (ok.length > 0) repeat = ok[0];
+        else {
+          const pool = instances.filter((x) => x.q.autoGraded).sort(order);
+          if (pool.length > 0) { repeat = pool[0]; emergency = true; }
+        }
+        if (!repeat) { rec.stoppedAt = t; rec.levels = rec.levels.slice(0, t); rec.abilities = rec.abilities.slice(0, t); break; }
+      }
+    } else if (pol && pol.kind !== "C") {
       const nearEnough = (x) => Math.abs(x.difficulty_level - level) <= pol.near * CELL_WIDTH;
       if (!q || !nearEnough(q)) {
         const elig = instances.filter((x) => x.q.autoGraded && t - x.answeredAt >= pol.gap && (pol.kind === "B" || nearEnough(x.q)));
@@ -366,13 +438,29 @@ export function runPupil({ bankSorted, profileKey, idx, seedSet, model, engine =
     rec.served++;
     if (repeat) {
       const gapSeen = t - repeat.answeredAt;
-      rec.repeats++; rec.repeatGapSum += gapSeen; rec.repeatGapMin = rec.repeatGapMin === null ? gapSeen : Math.min(rec.repeatGapMin, gapSeen);
+      rec.repeats++; rec.repeatGapSum += gapSeen;
+      if (emergency) { rec.emergency++; rec.emergencyGapMin = rec.emergencyGapMin === null ? gapSeen : Math.min(rec.emergencyGapMin, gapSeen); }
+      else rec.repeatGapMin = rec.repeatGapMin === null ? gapSeen : Math.min(rec.repeatGapMin, gapSeen);
       repeat.wasCorrect = correct; repeat.answeredAt = t; repeat.n = (repeat.n ?? 1) + 1;
       if (repeat.n > rec.maxServes) rec.maxServes = repeat.n;
     }
     else { if (rec.maxServes < 1) rec.maxServes = 1; if (item.autoGraded) instances.push({ q: item, wasCorrect: correct, answeredAt: t, n: 1 }); }
 
     // Fold: only first, auto-graded, non-long verdicts (advance_student_level).
+    if (pol && pol.kind === "R3") {
+      if (item.autoGraded && item.answer_type !== "long") {
+        const w = r3Weight(pol, (item.difficulty_level - level) / CELL_WIDTH, correct, !!repeat);
+        const before = state.level;
+        state = foldWeighted(state, correct, w);
+        rec.folded++; rec.weightSum += w;
+        if (before - state.level >= CELL_WIDTH) rec.bigDrops++;
+      }
+      if (state.level > rec.maxLevel) rec.maxLevel = state.level;
+      if (state.level - seed > rec.maxGain) rec.maxGain = state.level - seed;
+      nextPhase(st, correct);
+      if (rec.trace) rec.trace.push({ t, level, theta, id: item.id, d: item.difficulty_level, kind: item.kind, correct, repeat: !!repeat, emergency });
+      continue;
+    }
     const farForFold = pol && (pol.kind === "C" || pol.kind === "D") && Math.abs(item.difficulty_level - level) > pol.foldFar * CELL_WIDTH;
     const folds = (!repeat || (pol && pol.foldRepeats === true)) && item.autoGraded && item.answer_type !== "long";
     if (folds && farForFold) rec.foldSkipped++;
@@ -415,6 +503,24 @@ const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : nu
 const sd = (xs) => { const m = mean(xs); return xs.length > 1 ? Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / (xs.length - 1)) : 0; };
 const r2 = (x) => (x === null || x === undefined || Number.isNaN(x) ? null : Math.round(x * 100) / 100);
 export const CHECKPOINTS = [200, 500, 1000];
+export const FREEZE_RUN = 200;
+// True if some window of ≥ FREEZE_RUN consecutive answers has every bad(t) and a level range ≤ 0,5 cell.
+export function hasFrozenRun(levels, bad) {
+  const mn = [], mx = []; // monotonic deques of indices
+  let left = 0;
+  for (let t = 0; t < levels.length; t++) {
+    if (!bad(t)) { left = t + 1; mn.length = 0; mx.length = 0; continue; }
+    while (mn.length && levels[mn[mn.length - 1]] >= levels[t]) mn.pop(); mn.push(t);
+    while (mx.length && levels[mx[mx.length - 1]] <= levels[t]) mx.pop(); mx.push(t);
+    while (levels[mx[0]] - levels[mn[0]] > 0.5 * CELL_WIDTH) {
+      left++;
+      while (mn.length && mn[0] < left) mn.shift();
+      while (mx.length && mx[0] < left) mx.shift();
+    }
+    if (t - left + 1 >= FREEZE_RUN) return true;
+  }
+  return false;
+}
 
 export function summarise(recs, model, profileKey, length) {
   const out = { profile: profileKey, pupils: recs.length, answers: recs.reduce((a, r) => a + r.served, 0) };
@@ -496,6 +602,26 @@ export function summarise(recs, model, profileKey, length) {
     foldSkipped: r2(sum("foldSkipped") / tot), bigDropsPerPupil: r2(sum("bigDrops") / recs.length),
     stoppedNoQuestions: recs.filter((r) => r.stoppedAt !== null).length, duplicates: sum("duplicates"), outOfBounds: sum("outOfBounds"),
   });
+  // ROUND 3 additions (fixed before the R3 screening; existing fields above are unchanged).
+  // frozen: ≥ FREEZE_RUN consecutive answers with the level inside a 0,5-cell band while the pupil is wrongly
+  // placed (|e| > 2 cells; for the guesser E: level > 1.000). C tracking: running deviation over [0,2·L, L)
+  // and the adaptation lag in answers = −mean signed e · W / (ability slope per answer), floored at 0.
+  let frozen = 0;
+  for (const r of recs) if (hasFrozenRun(r.levels, (t) => (profileKey === "E" ? r.levels[t] > 1000 : Math.abs(errAt(r, t)) > 2))) frozen++;
+  out.frozen = r2(frozen / recs.length);
+  if (profileKey === "C") {
+    const tr = [], sg = [];
+    for (const r of recs) for (let t = Math.floor(0.2 * length); t < r.levels.length; t++) { const e = errAt(r, t); tr.push(Math.abs(e)); sg.push(e); }
+    tr.sort((a, b) => a - b);
+    const slope = 3000 / length;
+    Object.assign(out, { trackAbsMedian: r2(q(tr, 0.5)), trackAbsP90: r2(q(tr, 0.9)), trackBias: r2(mean(sg)),
+      lagAnswers: sg.length ? Math.max(0, Math.round(-mean(sg) * W / slope)) : null });
+  }
+  const em = recs.map((r) => r.emergencyGapMin).filter((x) => x !== null);
+  Object.assign(out, { emergencyShare: r2(sum("emergency") / tot), emergencyPupils: recs.filter((r) => r.emergency > 0).length,
+    emergencyGapMin: em.length ? Math.min(...em) : null, meanFoldWeight: sum("folded") ? r2(sum("weightSum") / sum("folded")) : null,
+    farServedNoNear: r2(sum("farServedNoNear") / tot),
+    newShareMin: r2(Math.min(...recs.map((r) => (r.served ? 1 - r.repeats / r.served : 1)))) });
   const kinds = {}; for (const r of recs) for (const [k, v] of Object.entries(r.kinds)) kinds[k] = (kinds[k] ?? 0) + v;
   out.kindShare = Object.fromEntries(Object.entries(kinds).sort().map(([k, v]) => [k, r2(v / tot)]));
   return out;
@@ -601,6 +727,22 @@ export const POLICIES = Object.freeze({
   "R2: A R1 g30 + gentagelser foldes": { kind: "A", near: 1, gap: 30, foldRepeats: true },
   "R2: D R1 g30 fold ≤ 2 + gentagelser foldes": { kind: "D", near: 1, gap: 30, foldFar: 2, foldRepeats: true },
 });
+// ROUND 3 directions (fixed 2026-12-02 BEFORE the screening; cumulative: B = A + directional weight,
+// C = B + repetition control). No parameter is tuned on screening results.
+export const R3_POLICIES = Object.freeze({
+  "R3-A adaptiv fold": { kind: "R3", near: 1, gap: 30, maxServes: 1000, far: 1, wMin: 0.1, weight: "graded", repWeightRight: 1, repWeightWrong: 1 },
+  "R3-B retningsvægt": { kind: "R3", near: 1, gap: 30, maxServes: 1000, far: 1, wMin: 0.1, weight: "directional", repWeightRight: 1, repWeightWrong: 1 },
+  "R3-C gentagelseskontrol": { kind: "R3", near: 1, gap: 30, maxServes: 3, far: 1, wMin: 0.1, weight: "directional", repWeightRight: 0.25, repWeightWrong: 0.5 },
+});
+// Set ONLY in the freezing commit, after the screening and before the holdout (R3-FASTLAAS.md).
+export const R3_FROZEN = null;
+export const R3_SCREEN_SCENARIOS = Object.freeze([
+  ["real", "M1", 0], ["real", "M1", 0.5], ["gap", "M1", 0], ["multigap", "M1", 0], ["small", "M1", 0], ["ample", "M1", 0],
+]);
+export const R3_HOLDOUT_SCENARIOS = Object.freeze([
+  ["real", "M3", 0], ["uniform", "M4", 0], ["multigapH", "M2", 0], ["real", "M2", 0.5], ["sparse", "M1", 0],
+]);
+const scenarioLabel = (b, m, mem, seeds) => `${b} · ${m}${mem ? " + hukommelse " + String(mem).replace(".", ",") : ""} · ${seeds}`;
 
 // The plan of a suite: a list of { label, config } — executed one config at a time (resumable from --out).
 export function planSuite(name, { pupils, length }) {
@@ -635,6 +777,23 @@ export function planSuite(name, { pupils, length }) {
     }
     for (const label of ["prod (150/15/3×/√)", "base 300 (×2)", "min 30 (×2)", "aftagning n^0,3", "stime ×2 efter 3 ens", "min 30 + stime 3"]) {
       for (const [b, m] of [["ample", "M3"], ["ample", "M4"]]) add(`${label} · ${b} · ${m} · S2`, { bank: b, model: m, params: ALTERNATIVES[label], seedSet: "S2", profiles: ALL_PROFILES, byStart: true });
+    }
+  }
+  // ROUND 3 screening (development seeds S1 and S2) + the tiny-bank emergency case (reported separately).
+  if (name === "r3screen") {
+    for (const [label, policy] of Object.entries(R3_POLICIES)) for (const seeds of ["S1", "S2"]) for (const [b, m, mem] of R3_SCREEN_SCENARIOS) {
+      add(`${label} · ${scenarioLabel(b, m, mem, seeds)}`, { bank: b, model: m, ...(mem ? { memory: mem } : {}), policy, seedSet: seeds, profiles: ALL_PROFILES });
+    }
+    for (const seeds of ["S1", "S2"]) add(`baseline (v1) · ${scenarioLabel("multigap", "M1", 0, seeds)}`, { bank: "multigap", model: "M1", seedSet: seeds, profiles: ALL_PROFILES });
+    for (const [label, policy] of [["baseline (v1)", undefined], ...Object.entries(R3_POLICIES)]) {
+      add(`${label} · ${scenarioLabel("tiny", "M1", 0, "S1")} (nødsti)`, { bank: "tiny", model: "M1", policy, seedSet: "S1", profiles: ALL_PROFILES });
+    }
+  }
+  // ROUND 3 holdout: fresh seeds S3, new scenarios, the frozen candidate only (+ baseline for context).
+  if (name === "r3holdout") {
+    if (!R3_FROZEN || !Object.hasOwn(R3_POLICIES, R3_FROZEN)) throw new Error("level-sim: r3holdout needs a frozen R3 candidate");
+    for (const [label, policy] of [["baseline (v1)", undefined], [R3_FROZEN, R3_POLICIES[R3_FROZEN]]]) for (const [b, m, mem] of R3_HOLDOUT_SCENARIOS) {
+      add(`${label} · ${scenarioLabel(b, m, mem, "S3")}`, { bank: b, model: m, ...(mem ? { memory: mem } : {}), policy, seedSet: "S3", profiles: ALL_PROFILES });
     }
   }
   if (plan.length === 0) throw new Error(`level-sim: unknown suite ${name}`);
