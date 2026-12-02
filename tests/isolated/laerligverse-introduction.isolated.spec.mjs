@@ -1,7 +1,10 @@
 // PR #664 (owner GO 2026-11-15): the INTRODUCTION CHAIN on the REAL backend of the isolated stack (D-110) — local Auth,
 // this commit's Edge Functions (get-next-question, introduction-progress, process-event) and PostgreSQL with the
 // replay profile "introduction" (K1 → L3/L5 → K9 → introductions, none applied in production). The workflow serves
-// the functions with LAERLIGVERSE_INTRODUCTION=on and LAERLIGVERSE_PRESENTED=on in that lane ONLY.
+// the functions with LAERLIGVERSE_INTRODUCTION=on and LAERLIGVERSE_PRESENTED=on in that lane ONLY — and, since workflow
+// step 2 (owner GO 2026-12-01), LAERLIGVERSE_COURSE_PARKING=on (F8, D-384): the lane's schema replays its migration
+// 20261124160000. G3 and G6 below therefore assert F8's behaviour; D-383's behaviour with the switch off is proven in
+// tests/unit/gnq-course-parking.test.mjs and laerligverse-rollback-matrix-migrations-run (scenario 5).
 //
 // RUNS ONLY in the introduction lane (REPLAY_PROFILE=introduction, chromium); everywhere else it is skipped with that
 // reason — and in that lane tests/isolated/require-complete-run.mjs fails the job if a single test did not run.
@@ -396,7 +399,10 @@ async function d383Items(request) {
 /** A pupil whose teacher filter is the D-383 objective only, with the calls the tests make. */
 async function d383Pupil(request, label) {
   const p = await makePupil(request, label, [D383]);
-  const token = await signIn(request, p);
+  return d383Calls(request, p, await signIn(request, p));
+}
+/** The calls the D-383 tests make for pupil p with session token `token` (an API sign-in or the browser's own). */
+function d383Calls(request, p, token) {
   return {
     p, token,
     byInstance: async () => rows(request, `question_instances?select=id,question_id,answered,repeat_count,user_answer&student_id=eq.${p.id}&order=created_at`),
@@ -462,39 +468,152 @@ test("D-383: the ordinary quiz serves the ordinary item, repeats past an unserve
   expect(inst.find((i) => i.question_id === courseId)).toEqual(courseRound);
 });
 
-test("D-383 G3: a subject switch keeps an open course round — the ordinary quiz says where it is (any subject), and the course resumes the SAME round", async ({ request }) => {
-  const { courseId } = await d383Items(request);
-  const { p, token, byInstance, answer, ordinary, course } = await d383Pupil(request, "d383-switch");
+// ── D-383 G3 with F8 (D-384): the whole journey of a pupil who leaves a course in the middle of a task ─────────────
+// This lane serves the functions with LAERLIGVERSE_COURSE_PARKING=on (isolated-e2e.yml, the introduction lane only;
+// pinned by tests/unit/replay-test-profiles.test.mjs), so leaving the course PARKS the open course round instead of
+// D-383's "course_round_open". THE BEHAVIOUR WITH THE SWITCH OFF (D-383: the ordinary quiz answers course_round_open
+// in every subject, the round untouched, the course resumes it) is proven where every Edge version meets every database
+// state: tests/unit/gnq-course-parking.test.mjs ("parking OFF — exactly D-383", every route) and
+// laerligverse-rollback-matrix-migrations-run scenario 5 (flags off: course_round_open, real PostgreSQL 17 in CI).
+//
+// FRONTEND, EDGE AND DATABASE. The pupil signs in on the real login page and does the ORDINARY quiz in the real quiz
+// page (index.html + app.js): the page's own get-next-question call is the one that parks the course round, and the
+// pupil answers by clicking the option. The COURSE side is the host's requests, made over HTTP with that browser
+// sign-in's session token (the host has no view of a D-383 course item; see the HONEST LIMIT at the top). The database
+// is the oracle at every step. The quiz page's NEXT request (it moves on 2.5 s after an answer) is aborted in the
+// browser, as when the pupil closes the tab: otherwise it would open a new ordinary round before the pupil is back in
+// the course, and the resume would rightly answer other_active.
+const F8_COLUMNS = ["parked_at", "parked_objective", "next_review_at", "activation_no"];
+const withoutF8 = (row) => Object.fromEntries(Object.entries(row).filter(([k]) => !F8_COLUMNS.includes(k)));
+test("D-383 G3 + F8 (D-384): leaving the course parks the SAME round; the ordinary quiz in the real page goes on; back in the course the round resumes with its progress and hints, a stale answer is refused, a valid one counts once", async ({ page, request }) => {
+  const { courseId, ordinaryId } = await d383Items(request);
+  const p = await makePupil(request, "d384-journey", [D383]);
+  const token = await browserSignIn(page, p);
+  const { byInstance, course } = d383Calls(request, p, token);
+  const fullRow = async (id) => {
+    const r = await rows(request, `question_instances?select=*&id=eq.${id}&student_id=eq.${p.id}`);
+    expect(r, `instance ${id}`).toHaveLength(1);
+    return r[0];
+  };
+  const hintsOf = (id) => rows(request, `question_hint_requests?select=*&question_instance_id=eq.${id}&order=hint_level`);
+  const answerBody = (served, text, extra = {}) => ({ question_instance_id: served.question_instance_id, answer: text, question_shown_at: Date.now(), round_no: served.round_no, submission_id: randomUUID(), ...extra });
+
+  // 1. The pupil starts a course round (the server's first step) in the course.
   const start = await rewardState(request, p);
   const opened = await course();
   expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+  expect(opened.body).toMatchObject({ learning_objective: D383, learning_step: "guided_practice" });
   expect(opened.body.content.question).toBe(D383_COURSE.question);
-  const round = (await byInstance())[0];
-  expect(round).toMatchObject({ question_id: courseId, answered: false, repeat_count: 0, user_answer: null });
-  // The pupil leaves Lærligverse and opens the ordinary quiz — history (whose domains do NOT include the course
-  // objective, so before D-383 the subject-switch release deleted the round), then English, then Danish.
-  for (const subject of ["historie", "engelsk", "dansk"]) {
-    const r = await ordinary(subject);
-    expect(r.status, `${subject}: ${JSON.stringify(r.body)}`).toBe(200);
-    expect(r.body).toEqual({ step: "no_questions", reason: "course_round_open" });
-    expect(await byInstance(), `${subject}: the same round, untouched`).toEqual([round]);
-  }
-  // A targeted request outside the sequence neither serves nor releases it.
-  const outside = await post(request, token, "get-next-question", { subject: "historie", learning_objective: D383 });
-  expect(outside.status, JSON.stringify(outside.body)).toBe(409);
-  expect(outside.body).toEqual({ error: "open_question_course" });
-  expect(await rewardState(request, p), "nothing registered or paid while away").toEqual(start);
-  // Back in the course: the same instance, the same round number, the same content.
+  const roundId = opened.body.question_instance_id;
+
+  // 2. Its identity, progress and state, as the database holds them: one hint level asked for through the server's
+  //    own hint function (request_question_hint, service role, the call request-hint makes), and the full row.
+  const hint = await request.post(`${SUPA}/rest/v1/rpc/request_question_hint`, {
+    headers: { ...svc, ...json },
+    data: { p_student_id: p.id, p_question_instance_id: roundId, p_round_no: opened.body.round_no, p_level: 1, p_request_id: randomUUID() },
+  });
+  expect(hint.status(), await hint.text()).toBe(200);
+  expect((await hint.json()).outcome).toBe("recorded");
+  const hints = await hintsOf(roundId);
+  expect(hints).toHaveLength(1);
+  const before = await fullRow(roundId);
+  expect(before).toMatchObject({ question_id: courseId, answered: false, repeat_count: 0, user_answer: null, parked_at: null, parked_objective: null, activation_no: 0 });
+  expect(await byInstance()).toHaveLength(1);
+
+  // 3. The pupil leaves the course and opens the ordinary quiz in the real page. Only the page's FIRST
+  //    get-next-question reaches the server (see above); the CORS preflight always passes.
+  await page.unrouteAll({ behavior: "wait" }); // browserSignIn held the pupil on login.html; the quiz page may load now
+  let inFlight = 0; // the page's requests to the local stack that have not finished yet
+  page.on("request", (r) => { if (r.url().startsWith(SUPA)) inFlight += 1; });
+  for (const ev of ["requestfinished", "requestfailed"]) page.on(ev, (r) => { if (r.url().startsWith(SUPA)) inFlight -= 1; });
+  let served = 0;
+  await page.route(`${SUPA}/functions/v1/get-next-question`, (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    served += 1;
+    return served === 1 ? route.continue() : route.abort();
+  });
+  const firstQuestion = page.waitForResponse((r) => r.url() === `${SUPA}/functions/v1/get-next-question` && r.request().method() === "POST");
+  await page.goto(`${BASE}/index.html`, { waitUntil: "domcontentloaded" });
+  // A new pupil is offered the avatar choice first; "Vælg senere" writes nothing (app.js, Section 152C).
+  const later = page.locator("#identity-later-btn");
+  const ready = page.locator('#question[data-state="ready"]');
+  await expect(later.or(ready)).toBeVisible({ timeout: 15_000 });
+  if (await later.isVisible()) await later.click();
+  await expect(ready).toBeVisible({ timeout: 15_000 });
+  const pageQuestion = await (await firstQuestion).json();
+
+  // 4. An ORDINARY task — not the course task — on the screen and in the response.
+  await expect(page.locator("#question")).toContainText(D383_ORDINARY.question);
+  expect(pageQuestion.content.question).toBe(D383_ORDINARY.question);
+  expect(pageQuestion.question_instance_id).not.toBe(roundId);
+  const ordinaryRow = await fullRow(pageQuestion.question_instance_id);
+  expect(ordinaryRow).toMatchObject({ question_id: ordinaryId, answered: false, parked_at: null });
+
+  // 5. The course round is PARKED: the same row, unanswered, nothing else changed.
+  const parked = await fullRow(roundId);
+  expect(parked).toMatchObject({ id: roundId, answered: false, parked_objective: D383, next_review_at: "infinity", activation_no: 0 });
+  expect(parked.parked_at, "parked_at is set").not.toBeNull();
+  expect(withoutF8(parked), "the parked round keeps everything it was served with").toEqual(withoutF8(before));
+  expect(await hintsOf(roundId)).toEqual(hints);
+  expect(await byInstance()).toHaveLength(2);
+  //    The course tab is still open: its answer to the PARKED round is refused, nothing written or paid.
+  const whileParked = await post(request, token, "process-event", answerBody(opened.body, SOURCE.content.correct));
+  expect(whileParked, "an answer to a parked round").toEqual({ status: 409, body: { outcome: "round_parked", error: "Round parked" } });
+  expect(await fullRow(roundId)).toEqual(parked);
+  expect(await rewardState(request, p), "nothing paid for the parked round").toEqual(start);
+
+  // 6. The pupil answers the ordinary task in the page (the right option).
+  const graded = page.waitForResponse((r) => r.url() === `${SUPA}/functions/v1/process-event` && r.request().method() === "POST");
+  // app.js reads the pupil's progress after a graded answer, AFTER sending its fire-and-forget achievement calls.
+  const progressRead = page.waitForResponse((r) => r.url().startsWith(`${SUPA}/rest/v1/student_progress`) && r.request().method() === "GET");
+  await page.locator("#options").getByRole("button", { name: SOURCE.content.correct, exact: true }).click();
+  expect((await graded).status(), "the page's answer is graded").toBe(200);
+  await progressRead;
+  // Every request the page has sent has finished, so the state read below is final; then the pupil closes the tab.
+  await expect.poll(() => inFlight, { message: "the quiz page's requests to the stack have finished" }).toBe(0);
+  await page.close();
+  expect(await fullRow(pageQuestion.question_instance_id)).toMatchObject({ answered: true });
+  const afterOrdinary = await rewardState(request, p);
+  expect(afterOrdinary.progress[0].xp, "the ordinary answer is paid by the existing rules").toBeGreaterThan(start.progress[0].xp);
+  expect(await fullRow(roundId), "the parked round is untouched by the ordinary answer").toEqual(parked);
+
+  // 7–9. Back in the course: the ORIGINAL round resumes — the same id, round number, step and content, its hints and
+  //      every column it was served with — as a new ACTIVATION (activation_no 0 → 1, D-384).
   const resumed = await course();
   expect(resumed.status, JSON.stringify(resumed.body)).toBe(200);
-  expect(resumed.body).toMatchObject({ question_instance_id: opened.body.question_instance_id, round_no: opened.body.round_no, learning_step: "guided_practice" });
+  expect(resumed.body).toMatchObject({ question_instance_id: roundId, round_no: opened.body.round_no, learning_objective: D383, learning_step: "guided_practice", activation_no: 1 });
   expect(resumed.body.content).toEqual(opened.body.content);
-  expect(await byInstance()).toEqual([round]);
-  // Finished in the course, by the existing rules; then the ordinary quiz serves the ordinary item again.
-  expect((await answer(resumed.body, SOURCE.content.correct)).status).toBe("correct");
-  const after = await ordinary();
-  expect(after.status, JSON.stringify(after.body)).toBe(200);
-  expect(after.body.content.question).toBe(D383_ORDINARY.question);
+  const active = await fullRow(roundId);
+  expect(active).toMatchObject({ answered: false, parked_at: null, parked_objective: null, activation_no: 1 });
+  expect(active.next_review_at).not.toBe("infinity");
+  expect(withoutF8(active), "progress, presentation and snapshot kept").toEqual(withoutF8(before));
+  expect(await hintsOf(roundId), "the hint asked for before leaving is still the round's").toEqual(hints);
+  expect(await byInstance()).toHaveLength(2);
+  expect(await rewardState(request, p), "leaving and resuming pays nothing").toEqual(afterOrdinary);
+
+  // 10. A STALE answer — from the tab that showed the round before it was parked (no activation, or activation 0) —
+  //     is refused before any answer function runs: no answer, no progress, no XP, no reward.
+  for (const stale of [{}, { activation_no: 0 }]) {
+    const r = await post(request, token, "process-event", answerBody(opened.body, SOURCE.content.correct, stale));
+    expect(r, `stale ${JSON.stringify(stale)}`).toEqual({ status: 409, body: { outcome: "stale_activation", error: "Stale activation" } });
+  }
+  expect(await fullRow(roundId), "a stale answer changes nothing").toEqual(active);
+  expect(await rewardState(request, p), "a stale answer pays nothing").toEqual(afterOrdinary);
+
+  // 11. A valid answer in the current activation is recorded — once. Sending it again changes nothing.
+  const validBody = answerBody(resumed.body, SOURCE.content.correct, { activation_no: 1 });
+  const valid = await post(request, token, "process-event", validBody);
+  expect(valid.status, JSON.stringify(valid.body)).toBe(200);
+  expect(valid.body).toMatchObject({ outcome: "recorded", status: "correct" });
+  const answered = await fullRow(roundId);
+  expect(answered).toMatchObject({ answered: true, parked_at: null, activation_no: 1 });
+  const paidOnce = await rewardState(request, p);
+  expect(paidOnce, "the course answer is recorded and paid by the existing rules (as in the F12-B test)").not.toEqual(afterOrdinary);
+  const again = await post(request, token, "process-event", validBody);
+  expect(again.status, `the same answer again: ${JSON.stringify(again.body)}`).toBeLessThan(500);
+  expect(await fullRow(roundId), "the same answer again changes nothing").toEqual(answered);
+  expect(await rewardState(request, p), "the same answer again pays nothing").toEqual(paidOnce);
+  expect(await byInstance()).toHaveLength(2);
 });
 
 // G5 uses an objective with ONLY course items (guided practice and transfer): a targeted request without the sequence
@@ -546,35 +665,55 @@ test("D-383 G5: skipping ahead by API is refused — no sequence, a false sequen
 // ordinary request (D-316's subject-switch release) and the same question is served again as a NEW instance — no answer
 // is lost, but the instance id changes. G6 therefore asserts what D-383 promises: one open round, nothing paid, and an
 // open COURSE round is never lost or replaced, whatever the tabs ask at the same time.
-test("D-383 G6: two tabs, ordinary quiz and course at once — one open round, nothing paid; an open course round keeps its identity", async ({ request }) => {
+// With F8 (this lane: LAERLIGVERSE_COURSE_PARKING=on) an ordinary tab PARKS the open course round and goes on with an
+// ordinary task, and a course tab resumes it when no other round is active — so which tab wins a wave is a race, and
+// the test asserts what holds whatever the order: at most one ACTIVE open round (idx_one_open_question, now "active"),
+// at most one parked round of the course, the course round is never lost, replaced or answered, an ordinary tab is
+// never handed the course task, a course tab that is handed it gets the SAME instance, and nothing is paid. With the
+// switch OFF (every ordinary tab: course_round_open; every course tab: the same round) see gnq-course-parking and the
+// rollback matrix (scenarios 2/5) — the D-383 assertions of this test before workflow step 2 (owner GO 2026-12-01).
+test("D-383 G6 + F8 (D-384): two tabs, ordinary quiz and course at once — at most one active round, the course round parked or active but never lost, nothing paid", async ({ request }) => {
   await d383Items(request);
-  // (a) A fresh pupil, a mixed concurrent wave: at most one open round, nothing paid.
+  const openRounds = (p) => rows(request, `question_instances?select=id,question_id,answered,parked_at,parked_objective,activation_no&student_id=eq.${p.id}&answered=eq.false&order=created_at`);
+  // (a) A fresh pupil, a mixed concurrent wave: exactly one ACTIVE open round, at most one parked, nothing paid.
   const fresh = await d383Pupil(request, "d383-tabs");
   const freshStart = await rewardState(request, fresh.p);
   const wave = await Promise.all([fresh.ordinary(), fresh.course(), fresh.ordinary(), fresh.course()]);
   for (const r of wave) expect([200, 409], JSON.stringify(r.body)).toContain(r.status);
-  const open = (await fresh.byInstance()).filter((i) => i.answered === false);
-  expect(open, "idx_one_open_question: exactly one open round").toHaveLength(1);
+  const open = await openRounds(fresh.p);
+  expect(open.filter((i) => i.parked_at === null), "idx_one_open_question: exactly one ACTIVE open round").toHaveLength(1);
+  expect(open.filter((i) => i.parked_at !== null).length, "idx_one_parked_course_round: at most one parked").toBeLessThanOrEqual(1);
   expect(await rewardState(request, fresh.p)).toEqual(freshStart);
 
-  // (b) A pupil with an open COURSE round; two waves of mixed tabs. The round is the same instance throughout.
+  // (b) A pupil with an open COURSE round; two waves of mixed tabs.
   const { courseId } = await d383Items(request);
   const tabs = await d383Pupil(request, "d383-tabs-course");
   const opened = await tabs.course();
   expect(opened.status, JSON.stringify(opened.body)).toBe(200);
+  const roundId = opened.body.question_instance_id;
   const round = (await tabs.byInstance())[0];
-  expect(round).toMatchObject({ question_id: courseId, answered: false });
+  expect(round).toMatchObject({ id: roundId, question_id: courseId, answered: false });
   const start = await rewardState(request, tabs.p);
   for (let w = 0; w < 2; w++) {
     const answers = await Promise.all([tabs.ordinary(), tabs.course(), tabs.ordinary(), tabs.course()]);
     answers.forEach((r, i) => {
-      expect(r.status, `wave ${w} tab ${i}: ${JSON.stringify(r.body)}`).toBe(200);
-      if (i % 2 === 0) expect(r.body).toEqual({ step: "no_questions", reason: "course_round_open" });
-      else expect(r.body.question_instance_id, "the course tab resumes the same round").toBe(opened.body.question_instance_id);
+      const label = `wave ${w} tab ${i}: ${JSON.stringify(r.body)}`;
+      expect([200, 409], label).toContain(r.status);
+      if (r.status !== 200 || r.body?.step === "no_questions") return;
+      if (i % 2 === 0) expect(r.body.content?.question, `${label} — an ordinary tab never gets the course task`).not.toBe(D383_COURSE.question);
+      if (r.body.content?.question === D383_COURSE.question) expect(r.body.question_instance_id, `${label} — the course task is the SAME round`).toBe(roundId);
     });
-    expect(await tabs.byInstance(), `wave ${w}: the same single round, untouched`).toEqual([round]);
+    const all = await tabs.byInstance();
+    const courseRows = all.filter((i) => i.question_id === courseId);
+    expect(courseRows, `wave ${w}: one course round, the same instance, never answered`).toEqual([{ ...round, answered: false }]);
+    const open = await openRounds(tabs.p);
+    expect(open.filter((i) => i.parked_at === null).length, `wave ${w}: at most one ACTIVE open round`).toBeLessThanOrEqual(1);
+    const parkedRows = open.filter((i) => i.parked_at !== null);
+    expect(parkedRows.length, `wave ${w}: at most one parked round`).toBeLessThanOrEqual(1);
+    for (const r of parkedRows) expect(r, `wave ${w}: only the course round is parked, under its course`).toMatchObject({ id: roundId, parked_objective: D383 });
+    expect(open.map((i) => i.id), `wave ${w}: the course round is open (active or parked)`).toContain(roundId);
   }
-  expect(await rewardState(request, tabs.p)).toEqual(start);
+  expect(await rewardState(request, tabs.p), "nothing paid").toEqual(start);
 });
 
 // ── D-383 follow-up (problem 3): course items are filtered BEFORE the candidate limit (real PostgREST + PostgreSQL) ─────

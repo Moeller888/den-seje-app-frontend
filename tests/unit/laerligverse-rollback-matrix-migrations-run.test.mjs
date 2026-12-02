@@ -20,8 +20,8 @@
 //
 // HONEST LIMITS: PostgREST is a stand-in (call shapes are translated literally; an unmodelled one throws); the client
 // (spil.html) is not run; the old Edge versions need their commits (CI checks out shallow: those cells are skipped with
-// the reason, or FAIL when ROLLBACK_EDGE_REQUIRED=1 — set only by the proposed rollback job,
-// docs/operations/ci-workflow-proposals/rollback-lane.patch).
+// the reason, or FAIL when ROLLBACK_EDGE_REQUIRED=1 — set only by the rollback job "rollback-matrix (fase L)" in
+// .github/workflows/playwright.yml, which also fails on any skipped or todo test).
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -66,7 +66,7 @@ const edgeFlags = (e) => e.flags ?? {};
 // Does a version know the parked state? Read from its source, not assumed.
 const knowsParking = (e) => readFileSync(e.commit ? materialise(e.commit, ROOT) : TREE_INDEX, "utf8").includes("parked_at");
 test("old Edge versions are available where the rollback job requires them", { skip: !EDGE_REQUIRED }, () => {
-  for (const e of EDGES) assert.ok(handlers[e.key], `${e.label}: the commit is missing (fetch it: the proposed job does)`);
+  for (const e of EDGES) assert.ok(handlers[e.key], `${e.label}: the commit is missing (fetch it: the rollback job does)`);
 });
 
 // ── Databases ───────────────────────────────────────────────────────────────────────────────────────
@@ -426,7 +426,9 @@ test("scenario 3 (after F8): a pupil with a PARKED course round returns to the c
 
 // ── Scenario 4: roll-forward on ONE database, the real transition chain ───────────────────────────────────
 test("scenario 4 (roll-forward): production Edge on DB0 → M1 → M2 → this tree; every pupil keeps answers, rewards and course step",
-  { skip: !handlers.prod && "a7450b0f is not in this checkout" }, async () => {
+  // Where the rollback job requires the old versions (ROLLBACK_EDGE_REQUIRED=1) this scenario is never skipped: a missing
+  // a7450b0f FAILS it here as well as in the availability test above.
+  { skip: !handlers.prod && !EDGE_REQUIRED && "a7450b0f is not in this checkout" }, async () => {
     seq = 0;
     const db = await database("DB0");
     try {
