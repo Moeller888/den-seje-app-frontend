@@ -169,21 +169,41 @@ og `patched/` præcis den samme ene fejl: TS2345 ved `findUserByEmail(admin, ema
 `https://esm.sh/@supabase/supabase-js@2` er upinnet og nyere typer ikke passer til
 `ReturnType<typeof createClient>`. Fejlen findes allerede i den deployede v10, Supabase
 typechecker ikke ved deploy, og patchen tilføjer ingen nye fejl. `functions/_shared/supabase-keys.ts`
-typechecker rent.
+typechecker rent. Med den fastlåste version (`--config patched/functions/request-password-help/deno.json`)
+er det den samme ene TS2345 i begge (kontrolleret 2026-12-02).
+
+## Fastlåsning af supabase-js (ejerbeslutning 2026-12-02)
+
+`index.ts` importerer `https://esm.sh/@supabase/supabase-js@2`, som opløses til den nyeste 2.x, når
+bundlen bygges. Begge `index.ts` beholder den specifier byte for byte. I stedet remapper
+`patched/functions/request-password-help/deno.json` præcis den URL til
+`https://esm.sh/@supabase/supabase-js@2.118.0` (samme version som `get-next-question`, ejerbeslutning
+2026-10-30). Filen sendes med som import map både ved deploy og ved rollback. Testen (e) kræver, at
+filen kun indeholder pin-linjen, og at alle fjernspecifiers i begge kilder opløses til en eksakt version.
+
+- Hvilken version den deployede bundle har, kan ikke aflæses: `get_edge_function` returnerer kun
+  kilden. Ud fra `updated_at` (2026-08-08T16:28Z) og npm-udgivelserne var den nyeste 2.x da 2.112.2
+  (udgivet 2026-08-06). Det er udledt, ikke bevist.
+- Det, pinningen ikke dækker: esm.sh bygger selv modulet, så bundlens `ezbr_sha256` kan ikke forudsiges.
+  Én transitiv afhængighed (`iceberg-js@^0.8.1` fra storage-js) er en range, som esm.sh i dag opløser
+  til 0.8.1. `monitoring.ts` henter Sentry-SDK'et dynamisk fra `https://esm.sh/@sentry/deno@8` ved
+  kørsel. Det er ikke en del af bundlen og er ikke fastlåst her.
 
 ## Deploy-layout (Supabase-plugin, `deploy_edge_function`)
 
-Kun med særskilt ejergodkendelse. Payload = de tre filer i `patched/`, med disse navne:
+Kun med særskilt ejergodkendelse. Payload = de fire filer i `patched/`, med disse navne:
 
 | `name` | Kilde |
 |---|---|
 | `functions/request-password-help/index.ts` | `patched/functions/request-password-help/index.ts` |
+| `functions/request-password-help/deno.json` | `patched/functions/request-password-help/deno.json` |
 | `functions/_shared/monitoring.ts` | `patched/functions/_shared/monitoring.ts` |
 | `functions/_shared/supabase-keys.ts` | `patched/functions/_shared/supabase-keys.ts` |
 
 - `entrypoint_path`: `functions/request-password-help/index.ts`
+- `import_map_path`: `functions/request-password-help/deno.json` (fastlåsningen; v10 havde
+  `import_map: false`, så efter deploy skal `list_edge_functions` vise `import_map: true`)
 - `verify_jwt`: **`true`** (som v10 — må ikke ændres)
-- Intet import map / ingen `deno.json` (v10 har `import_map: false`)
 - Filindholdet sendes byte-for-byte (monitoring.ts med CRLF).
 
 ## Tjek før deploy
@@ -196,7 +216,7 @@ Kun med særskilt ejergodkendelse. Payload = de tre filer i `patched/`, med diss
 
 ## Verifikation efter deploy (ikke udført)
 
-1. Ny version (11) med `verify_jwt: true`.
+1. Ny version (11) med `verify_jwt: true` og `import_map: true`.
 2. Funktionsloggen viser resolverens linje, når en elev- eller lærerforespørgsel behandles:
    `[supabase-keys] source=secret-keys` (og for lærer/admin desuden `source=publishable-keys`).
    `legacy-service-role` eller `legacy-anon` betyder, at bundtet mangler — så må legacy ikke slås fra.
@@ -207,6 +227,9 @@ Kun med særskilt ejergodkendelse. Payload = de tre filer i `patched/`, med diss
 ## Rollback
 
 Redeploy `deployed-v10/` med samme layout (to filer: `functions/request-password-help/index.ts` og
-`functions/_shared/monitoring.ts`), `entrypoint_path` `functions/request-password-help/index.ts`,
-`verify_jwt: true`. Det genskaber v10's kode byte-for-byte (versionsnummeret bliver et nyt).
+`functions/_shared/monitoring.ts`) **plus** pin-filen `functions/request-password-help/deno.json` fra
+`patched/` (byte for byte), `import_map_path` `functions/request-password-help/deno.json`,
+`entrypoint_path` `functions/request-password-help/index.ts`, `verify_jwt: true`. Det genskaber v10's
+kode byte-for-byte med samme fastlåste supabase-js som deployet (versionsnummeret bliver et nyt).
+`deployed-v10/` selv forbliver den uændrede, byte-eksakte kopi af den deployede bundle.
 Rollback virker kun, så længe legacy-nøglerne stadig er aktive.
