@@ -29,6 +29,25 @@ export function assertOrigin(origin) {
 }
 
 /**
+ * Natural navigation (owner GO 2026-12-02): "Tilbage til Lærlig" is shown permanently in the host's header when the
+ * configuration names a return URL. host-app.js `readConfig` has already validated it (http(s) on an allowed origin,
+ * never javascript:/data:/relative); without one the link stays hidden, exactly as before. DOM-light so Node can test it.
+ * @param {{ hidden: boolean, href: string } | null | undefined} el
+ * @param {unknown} returnUrl
+ * @returns {boolean} whether the link is shown
+ */
+export function applyReturnLink(el, returnUrl) {
+  if (!el) return false;
+  if (typeof returnUrl !== "string" || returnUrl.length === 0) {
+    el.hidden = true;
+    return false;
+  }
+  el.href = returnUrl;
+  el.hidden = false;
+  return true;
+}
+
+/**
  * Session for the REAL Lærlig page: the existing supabase-js client (js/supabase.js) owns the session,
  * keeps it in its own storage and refreshes it. The host only asks for the current access token.
  * @param {{ auth: { getSession(): Promise<{ data: { session: { access_token?: string } | null } }>, signOut(): Promise<unknown>, onAuthStateChange?(cb: (event: string) => void): unknown } }} supabase

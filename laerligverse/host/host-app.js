@@ -5,7 +5,7 @@
 // It runs under tools/laerligverse/serve-local.mjs (local preview) and the isolated test harness, which
 // fill in the configuration and the Content-Security-Policy. In Lærlig it would use the existing
 // supabase-js session (supabaseSessionProvider) instead of the local password sign-in shown here.
-import { assertOrigin, createLaerligverseHost, passwordSessionProvider } from "./host-core.js";
+import { applyReturnLink, assertOrigin, createLaerligverseHost, passwordSessionProvider } from "./host-core.js";
 import { BridgeHost, assessObjectives } from "./bridge/index.js";
 
 const $ = (id) => /** @type {HTMLElement} */ (document.getElementById(id));
@@ -82,6 +82,8 @@ function readConfig() {
 }
 
 const config = readConfig();
+// Natural navigation: the way back to Lærlig is always visible when the configuration names it (validated above).
+applyReturnLink(/** @type {HTMLAnchorElement} */ ($("lv-back")), config?.returnUrl);
 if (config === null) {
   fail("Konfigurationen mangler eller er ugyldig. Siden starter ikke.");
 } else if (config.backend === "test-adapter") {

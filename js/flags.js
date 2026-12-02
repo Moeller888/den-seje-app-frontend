@@ -17,6 +17,7 @@ import { isAnalyticsConfigured, isAnalyticsActive } from "./analytics.js";
 import { isReadAloudEnabled } from "./read-aloud/index.js";
 import { getAllConsent } from "./consent.js";
 import { isH5SubmissionsEnabled, ENABLE_H5_SUBMISSIONS } from "./answer-submission.js";
+import { isLaerligverseEntryEnabled, ENABLE_LAERLIGVERSE_ENTRY } from "./laerligverse-entry.js";
 
 function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (_e) { return fallback; }
@@ -37,6 +38,8 @@ export function flagSnapshot() {
     read_aloud:{ active: safe(isReadAloudEnabled, false) },
     // H5 answer submissions (D-273): default OFF, no browser override; only a reviewed commit turns it on.
     h5_submissions: { default_on: ENABLE_H5_SUBMISSIONS === true, active: safe(isH5SubmissionsEnabled, false) },
+    // Lærligvers entry in the Hub (owner GO 2026-12-02): default OFF, no browser override. Not access control.
+    laerligverse_entry: { default_on: ENABLE_LAERLIGVERSE_ENTRY === true, active: safe(isLaerligverseEntryEnabled, false) },
     consent:   safe(getAllConsent, {}),
     // Edge flags are env-side (not visible to the browser): ENABLE_SENTRY_EDGE, ENABLE_AI_GRADING.
   };

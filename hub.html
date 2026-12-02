@@ -1115,6 +1115,8 @@
 
     <nav class="menu">
       <button id="playBtn">🎮 Spil</button>
+      <!-- Lærligvers: hidden unless js/laerligverse-entry.js ENABLE_LAERLIGVERSE_ENTRY is on (default OFF). Not access control. -->
+      <button id="laerligverseBtn" style="display:none">🗄️ Lærligvers</button>
       <button id="shopBtn">🛒 Butik</button>
       <button id="avatarBtn">👤 Avatar</button>
       <button id="themesBtn">🎨 Temaer</button>
@@ -1242,6 +1244,7 @@
 <script type="module">
   import { supabase }  from "./supabaseClient.js";
   import { loadTheme } from "./js/themeManager.js";
+  import { mountLaerligverseEntry } from "./js/laerligverse-entry.js";
   import { getXPProgressInLevel } from "./js/progression.js";
   import { showToast } from "./js/toast.js";
   import { playSound } from "./js/audio.js";
@@ -1386,6 +1389,11 @@
   if ((profileResult.data?.role ?? null) === "super_admin") {
     const docsBtn = document.getElementById("docsBtn");
     if (docsBtn) docsBtn.style.display = "";
+  }
+
+  // Lærligvers (default OFF): only for pupils, only when the flag is on. Fail-soft: never throws.
+  if ((profileResult.data?.role ?? null) === "student") {
+    try { mountLaerligverseEntry(document); } catch (_e) { /* fail-soft: the button stays hidden */ }
   }
 
   // ── Parse progression ─────────────────────────────────────────────────────────
