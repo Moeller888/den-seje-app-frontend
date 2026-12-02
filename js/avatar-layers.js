@@ -844,11 +844,12 @@ export const NORTHSTAR_SUPPORTED_COSMETIC_SLOTS = Object.freeze(["aura", "back"]
 // D-389: Nattekappe — the shop's first paid special garment, drawn for the new figure (Northstar) only: one back layer behind the figure,
 // the owner-approved variant B byte for byte (bound by sha256 in tools/avatar/fixtures/northstar-cape-d389/approval-nattekappe-v1.json).
 // Bought, owned, equipped and removed through the shop's existing purchase_item / equip_item / unequip_item and the "back" slot; the
-// database lets only a pupil who uses the new figure buy or equip it (D-389's migration). HIDDEN by default (NORTHSTAR_CAPE = false) until
-// the migration and the production trial are approved and done: the shop shows its card only in a browser that opts in (localStorage
-// avatar_northstar_cape = "1", or shop.html?northstarkappe=1; =0 removes it). An owned cape is always listed in Avatar, and an equipped
-// cape is drawn on the Northstar figure whatever the flag. Today's figure (C2/R2) never draws it (withoutNorthstarOnly).
-export const NORTHSTAR_CAPE = false;
+// database lets only a pupil who uses the new figure buy or equip it (D-389's migration, applied in production 2026-12-01 as
+// 20261201154422). SHOWN by default since the production trial passed (NORTHSTAR_CAPE = true). OFF (false): the shop shows its card only
+// in a browser that opts in (localStorage avatar_northstar_cape = "1", or shop.html?northstarkappe=1; =0 removes it). An owned cape is
+// always listed in Avatar, and an equipped cape is drawn on the Northstar figure whatever the flag. Today's figure (C2/R2) never draws it
+// (withoutNorthstarOnly).
+export const NORTHSTAR_CAPE = true;
 export const NORTHSTAR_CAPE_OPT_IN_KEY = "avatar_northstar_cape";
 export const NORTHSTAR_ONLY_BASE_PATH = "/assets/avatar-northstar-cape";
 export const NORTHSTAR_ONLY_ITEMS = Object.freeze({

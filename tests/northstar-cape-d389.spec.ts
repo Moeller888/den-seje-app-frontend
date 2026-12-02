@@ -1,7 +1,7 @@
 // D-389 — Nattekappe in the deployed UI with a fictitious pupil (every Supabase call answered here; no real account, nothing written).
-//   - Butik: hidden by default; with this browser's opt-in (?northstarkappe=1) the card shows the fixed picture on the new figure,
-//     "Kun til den nye figur", 600 coins and Køb on the new figure — a purchase goes through buy-item; on today's figure the card shows
-//     the explanation and only "Skift figur først" (no buy button, no purchase request), which opens Avatar; owned: Ejet.
+//   - Butik: shown by default (NORTHSTAR_CAPE = true, no opt-in; ?northstarkappe=0 does not hide it): the card shows the fixed picture on
+//     the new figure, "Kun til den nye figur", 600 coins and Køb on the new figure — a purchase goes through buy-item; on today's figure the
+//     card shows the explanation and only "Skift figur først" (no buy button, no purchase request), which opens Avatar; owned: Ejet.
 //   - Avatar under Ryg: on the new figure "Udstyr" puts it on (equip_item) and it is drawn as a back layer behind the Northstar figure on
 //     Avatar, Hub and in the quiz, the outfit and hairstyle unchanged (no set_avatar_northstar call); "Fjern" removes it. On today's
 //     figure "Udstyr" is off with a note; worn before a switch back it says so, can be removed, and is never drawn on today's figure.
@@ -134,18 +134,15 @@ async function drawnOn(page: Page, url: string, el: string) {
   }, [el, LAYER] as [string, string]);
 }
 
-test("D-389 Butik: hidden by default; opted in, the new figure buys it for 600 through buy-item; today's figure sees the explanation and only »Skift figur først«", async ({ browser, browserName }) => {
+test("D-389 Butik: shown by default; the new figure buys it for 600 through buy-item; today's figure sees the explanation and only »Skift figur først«", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "UI dedup");
   test.setTimeout(240000);
   {
-    // hidden by default: no card, the shop otherwise as before
+    // shown by default, without any opt-in in this browser: the card with the fixed picture on the new figure, the badge, 600 and Køb
     const pupil: Pupil = { northstar: { ...START }, coins: 1000, owned: [], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
     await openShop(page);
-    await expect(capeCard(page)).toHaveCount(0);
-    // this browser opts in: the card with the fixed picture on the new figure, the badge, 600 and Køb
-    await openShop(page, "?northstarkappe=1");
-    expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_cape"))).toBe("1");
+    expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_cape"))).toBe(null);
     const card = capeCard(page);
     await expect(card).toBeVisible();
     await expect(card.locator("img.ns-only-preview")).toHaveAttribute("src", PREVIEW);
@@ -163,7 +160,7 @@ test("D-389 Butik: hidden by default; opted in, the new figure buys it for 600 t
     await openShop(page);
     await expect(capeCard(page).locator(".owned-indicator")).toBeVisible();
     await expect(capeCard(page).locator(".buy-btn")).toHaveCount(0);
-    // =0 removes the opt-in; an owned cape stays listed for its owner
+    // =0 only removes a browser's opt-in: with the flag on the card stays
     await openShop(page, "?northstarkappe=0");
     expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_cape"))).toBe(null);
     await expect(capeCard(page)).toHaveCount(1);
@@ -174,7 +171,7 @@ test("D-389 Butik: hidden by default; opted in, the new figure buys it for 600 t
     // today's figure: the explanation and only "Skift figur først"; no buy button and no purchase request; the link opens Avatar
     const pupil: Pupil = { northstar: null, coins: 1000, owned: [], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openShop(page, "?northstarkappe=1");
+    await openShop(page);
     const card = capeCard(page);
     await expect(card).toBeVisible();
     await expect(card.locator(".ns-only-badge")).toHaveText("Kun til den nye figur");
