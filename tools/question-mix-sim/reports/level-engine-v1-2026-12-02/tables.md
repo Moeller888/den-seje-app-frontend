@@ -4,16 +4,18 @@ Genereret af `level-engine-report.mjs` fra JSON-resultaterne. Ikke redigér i h�
 
 ## Definitioner (fastlagt før de store kørsler)
 
-- θ75 = niveauet, hvor eleven svarer rigtigt på 75 % af 4-valgs-MC (designets mål, §6/B3). e(t) = (niveau − θ75)/celle.
+- θ75 = niveauet, hvor eleven svarer rigtigt på 75 % af 4-valgs-MC (designets mål, §6/B3). e(t) = (niveau − θ75)/celle. θ (evnen, 50 % viden) ligger over θ75; e50 = (niveau − θ)/celle rapporteres ved siden af.
 - Præcision måles over de sidste 40 % af svarene (t ≥ 0,6·L).
 - Konvergeret = første t med |e(t)| ≤ 1 celle; aldrig = ikke inden for L svar.
 - Efter konvergens: andel svar med |e| > 2 celler.
 - Udsving = standardafvigelse af niveauet (celler) i præcisionsvinduet.
 - Stort fald = ét enkelt svar, der sænker niveauet ≥ 1 celle.
-- Fastlåst = |e| > 2 celler ved sidste svar (for højt / for lavt). Kollaps = slutniveau ≤ 143, mens θ75 ≥ 1.000.
-- Tilpasning (C/D): middel |e| mens evnen ændrer sig; genfinding = svar efter ændringens slutning til |e| ≤ 1.
-- Gætter (E): slutniveau; maks. stigning over startniveau; maks. niveau efter de første 20 % svar; andel > 1.000 ved slut; andel der slutter over start.
-- For let/passende/for svær: opgavens niveau < / inden for / > θ75 ± 1 celle. Uden for nær-tier: |d − niveau| > 1,5 celle.
+- Fastlåst = |e| > 2 celler ved sidste svar (for højt / for lavt). Kollaps = niveau ≤ 143, mens θ75 ≥ 1.000.
+- Tilpasning (C/D/G/H): middel |e| mens evnen ændrer sig; genfinding = svar efter ændringens slutning til |e| ≤ 1.
+- Gætter (E): slutniveau; maks. stigning over startniveau; maks. niveau efter de første 20 % svar; andel > 1.000 ved slut; andel der slutter over start; middel serveret opgaveniveau; andel opgaver ≤ 1.000.
+- For let/passende/for svær: opgavens niveau < / inden for / > θ75 ± 1 celle. Ekstremt svær: > θ75 + 3 celler. Uden for nær-tier: |d − niveau| > 1,5 celle.
+- Gentagelser: andel af svarene; afstand = antal svar siden opgaven sidst blev vist (middel og minimum). Variation = andel nye opgaver. Maks. visninger = det højeste antal gange én opgave er vist én elev (median og maks. over elever; tilføjet før holdout).
+- Pr. sessionslængde T ∈ {200, 500, 1000}: kollaps ved T, median |e| ved T, andel passende og ekstremt svære i svar (T−100, T].
 
 Svarmodeller: **M1** a=1.3, slip=0.05 (basis: hældning som sim.mjs (1,3 pr. celle), 5 % sjuskefejl); **M2** a=0.6, slip=0.05 (flad: svag sammenhæng mellem evne og opgaveniveau); **M3** a=2.5, slip=0.02 (stejl: næsten deterministisk); **M4** a=1.3, slip=0.15 (mange sjuskefejl).
 
@@ -350,4 +352,347 @@ Tilpasning:
 | bank small | 1 | 2361 | 3973 | 150 | 343 | 3537 | 0.20 | 0 | 0.25 |
 | bank ample | 1 | 16 | 61 | 150 | 343 | 3537 | 0 | 0 | 0.25 |
 | bank empty | 3000 | 9286 | 9286 | 0 | 0 | 0 | 0.60 | 0 | 0 |
+
+## F1-alternativer (seeds S1) — 54 konfigurationer, 30 elever/profil, 1000 svar
+
+Middel over profilerne A, B, C, D, F, G, H (gætteren E vises for sig). "kollaps" = andel elever på niveau ≤ 143 ved slut, mens θ75 ≥ 1.000.
+
+| konfiguration | kollaps | abs(e) median | A stærk abs(e) | B udfordret abs(e) | passende | ekstremt svær | nye opgaver | gent.-afstand middel / min | kollaps @200 / @500 / @1000 | passende sidste 100 @1000 | E gætter: slut median / maks. stigning p90 / serveret niveau middel |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline (v1) · real | 0.85 | 12.04 | 6.61 | 3.43 | 0.04 | 0.73 | 1 | – / – | 0.11 / 0.67 / 0.85 | 0 | 1 / 150 / 6941 |
+| baseline (v1) · uniform | 0.11 | 3.35 | 1.84 | 2.82 | 0.24 | 0.16 | 1 | – / – | 0 / 0.02 / 0.11 | 0.10 | 1 / 150 / 2405 |
+| baseline (v1) · small | 0.31 | 10.23 | 10.10 | 4.50 | 0.04 | 0.68 | 0.14 | 122 / 1 | 0.31 / 0.31 / 0.31 | 0.03 | 1 / 150 / 4993 |
+| baseline (v1) · sparse | 0.11 | 4.14 | 5.42 | 2.82 | 0.15 | 0.22 | 1 | – / – | 0 / 0.02 / 0.11 | 0.01 | 1 / 150 / 2403 |
+| baseline (v1) · gap | 0.11 | 3.95 | 5 | 2.82 | 0.10 | 0.25 | 1 | – / – | 0 / 0.02 / 0.11 | 0 | 1 / 150 / 2708 |
+| baseline (v1) · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 326 |
+| A nær R1 g10 · real | 0.00 | 6.46 | 11.10 | 1.11 | 0.24 | 0.15 | 0.05 | 17.43 / 10 | 0.00 / 0.00 / 0.00 | 0.19 | 58 / 150 / 1433 |
+| A nær R1 g10 · uniform | 0 | 4.03 | 0.37 | 0.28 | 0.47 | 0.19 | 0.21 | 11.86 / 10 | 0 / 0 / 0 | 0.39 | 1 / 150 / 256 |
+| A nær R1 g10 · small | 0.33 | 10.06 | 9.86 | 4.34 | 0.07 | 0.33 | 0.14 | 56.43 / 1 | 0.07 / 0.28 / 0.33 | 0.03 | 16 / 150 / 3070 |
+| A nær R1 g10 · sparse | 0 | 4.81 | 6.77 | 0.31 | 0.32 | 0.25 | 0.15 | 11.14 / 10 | 0 / 0 / 0 | 0.23 | 1 / 150 / 1104 |
+| A nær R1 g10 · gap | 0 | 4.12 | 4.76 | 0.29 | 0.30 | 0.17 | 0.26 | 12.57 / 10 | 0 / 0 / 0 | 0.24 | 1 / 150 / 936 |
+| A nær R1 g10 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 321 |
+| A nær R2 g30 · real | 0 | 5.59 | 7.54 | 1.32 | 0.20 | 0.14 | 0.09 | 40.57 / 30 | 0 / 0 / 0 | 0.15 | 16 / 150 / 2005 |
+| A nær R2 g30 · uniform | 0 | 3.42 | 0.51 | 0.47 | 0.46 | 0.14 | 0.34 | 36.57 / 30 | 0 / 0 / 0 | 0.45 | 1 / 150 / 279 |
+| A nær R2 g30 · small | 0.30 | 10.02 | 10.55 | 4.44 | 0.06 | 0.47 | 0.14 | 88.14 / 1 | 0.26 / 0.30 / 0.30 | 0.05 | 1 / 150 / 3258 |
+| A nær R2 g30 · sparse | 0 | 4.43 | 5.82 | 0.47 | 0.35 | 0.16 | 0.27 | 34.86 / 30 | 0 / 0 / 0 | 0.29 | 1 / 150 / 277 |
+| A nær R2 g30 · gap | 0 | 3.59 | 1.21 | 0.47 | 0.34 | 0.12 | 0.32 | 37.29 / 30 | 0 / 0 / 0 | 0.31 | 1 / 150 / 276 |
+| A nær R2 g30 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 326 |
+| B maks R1 g10 · real | 0.00 | 6.74 | 11.10 | 1.94 | 0.20 | 0.18 | 0.04 | 16.57 / 10 | 0.00 / 0.00 / 0.00 | 0.16 | 46 / 150 / 1541 |
+| B maks R1 g10 · uniform | 0 | 4.03 | 0.37 | 0.28 | 0.47 | 0.19 | 0.21 | 11.86 / 10 | 0 / 0 / 0 | 0.39 | 1 / 150 / 256 |
+| B maks R1 g10 · small | 0.01 | 7.89 | 11.54 | 2.95 | 0.11 | 0.26 | 0.01 | 11 / 10 | 0.01 / 0.01 / 0.01 | 0.09 | 1110 / 150 / 2739 |
+| B maks R1 g10 · sparse | 0 | 4.95 | 7.04 | 0.35 | 0.30 | 0.29 | 0.14 | 11.14 / 10 | 0 / 0 / 0 | 0.22 | 1 / 150 / 1352 |
+| B maks R1 g10 · gap | 0 | 4.85 | 10.15 | 0.40 | 0.28 | 0.28 | 0.12 | 10.71 / 10 | 0 / 0 / 0 | 0.24 | 1 / 150 / 1804 |
+| B maks R1 g10 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 321 |
+| C fold ≤ 2 · real | 0.00 | 6.07 | 9.12 | 1.32 | 0.04 | 0.73 | 1 | – / – | 0.00 / 0.00 / 0.00 | 0 | 36 / 150 / 6941 |
+| C fold ≤ 2 · uniform | 0 | 2.78 | 0.51 | 0.47 | 0.23 | 0.21 | 1 | – / – | 0 / 0 / 0 | 0.14 | 1 / 150 / 2405 |
+| C fold ≤ 2 · small | 0.01 | 7.11 | 10.48 | 1.60 | 0.03 | 0.68 | 0.14 | 122 / 1 | 0.01 / 0.01 / 0.01 | 0.03 | 355 / 150 / 4988 |
+| C fold ≤ 2 · sparse | 0 | 4.22 | 5.68 | 0.47 | 0.14 | 0.23 | 1 | – / – | 0 / 0 / 0 | 0.03 | 1 / 150 / 2403 |
+| C fold ≤ 2 · gap | 0 | 4.55 | 9.17 | 0.89 | 0.09 | 0.39 | 1 | – / – | 0 / 0 / 0 | 0.03 | 1 / 150 / 3862 |
+| C fold ≤ 2 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 326 |
+| D R1 g10 fold ≤ 2 · real | 0.00 | 6.53 | 11.10 | 1.11 | 0.24 | 0.16 | 0.06 | 17.71 / 10 | 0.00 / 0.00 / 0.00 | 0.18 | 58 / 150 / 1433 |
+| D R1 g10 fold ≤ 2 · uniform | 0 | 4.03 | 0.37 | 0.28 | 0.47 | 0.19 | 0.21 | 11.86 / 10 | 0 / 0 / 0 | 0.39 | 1 / 150 / 256 |
+| D R1 g10 fold ≤ 2 · small | 0.01 | 6.94 | 10.60 | 1.77 | 0.12 | 0.29 | 0.14 | 46.43 / 1 | 0.01 / 0.01 / 0.01 | 0.09 | 355 / 150 / 3259 |
+| D R1 g10 fold ≤ 2 · sparse | 0 | 4.81 | 6.77 | 0.31 | 0.32 | 0.25 | 0.15 | 11.14 / 10 | 0 / 0 / 0 | 0.23 | 1 / 150 / 1104 |
+| D R1 g10 fold ≤ 2 · gap | 0 | 4.61 | 9.16 | 0.52 | 0.26 | 0.28 | 0.46 | 11.14 / 10 | 0 / 0 / 0 | 0.21 | 1 / 150 / 2287 |
+| D R1 g10 fold ≤ 2 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 321 |
+| D R2 g30 fold ≤ 2 · real | 0.01 | 5.96 | 8.34 | 1.32 | 0.19 | 0.17 | 0.13 | 39.86 / 30 | 0.01 / 0.01 / 0.01 | 0.13 | 36 / 150 / 2168 |
+| D R2 g30 fold ≤ 2 · uniform | 0 | 3.42 | 0.51 | 0.47 | 0.46 | 0.14 | 0.34 | 36.57 / 30 | 0 / 0 / 0 | 0.45 | 1 / 150 / 279 |
+| D R2 g30 fold ≤ 2 · small | 0.01 | 7.07 | 10.48 | 1.27 | 0.08 | 0.44 | 0.14 | 78.14 / 1 | 0.01 / 0.01 / 0.01 | 0.08 | 355 / 150 / 3731 |
+| D R2 g30 fold ≤ 2 · sparse | 0 | 4.74 | 5.94 | 0.48 | 0.35 | 0.17 | 0.28 | 33.86 / 30 | 0 / 0 / 0 | 0.28 | 1 / 150 / 278 |
+| D R2 g30 fold ≤ 2 · gap | 0 | 4.52 | 9.17 | 0.68 | 0.26 | 0.26 | 0.49 | 33.29 / 30 | 0 / 0 / 0 | 0.23 | 1 / 150 / 2306 |
+| D R2 g30 fold ≤ 2 · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 326 |
+| R2: A R1 g30 + gentagelser foldes · real | 0.02 | 2.65 | 0.27 | 2.22 | 0.33 | 0.16 | 0.36 | 55.29 / 30 | 0 / 0.01 / 0.02 | 0.33 | 1 / 150 / 4033 |
+| R2: A R1 g30 + gentagelser foldes · uniform | 0 | 0.41 | 0.21 | 0.22 | 0.77 | 0.02 | 0.41 | 85.29 / 30 | 0 / 0 / 0 | 0.94 | 1 / 150 / 278 |
+| R2: A R1 g30 + gentagelser foldes · small | 0.68 | 12.78 | 12.68 | 3.21 | 0.05 | 0.55 | 0.14 | 115 / 1 | 0.26 / 0.54 / 0.68 | 0.04 | 1 / 150 / 3853 |
+| R2: A R1 g30 + gentagelser foldes · sparse | 0 | 0.77 | 2.28 | 0.22 | 0.63 | 0.05 | 0.42 | 79.71 / 30 | 0 / 0 / 0 | 0.67 | 1 / 150 / 276 |
+| R2: A R1 g30 + gentagelser foldes · gap | 0 | 1.27 | 0.21 | 0.22 | 0.48 | 0.11 | 0.55 | 103 / 30 | 0 / 0 / 0 | 0.52 | 1 / 150 / 275 |
+| R2: A R1 g30 + gentagelser foldes · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 324 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real | 0 | 0.58 | 0.29 | 0.27 | 0.43 | 0.22 | 0.41 | 76.43 / 30 | 0 / 0 / 0 | 0.54 | 1 / 150 / 4010 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · uniform | 0 | 0.41 | 0.21 | 0.22 | 0.77 | 0.02 | 0.41 | 85.29 / 30 | 0 / 0 / 0 | 0.94 | 1 / 150 / 278 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · small | 0 | 1.12 | 0.71 | 0.31 | 0.17 | 0.48 | 0.14 | 107.71 / 1 | 0 / 0 / 0 | 0.20 | 16 / 150 / 3874 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · sparse | 0 | 0.43 | 0.30 | 0.22 | 0.66 | 0.06 | 0.42 | 81.57 / 30 | 0 / 0 / 0 | 0.74 | 1 / 150 / 277 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · gap | 0 | 3.40 | 9.17 | 0.44 | 0.30 | 0.30 | 0.77 | 78.29 / 30 | 0 / 0 / 0 | 0.25 | 16 / 150 / 2300 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · ample | 0 | 0.31 | 0.21 | 0.21 | 0.81 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.98 | 1 / 150 / 324 |
+
+## Bankstørrelse: indhold alene vs. motorændring — 15 konfigurationer
+
+real+N = den rigtige bankform, hver af de 35 celler fyldt op til mindst N opgaver.
+
+| konfiguration | kollaps | abs(e) median | A stærk abs(e) | B udfordret abs(e) | passende | ekstremt svær | nye opgaver | gent.-afstand middel / min | kollaps @200 / @500 / @1000 | passende sidste 100 @1000 | E gætter: slut median / maks. stigning p90 / serveret niveau middel |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline (v1) · real | 0.85 | 12.04 | 6.61 | 3.43 | 0.04 | 0.73 | 1 | – / – | 0.11 / 0.67 / 0.85 | 0 | 1 / 150 / 6941 |
+| baseline (v1) · real+30 | 0.64 | 8.86 | 2.07 | 3.43 | 0.09 | 0.42 | 1 | – / – | 0 / 0.10 / 0.64 | 0.01 | 1 / 150 / 4348 |
+| baseline (v1) · real+60 | 0.11 | 3.16 | 1.50 | 2.82 | 0.24 | 0.16 | 1 | – / – | 0 / 0.02 / 0.11 | 0.12 | 1 / 150 / 2407 |
+| baseline (v1) · real+120 | 0.02 | 0.78 | 0.59 | 1.09 | 0.42 | 0.05 | 1 | – / – | 0 / 0 / 0.02 | 0.28 | 1 / 150 / 1275 |
+| baseline (v1) · real+250 | 0 | 0.40 | 0.26 | 0.30 | 0.62 | 0.02 | 1 | – / – | 0 / 0 / 0 | 0.52 | 1 / 150 / 712 |
+| D R1 g10 fold ≤ 2 · real | 0.00 | 6.53 | 11.10 | 1.11 | 0.24 | 0.16 | 0.06 | 17.71 / 10 | 0.00 / 0.00 / 0.00 | 0.18 | 58 / 150 / 1433 |
+| D R1 g10 fold ≤ 2 · real+30 | 0.00 | 5.26 | 6.62 | 0.45 | 0.32 | 0.13 | 0.10 | 24.57 / 10 | 0.00 / 0.00 / 0.00 | 0.27 | 1 / 150 / 507 |
+| D R1 g10 fold ≤ 2 · real+60 | 0 | 3.96 | 0.25 | 0.21 | 0.47 | 0.18 | 0.23 | 53.43 / 16 | 0 / 0 / 0 | 0.39 | 1 / 150 / 334 |
+| D R1 g10 fold ≤ 2 · real+120 | 0 | 1.51 | 0.25 | 0.24 | 0.63 | 0.08 | 0.49 | 128.14 / 81 | 0 / 0 / 0 | 0.63 | 1 / 150 / 334 |
+| D R1 g10 fold ≤ 2 · real+250 | 0 | 0.72 | 0.16 | 0.23 | 0.71 | 0.02 | 0.82 | 475.83 / 203 | 0 / 0 / 0 | 0.78 | 1 / 150 / 334 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real | 0 | 0.58 | 0.29 | 0.27 | 0.43 | 0.22 | 0.41 | 76.43 / 30 | 0 / 0 / 0 | 0.54 | 1 / 150 / 4010 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real+30 | 0 | 0.42 | 0.25 | 0.23 | 0.75 | 0.02 | 0.31 | 76 / 30 | 0 / 0 / 0 | 0.92 | 1 / 150 / 332 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real+60 | 0 | 0.42 | 0.25 | 0.21 | 0.74 | 0.02 | 0.45 | 124 / 30 | 0 / 0 / 0 | 0.91 | 1 / 150 / 335 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real+120 | 0 | 0.37 | 0.23 | 0.20 | 0.73 | 0.02 | 0.66 | 246.86 / 93 | 0 / 0 / 0 | 0.88 | 1 / 150 / 334 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real+250 | 0 | 0.35 | 0.21 | 0.21 | 0.72 | 0.02 | 0.88 | 586.50 / 255 | 0 / 0 / 0 | 0.83 | 1 / 150 / 334 |
+
+## F3 / trinregel-følsomhed (seeds S1) — 45 konfigurationer, 30 elever/profil, 500 svar
+
+| konfiguration | konv. median (A/B/C/H) | aldrig konv. (middel) | abs(e) median (middel) | udsving (middel) | store fald/elev (middel) | H sen fremgang: genfinding median / aldrig | G retur: genfinding median / aldrig | D tilbagegang: abs(e) under ændring | kollaps | E slut median / maks. stigning p90 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| prod (150/15/3×/√) · ample · M1 | 195 / 29 / 92 / 110 | 0.05 | 0.59 | 0.87 | 0.56 | 63 / 0 | 43 / 0 | 2.28 | 0 | 1 / 150 |
+| prod (150/15/3×/√) · ample · M2 | 150 / 59 / 110 / 118 | 0.09 | 0.93 | 0.87 | 0.57 | – / 0.70 | 68 / 0 | 2.62 | 0 | 1 / 150 |
+| prod (150/15/3×/√) · real · M1 | 177 / 20 / 32 / 30 | 0.33 | 9.88 | 1.10 | 0.56 | – / 1 | 83 / 0.23 | 4.22 | 0.67 | 1 / 150 |
+| base 120 (−20 %) · ample · M1 | 166 / 46 / 121 / 140 | 0.07 | 0.62 | 0.89 | 0.27 | 63 / 0 | 49 / 0 | 2.69 | 0 | 1 / 120 |
+| base 120 (−20 %) · ample · M2 | 178 / 70 / 78 / 148 | 0.12 | 0.95 | 0.88 | 0.27 | – / 0.60 | 71 / 0 | 2.99 | 0 | 1 / 120 |
+| base 120 (−20 %) · real · M1 | 120 / 38 / 42 / 38 | 0.39 | 9.87 | 1.11 | 0.27 | – / 1 | 103 / 0.40 | 5.01 | 0.68 | 1 / 120 |
+| base 180 (+20 %) · ample · M1 | 161 / 21 / 48 / 83 | 0.03 | 0.58 | 0.85 | 0.87 | 61 / 0 | 44 / 0 | 1.86 | 0 | 1 / 180 |
+| base 180 (+20 %) · ample · M2 | 180 / 42 / 38 / 78 | 0.05 | 0.91 | 0.85 | 0.89 | – / 0.57 | 68 / 0 | 2.24 | 0 | 1 / 180 |
+| base 180 (+20 %) · real · M1 | 161 / 20 / 24 / 23 | 0.27 | 9.92 | 1.03 | 0.89 | – / 1 | 48 / 0.07 | 3.50 | 0.69 | 1 / 180 |
+| base 300 (×2) · ample · M1 | 72 / 8 / 19 / 27 | 0.00 | 0.53 | 0.72 | 2.56 | 58 / 0 | 30 / 0 | 0.79 | 0 | 1 / 300 |
+| base 300 (×2) · ample · M2 | 83 / 16 / 26 / 32 | 0.00 | 0.83 | 0.74 | 2.58 | – / 0.57 | 55 / 0 | 1.38 | 0 | 1 / 300 |
+| base 300 (×2) · real · M1 | 56 / 8 / 23 / 27 | 0.08 | 9.69 | 0.82 | 2.57 | – / 1 | 31 / 0 | 1.60 | 0.69 | 1 / 300 |
+| min 12 (−20 %) · ample · M1 | 54 / 29 / 81 / 110 | 0.09 | 0.70 | 0.78 | 0.56 | 96 / 0.33 | 56 / 0 | 2.48 | 0 | 1 / 150 |
+| min 12 (−20 %) · ample · M2 | 101 / 59 / 47 / 116 | 0.14 | 1.07 | 0.79 | 0.57 | – / 1 | 86 / 0 | 2.84 | 0 | 1 / 150 |
+| min 12 (−20 %) · real · M1 | 50 / 20 / 32 / 30 | 0.36 | 9.45 | 1.11 | 0.56 | – / 1 | 91 / 0.23 | 4.13 | 0.65 | 1 / 150 |
+| min 18 (+20 %) · ample · M1 | 181 / 29 / 89 / 108 | 0.03 | 0.52 | 0.92 | 0.56 | 40 / 0 | 36 / 0 | 2.03 | 0 | 1 / 150 |
+| min 18 (+20 %) · ample · M2 | 200 / 59 / 111 / 116 | 0.03 | 0.82 | 0.92 | 0.57 | 71 / 0.10 | 57 / 0 | 2.36 | 0 | 1 / 150 |
+| min 18 (+20 %) · real · M1 | 182 / 20 / 32 / 30 | 0.32 | 9.97 | 1.05 | 0.56 | – / 1 | 83 / 0.30 | 4.24 | 0.71 | 1 / 150 |
+| min 30 (×2) · ample · M1 | 146 / 29 / 59 / 82 | 0 | 0.42 | 0.90 | 0.56 | 4 / 0 | 21 / 0 | 1.20 | 0 | 1 / 150 |
+| min 30 (×2) · ample · M2 | 162 / 47 / 80 / 78 | 0.00 | 0.66 | 1.00 | 0.57 | 32 / 0 | 34 / 0 | 1.55 | 0 | 1 / 150 |
+| min 30 (×2) · real · M1 | 154 / 20 / 35 / 44 | 0.22 | 10.15 | 0.81 | 0.56 | – / 1 | 28 / 0.07 | 3.66 | 0.74 | 1 / 150 |
+| min 45 (×3) · ample · M1 | 95 / 26 / 47 / 61 | 0 | 0.45 | 0.99 | 0.56 | 0 / 0 | 15 / 0 | 0.71 | 0 | 1 / 150 |
+| min 45 (×3) · ample · M2 | 107 / 38 / 42 / 63 | 0 | 0.68 | 1.15 | 0.57 | 7 / 0 | 22 / 0 | 1.08 | 0 | 1 / 150 |
+| min 45 (×3) · real · M1 | 95 / 21 / 43 / 46 | 0.05 | 10.27 | 0.79 | 0.56 | – / 1 | 18 / 0.03 | 2.46 | 0.76 | 1 / 150 |
+| ned 2,4× (−20 %) · ample · M1 | 175 / 37 / 108 / 120 | 0.04 | 0.53 | 0.86 | 0.27 | 53 / 0 | 60 / 0 | 2.44 | 0 | 1 / 150 |
+| ned 2,4× (−20 %) · ample · M2 | 196 / 73 / 135 / 138 | 0.04 | 0.88 | 0.87 | 0.27 | 80 / 0.17 | 110 / 0 | 2.97 | 0 | 1 / 150 |
+| ned 2,4× (−20 %) · real · M1 | 175 / 40 / 52 / 38 | 0.30 | 8.74 | 1.17 | 0.27 | – / 1 | 78 / 0.13 | 4.01 | 0.59 | 1 / 150 |
+| ned 3,6× (+20 %) · ample · M1 | 179 / 30 / 73 / 79 | 0.06 | 0.74 | 0.89 | 0.86 | 67 / 0.07 | 33 / 0 | 2.19 | 0 | 1 / 150 |
+| ned 3,6× (+20 %) · ample · M2 | 182 / 44 / 32 / 67 | 0.12 | 1.20 | 0.89 | 0.89 | – / 0.80 | 52 / 0 | 2.41 | 0 | 1 / 150 |
+| ned 3,6× (+20 %) · real · M1 | 122 / 20 / 20 / 26 | 0.37 | 10.33 | 0.89 | 0.88 | – / 1 | 61 / 0.30 | 4.54 | 0.71 | 1 / 150 |
+| aftagning n^0,3 · ample · M1 | 80 / 17 / 29 / 39 | 0 | 0.41 | 0.85 | 1.20 | 12 / 0 | 21 / 0 | 0.70 | 0 | 1 / 150 |
+| aftagning n^0,3 · ample · M2 | 95 / 21 / 38 / 50 | 0.00 | 0.67 | 0.92 | 1.22 | 42 / 0 | 33 / 0 | 1.17 | 0 | 1 / 150 |
+| aftagning n^0,3 · real · M1 | 80 / 17 / 29 / 30 | 0.06 | 10.17 | 0.77 | 1.22 | – / 1 | 27 / 0.03 | 1.91 | 0.72 | 1 / 150 |
+| aftagning n^0,4 · ample · M1 | 133 / 19 / 48 / 68 | 0.02 | 0.56 | 0.80 | 0.87 | 61 / 0 | 35 / 0 | 1.40 | 0 | 1 / 150 |
+| aftagning n^0,4 · ample · M2 | 150 / 42 / 42 / 68 | 0.02 | 0.88 | 0.79 | 0.90 | – / 0.57 | 61 / 0 | 1.89 | 0 | 1 / 150 |
+| aftagning n^0,4 · real · M1 | 133 / 19 / 27 / 30 | 0.22 | 9.91 | 0.93 | 0.89 | – / 1 | 35 / 0 | 2.88 | 0.69 | 1 / 150 |
+| aftagning n^0,6 · ample · M1 | 168 / 45 / 133 / 142 | 0.07 | 0.61 | 0.89 | 0.56 | 62 / 0 | 48 / 0 | 2.71 | 0 | 1 / 150 |
+| aftagning n^0,6 · ample · M2 | 179 / 70 / 81 / 149 | 0.12 | 0.94 | 0.88 | 0.57 | – / 0.57 | 69 / 0 | 3 | 0 | 1 / 150 |
+| aftagning n^0,6 · real · M1 | 118 / 40 / 46 / 44 | 0.39 | 9.85 | 1.13 | 0.56 | – / 1 | 101 / 0.40 | 5.03 | 0.67 | 1 / 150 |
+| stime ×2 efter 3 ens · ample · M1 | 72 / 15 / 28 / 37 | 0 | 0.37 | 0.84 | 1.52 | 3 / 0 | 32 / 0 | 0.97 | 0 | 1 / 150 |
+| stime ×2 efter 3 ens · ample · M2 | 92 / 21 / 38 / 39 | 0 | 0.64 | 0.92 | 1.44 | 14 / 0 | 65 / 0 | 1.77 | 0 | 1 / 150 |
+| stime ×2 efter 3 ens · real · M1 | 72 / 14 / 28 / 42 | 0.04 | 9.47 | 1.02 | 1.49 | – / 1 | 42 / 0 | 1.58 | 0.69 | 1 / 150 |
+| min 30 + stime 3 · ample · M1 | 61 / 15 / 28 / 37 | 0 | 0.44 | 0.99 | 1.52 | 0 / 0 | 17 / 0 | 0.71 | 0 | 1 / 150 |
+| min 30 + stime 3 · ample · M2 | 61 / 21 / 37 / 38 | 0 | 0.72 | 1.16 | 1.44 | 0 / 0 | 28 / 0 | 1.30 | 0 | 1 / 150 |
+| min 30 + stime 3 · real · M1 | 58 / 14 / 28 / 38 | 0.00 | 10.03 | 1.05 | 1.49 | – / 1 | 34 / 0 | 1.13 | 0.72 | 1 / 150 |
+
+F3 pr. startniveau, profil A (fagligt stærk): konvergens median / andel aldrig
+
+| konfiguration | kl3 (start 143) | kl5 (start 3000) | kl7 (start 5857) | kl9 (start 9286) | ingen (start 143) |
+|---|---|---|---|---|---|
+| prod (150/15/3×/√) · ample · M1 | 470 / 0.67 | 217 / 0 | 54 / 0 | 7 / 0 | 465 / 0.33 |
+| prod (150/15/3×/√) · ample · M2 | 462 / 0.83 | 247 / 0 | 101 / 0 | 15 / 0 | 467 / 0.67 |
+| prod (150/15/3×/√) · real · M1 | 474 / 0.67 | 217 / 0 | 50 / 0.17 | 8 / 0 | 469 / 0.33 |
+| base 120 (−20 %) · ample · M1 | 480 / 0.83 | 254 / 0 | 112 / 0 | 8 / 0 | 486 / 0.67 |
+| base 120 (−20 %) · ample · M2 | – / 1 | 269 / 0 | 111 / 0 | 26 / 0 | 496 / 0.67 |
+| base 120 (−20 %) · real · M1 | – / 1 | 267 / 0 | 120 / 0 | 8 / 0 | 498 / 0.83 |
+| base 180 (+20 %) · ample · M1 | 489 / 0.33 | 173 / 0 | 43 / 0 | 7 / 0 | 441 / 0.33 |
+| base 180 (+20 %) · ample · M2 | 474 / 0.67 | 198 / 0 | 86 / 0 | 11 / 0 | 440 / 0.33 |
+| base 180 (+20 %) · real · M1 | 495 / 0.33 | 182 / 0 | 39 / 0.17 | 7 / 0 | 441 / 0.33 |
+| base 300 (×2) · ample · M1 | 283 / 0 | 72 / 0 | 17 / 0 | 2 / 0 | 247 / 0 |
+| base 300 (×2) · ample · M2 | 293 / 0 | 81 / 0 | 25 / 0 | 3 / 0 | 235 / 0 |
+| base 300 (×2) · real · M1 | 275 / 0 | 68 / 0 | 17 / 0 | 3 / 0 | 218 / 0.17 |
+| min 12 (−20 %) · ample · M1 | – / 1 | 250 / 0 | 54 / 0 | 7 / 0 | – / 1 |
+| min 12 (−20 %) · ample · M2 | – / 1 | 267 / 0 | 101 / 0 | 15 / 0 | – / 1 |
+| min 12 (−20 %) · real · M1 | – / 1 | 241 / 0 | 50 / 0.17 | 8 / 0 | – / 1 |
+| min 18 (+20 %) · ample · M1 | 459 / 0.17 | 188 / 0 | 54 / 0 | 7 / 0 | 410 / 0.33 |
+| min 18 (+20 %) · ample · M2 | 466 / 0.17 | 221 / 0 | 96 / 0 | 15 / 0 | 407 / 0.33 |
+| min 18 (+20 %) · real · M1 | 459 / 0.17 | 201 / 0 | 54 / 0 | 8 / 0 | 410 / 0.33 |
+| min 30 (×2) · ample · M1 | 288 / 0 | 146 / 0 | 48 / 0 | 7 / 0 | 269 / 0 |
+| min 30 (×2) · ample · M2 | 302 / 0 | 146 / 0 | 81 / 0 | 15 / 0 | 275 / 0 |
+| min 30 (×2) · real · M1 | 288 / 0 | 154 / 0 | 56 / 0 | 8 / 0 | 269 / 0 |
+| min 45 (×3) · ample · M1 | 200 / 0 | 95 / 0 | 42 / 0 | 7 / 0 | 182 / 0 |
+| min 45 (×3) · ample · M2 | 199 / 0 | 107 / 0 | 55 / 0 | 15 / 0 | 188 / 0 |
+| min 45 (×3) · real · M1 | 201 / 0 | 95 / 0 | 48 / 0 | 8 / 0 | 185 / 0 |
+| ned 2,4× (−20 %) · ample · M1 | 466 / 0.50 | 210 / 0 | 54 / 0 | 10 / 0 | 461 / 0.33 |
+| ned 2,4× (−20 %) · ample · M2 | 475 / 0.67 | 221 / 0 | 69 / 0 | 27 / 0 | 470 / 0.33 |
+| ned 2,4× (−20 %) · real · M1 | 466 / 0.67 | 216 / 0 | 54 / 0 | 10 / 0 | 465 / 0.33 |
+| ned 3,6× (+20 %) · ample · M1 | 476 / 0.67 | 234 / 0 | 69 / 0 | 7 / 0 | 466 / 0.50 |
+| ned 3,6× (+20 %) · ample · M2 | 479 / 0.83 | 252 / 0 | 119 / 0 | 11 / 0 | 474 / 0.50 |
+| ned 3,6× (+20 %) · real · M1 | 481 / 0.67 | 239 / 0 | 54 / 0.17 | 7 / 0 | 481 / 0.67 |
+| aftagning n^0,3 · ample · M1 | 229 / 0 | 80 / 0 | 28 / 0 | 7 / 0 | 199 / 0 |
+| aftagning n^0,3 · ample · M2 | 236 / 0 | 84 / 0 | 46 / 0 | 11 / 0 | 197 / 0 |
+| aftagning n^0,3 · real · M1 | 232 / 0 | 80 / 0 | 28 / 0 | 7 / 0 | 199 / 0 |
+| aftagning n^0,4 · ample · M1 | 417 / 0.17 | 140 / 0 | 40 / 0 | 7 / 0 | 365 / 0.17 |
+| aftagning n^0,4 · ample · M2 | 426 / 0.17 | 150 / 0 | 71 / 0 | 11 / 0 | 366 / 0.17 |
+| aftagning n^0,4 · real · M1 | 425 / 0.17 | 140 / 0 | 40 / 0 | 6 / 0 | 373 / 0.33 |
+| aftagning n^0,6 · ample · M1 | 486 / 0.83 | 254 / 0 | 118 / 0 | 7 / 0 | 489 / 0.67 |
+| aftagning n^0,6 · ample · M2 | – / 1 | 271 / 0 | 112 / 0 | 26 / 0 | 495 / 0.67 |
+| aftagning n^0,6 · real · M1 | – / 1 | 269 / 0 | 118 / 0 | 7 / 0 | – / 1 |
+| stime ×2 efter 3 ens · ample · M1 | 233 / 0 | 72 / 0 | 20 / 0 | 6 / 0 | 206 / 0 |
+| stime ×2 efter 3 ens · ample · M2 | 235 / 0 | 75 / 0 | 17 / 0 | 15 / 0 | 203 / 0 |
+| stime ×2 efter 3 ens · real · M1 | 233 / 0 | 72 / 0 | 20 / 0 | 6 / 0 | 206 / 0 |
+| min 30 + stime 3 · ample · M1 | 142 / 0 | 61 / 0 | 20 / 0 | 6 / 0 | 131 / 0 |
+| min 30 + stime 3 · ample · M2 | 145 / 0 | 61 / 0 | 17 / 0 | 15 / 0 | 127 / 0 |
+| min 30 + stime 3 · real · M1 | 142 / 0 | 58 / 0 | 20 / 0 | 6 / 0 | 131 / 0 |
+
+## Kontrol på nye seeds (S2), andre svarmodeller og banker — 48 konfigurationer
+
+F1-politikker:
+
+| konfiguration | kollaps | abs(e) median | A stærk abs(e) | B udfordret abs(e) | passende | ekstremt svær | nye opgaver | gent.-afstand middel / min | kollaps @200 / @500 / @1000 | passende sidste 100 @1000 | E gætter: slut median / maks. stigning p90 / serveret niveau middel |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| baseline (v1) · real · M3 · S2 | 0.84 | 12.69 | 4.41 | 5.40 | 0.04 | 0.71 | 1 | – / – | 0.14 / 0.71 / 0.84 | 0 | 1 / 150 / 6941 |
+| baseline (v1) · uniform · M4 · S2 | 0.16 | 3.73 | 2.40 | 4.34 | 0.22 | 0.14 | 1 | – / – | 0 / 0.01 / 0.16 | 0.17 | 1 / 150 / 2411 |
+| baseline (v1) · gap · M2 · S2 | 0.14 | 4.10 | 3.95 | 3.80 | 0.09 | 0.27 | 1 | – / – | 0 / 0.01 / 0.14 | 0 | 1 / 150 / 2710 |
+| baseline (v1) · real · M1 + hukommelse 0,5 · S2 | 0.85 | 12.60 | 5.35 | 5.05 | 0.04 | 0.72 | 1 | – / – | 0.16 / 0.71 / 0.85 | 0 | 1 / 150 / 6941 |
+| A nær R1 g10 · real · M3 · S2 | 0 | 7.05 | 15.97 | 1.68 | 0.23 | 0.15 | 0.06 | 15.71 / 10 | 0 / 0 / 0 | 0.18 | 46 / 150 / 1548 |
+| A nær R1 g10 · uniform · M4 · S2 | 0 | 4.55 | 1.03 | 0.27 | 0.34 | 0.14 | 0.22 | 11.57 / 10 | 0 / 0 / 0 | 0.28 | 1 / 150 / 276 |
+| A nær R1 g10 · gap · M2 · S2 | 0 | 4.78 | 8.52 | 0.45 | 0.25 | 0.16 | 0.29 | 12.71 / 10 | 0 / 0 / 0 | 0.24 | 1 / 150 / 949 |
+| A nær R1 g10 · real · M1 + hukommelse 0,5 · S2 | 0 | 7.08 | 15.62 | 1.84 | 0.22 | 0.16 | 0.05 | 16.29 / 10 | 0 / 0 / 0 | 0.17 | 46 / 150 / 1591 |
+| A nær R2 g30 · real · M3 · S2 | 0 | 6.10 | 12.03 | 1.17 | 0.21 | 0.13 | 0.09 | 40 / 30 | 0 / 0 / 0 | 0.16 | 1 / 150 / 1976 |
+| A nær R2 g30 · uniform · M4 · S2 | 0 | 3.54 | 0.80 | 0.24 | 0.37 | 0.11 | 0.38 | 36.43 / 30 | 0 / 0 / 0 | 0.36 | 1 / 150 / 300 |
+| A nær R2 g30 · gap · M2 · S2 | 0 | 4.47 | 6.56 | 0.34 | 0.30 | 0.12 | 0.33 | 37.43 / 30 | 0 / 0 / 0 | 0.29 | 1 / 150 / 297 |
+| A nær R2 g30 · real · M1 + hukommelse 0,5 · S2 | 0 | 6.18 | 12.12 | 1.27 | 0.20 | 0.12 | 0.09 | 39.86 / 30 | 0 / 0 / 0 | 0.16 | 1 / 150 / 1975 |
+| B maks R1 g10 · real · M3 · S2 | 0 | 7.51 | 15.97 | 1.94 | 0.20 | 0.15 | 0.04 | 15 / 10 | 0 / 0 / 0 | 0.15 | 1151 / 150 / 1711 |
+| B maks R1 g10 · uniform · M4 · S2 | 0 | 4.55 | 1.03 | 0.27 | 0.34 | 0.14 | 0.22 | 11.57 / 10 | 0 / 0 / 0 | 0.28 | 1 / 150 / 276 |
+| B maks R1 g10 · gap · M2 · S2 | 0 | 5.34 | 10.80 | 0.69 | 0.22 | 0.30 | 0.12 | 10.57 / 10 | 0 / 0 / 0 | 0.22 | 1 / 150 / 2038 |
+| B maks R1 g10 · real · M1 + hukommelse 0,5 · S2 | 0 | 7.54 | 15.62 | 2.01 | 0.20 | 0.16 | 0.04 | 15.14 / 10 | 0 / 0 / 0 | 0.15 | 52 / 150 / 1497 |
+| C fold ≤ 2 · real · M3 · S2 | 0 | 6.15 | 12.03 | 1 | 0.04 | 0.71 | 1 | – / – | 0 / 0 / 0 | 0 | 36 / 150 / 6941 |
+| C fold ≤ 2 · uniform · M4 · S2 | 0 | 3.05 | 0.85 | 0.33 | 0.20 | 0.20 | 1 | – / – | 0 / 0 / 0 | 0.17 | 1 / 150 / 2411 |
+| C fold ≤ 2 · gap · M2 · S2 | 0 | 4.79 | 9.65 | 0.71 | 0.08 | 0.40 | 1 | – / – | 0 / 0 / 0 | 0.02 | 1 / 150 / 3860 |
+| C fold ≤ 2 · real · M1 + hukommelse 0,5 · S2 | 0 | 6.55 | 12.12 | 1.29 | 0.04 | 0.72 | 1 | – / – | 0 / 0 / 0 | 0 | 36 / 150 / 6941 |
+| D R1 g10 fold ≤ 2 · real · M3 · S2 | 0 | 7.22 | 15.97 | 1.67 | 0.23 | 0.15 | 0.06 | 15.86 / 10 | 0 / 0 / 0 | 0.18 | 46 / 150 / 1623 |
+| D R1 g10 fold ≤ 2 · uniform · M4 · S2 | 0 | 4.55 | 1.03 | 0.27 | 0.34 | 0.14 | 0.22 | 11.57 / 10 | 0 / 0 / 0 | 0.28 | 1 / 150 / 276 |
+| D R1 g10 fold ≤ 2 · gap · M2 · S2 | 0 | 5.25 | 10.11 | 0.69 | 0.22 | 0.28 | 0.48 | 10.71 / 10 | 0 / 0 / 0 | 0.19 | 1 / 150 / 2283 |
+| D R1 g10 fold ≤ 2 · real · M1 + hukommelse 0,5 · S2 | 0 | 7.31 | 15.62 | 1.61 | 0.21 | 0.16 | 0.06 | 16.29 / 10 | 0 / 0 / 0 | 0.16 | 46 / 150 / 1667 |
+| D R2 g30 fold ≤ 2 · real · M3 · S2 | 0 | 6.12 | 12.03 | 1 | 0.22 | 0.14 | 0.11 | 39.43 / 30 | 0 / 0 / 0 | 0.16 | 36 / 150 / 2185 |
+| D R2 g30 fold ≤ 2 · uniform · M4 · S2 | 0 | 3.54 | 0.80 | 0.24 | 0.37 | 0.11 | 0.38 | 36.43 / 30 | 0 / 0 / 0 | 0.36 | 1 / 150 / 300 |
+| D R2 g30 fold ≤ 2 · gap · M2 · S2 | 0 | 4.95 | 9.65 | 0.60 | 0.23 | 0.27 | 0.49 | 32.57 / 30 | 0 / 0 / 0 | 0.20 | 1 / 150 / 2306 |
+| D R2 g30 fold ≤ 2 · real · M1 + hukommelse 0,5 · S2 | 0 | 6.45 | 12.12 | 1.28 | 0.20 | 0.15 | 0.12 | 39 / 30 | 0 / 0 / 0 | 0.15 | 36 / 150 / 2159 |
+| R2: A R1 g30 + gentagelser foldes · real · M3 · S2 | 0.01 | 2.25 | 0.25 | 1.56 | 0.36 | 0.14 | 0.35 | 56.14 / 30 | 0 / 0.00 / 0.01 | 0.35 | 1 / 150 / 4039 |
+| R2: A R1 g30 + gentagelser foldes · uniform · M4 · S2 | 0 | 0.66 | 0.43 | 0.26 | 0.63 | 0.02 | 0.47 | 92.86 / 30 | 0 / 0 / 0 | 0.86 | 1 / 150 / 302 |
+| R2: A R1 g30 + gentagelser foldes · gap · M2 · S2 | 0 | 1.36 | 0.37 | 0.34 | 0.41 | 0.12 | 0.58 | 125.43 / 30 | 0 / 0 / 0 | 0.49 | 1 / 150 / 299 |
+| R2: A R1 g30 + gentagelser foldes · real · M1 + hukommelse 0,5 · S2 | 0.01 | 2.17 | 0.48 | 1.12 | 0.34 | 0.15 | 0.35 | 55.71 / 30 | 0 / 0.00 / 0.01 | 0.36 | 1 / 150 / 4037 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real · M3 · S2 | 0 | 0.42 | 0.21 | 0.30 | 0.49 | 0.19 | 0.40 | 74.86 / 30 | 0 / 0 / 0 | 0.61 | 1 / 150 / 4018 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · uniform · M4 · S2 | 0 | 0.66 | 0.43 | 0.26 | 0.63 | 0.02 | 0.47 | 92.86 / 30 | 0 / 0 / 0 | 0.86 | 1 / 150 / 302 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · gap · M2 · S2 | 0 | 3.86 | 9.65 | 0.70 | 0.25 | 0.32 | 0.80 | 97.29 / 30 | 0 / 0 / 0 | 0.22 | 16 / 150 / 2300 |
+| R2: D R1 g30 fold ≤ 2 + gentagelser foldes · real · M1 + hukommelse 0,5 · S2 | 0 | 0.63 | 0.48 | 0.67 | 0.41 | 0.23 | 0.42 | 75.14 / 30 | 0 / 0 / 0 | 0.53 | 1 / 150 / 3995 |
+
+F3-kandidater:
+
+| konfiguration | konv. median (A/B/C/H) | aldrig konv. (middel) | abs(e) median (middel) | udsving (middel) | store fald/elev | E slut median / maks. stigning p90 |
+|---|---|---|---|---|---|---|
+| prod (150/15/3×/√) · ample · M3 · S2 | 282 / 47 / 56 / 73 | 0 | 0.19 | 0.69 | 0.57 | 1 / 150 |
+| prod (150/15/3×/√) · ample · M4 · S2 | 551 / 75 / 89 / 88 | 0.03 | 0.55 | 0.98 | 0.64 | 1 / 150 |
+| base 300 (×2) · ample · M3 · S2 | 100 / 16 / 16 / 21 | 0 | 0.19 | 0.69 | 2.35 | 1 / 300 |
+| base 300 (×2) · ample · M4 · S2 | 322 / 21 / 24 / 30 | 0.02 | 0.50 | 0.85 | 2.87 | 1 / 300 |
+| min 30 (×2) · ample · M3 · S2 | 169 / 40 / 49 / 59 | 0 | 0.24 | 0.79 | 0.57 | 1 / 150 |
+| min 30 (×2) · ample · M4 · S2 | 292 / 61 / 70 / 68 | 0 | 0.48 | 1.02 | 0.64 | 1 / 150 |
+| aftagning n^0,3 · ample · M3 · S2 | 109 / 23 / 25 / 28 | 0 | 0.20 | 0.73 | 1.14 | 1 / 150 |
+| aftagning n^0,3 · ample · M4 · S2 | 244 / 34 / 38 / 34 | 0.01 | 0.45 | 0.91 | 1.32 | 1 / 150 |
+| stime ×2 efter 3 ens · ample · M3 · S2 | 107 / 19 / 22 / 32 | 0 | 0.21 | 0.74 | 1.52 | 1 / 150 |
+| stime ×2 efter 3 ens · ample · M4 · S2 | 218 / 31 / 34 / 38 | 0 | 0.41 | 0.89 | 1.59 | 1 / 150 |
+| min 30 + stime 3 · ample · M3 · S2 | 84 / 19 / 22 / 32 | 0 | 0.29 | 0.86 | 1.52 | 1 / 150 |
+| min 30 + stime 3 · ample · M4 · S2 | 140 / 31 / 34 / 38 | 0 | 0.52 | 1.08 | 1.59 | 1 / 150 |
+
+## Holdout-dom for runde 2-kandidaten (K1–K10 som fastlåst i FASTLAAS-R2-HOLDOUT.md)
+
+**IKKE BESTÅET**: 26 af 37 kontroller bestået.
+
+| kriterium | scenarie | bestået | detaljer |
+|---|---|---|---|
+| K1 | H1 real · M3 · S2 | ja | middel 0 (baseline 0.84) |
+| K2 | H1 real · M3 · S2 | ja | middel 0.42 (baseline 12.69) |
+| K3 | H1 real · M3 · S2 | ja | A abs(e) 0.21, fast lavt 0 |
+| K4 | H1 real · M3 · S2 | **NEJ** | C 1, D 0.03, G 0, H 0.03 |
+| K5 | H1 real · M3 · S2 | **NEJ** | slut median 1, > 1.000 0, maks. efter 20 % p90 1071 (baseline 1 / 0 / 405) |
+| K6 | H1 real · M3 · S2 | ja | nye opgaver 0.43 |
+| K7 | H1 real · M3 · S2 | ja | maks. visninger: A 15/34, B 32/34, C 10/12, D 16/19, E 33/34, F 28/33, G 23/27, H 20/22 |
+| K8 | H1 real · M3 · S2 | ja | min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30 |
+| K9 | H1 real · M3 · S2 | ja | ingen over grænsen |
+| K10 | H1 real · M3 · S2 | **NEJ** | middel 0.19 vs baseline 0.71; > 0,25: B 0.33 |
+| K1 | H2 uniform · M4 · S2 | ja | middel 0 (baseline 0.16) |
+| K2 | H2 uniform · M4 · S2 | ja | middel 0.66 (baseline 3.73) |
+| K3 | H2 uniform · M4 · S2 | ja | A abs(e) 0.43, fast lavt 0 |
+| K4 | H2 uniform · M4 · S2 | **NEJ** | C 1, D 0, G 0, H 0 |
+| K5 | H2 uniform · M4 · S2 | ja | slut median 1, > 1.000 0, maks. efter 20 % p90 493 (baseline 1 / 0 / 493) |
+| K6 | H2 uniform · M4 · S2 | ja | nye opgaver 0.42 |
+| K7 | H2 uniform · M4 · S2 | ja | maks. visninger: A 13/23, B 19/23, C 5/6, D 9/12, E 33/34, F 11/20, G 14/17, H 11/16 |
+| K8 | H2 uniform · M4 · S2 | ja | min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30 |
+| K9 | H2 uniform · M4 · S2 | **NEJ** | F lavt 0.23 højt 0 (baseline 1/0) |
+| K10 | H2 uniform · M4 · S2 | ja | middel 0.02 vs baseline 0.14 |
+| K1 | H3 gap · M2 · S2 | ja | middel 0 (baseline 0.14) |
+| K2 | H3 gap · M2 · S2 | ja | middel 3.86 vs baseline 4.10 |
+| K3 | H3 gap · M2 · S2 | ja | A fast lavt 0.60 vs baseline 0.77 |
+| K5 | H3 gap · M2 · S2 | **NEJ** | slut median 16, > 1.000 0.40, maks. efter 20 % p90 5431 (baseline 1 / 0 / 493) |
+| K7 | H3 gap · M2 · S2 | ja | maks. visninger: A 2/21, B 15/26, C 4/8, D 1/9, E 33/34, F 3/20, G 1/15, H 2/13 |
+| K8 | H3 gap · M2 · S2 | ja | min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30 |
+| K9 | H3 gap · M2 · S2 | **NEJ** | B lavt 0 højt 0.40 (baseline 0.77/0); F lavt 0.30 højt 0.30 (baseline 0.80/0); G lavt 0.03 højt 0.50 (baseline 0.20/0.27) |
+| K1 | H4 real · M1 + hukommelse 0,5 · S2 | ja | middel 0 (baseline 0.85) |
+| K2 | H4 real · M1 + hukommelse 0,5 · S2 | ja | middel 0.63 (baseline 12.60) |
+| K3 | H4 real · M1 + hukommelse 0,5 · S2 | ja | A abs(e) 0.48, fast lavt 0 |
+| K4 | H4 real · M1 + hukommelse 0,5 · S2 | **NEJ** | C 1, D 0.07, G 0.07, H 0.13 |
+| K5 | H4 real · M1 + hukommelse 0,5 · S2 | **NEJ** | slut median 1, > 1.000 0, maks. efter 20 % p90 1191 (baseline 1 / 0 / 405) |
+| K6 | H4 real · M1 + hukommelse 0,5 · S2 | ja | nye opgaver 0.45 |
+| K7 | H4 real · M1 + hukommelse 0,5 · S2 | ja | maks. visninger: A 11/34, B 30/34, C 10/12, D 14/17, E 33/34, F 26/34, G 21/26, H 19/23 |
+| K8 | H4 real · M1 + hukommelse 0,5 · S2 | ja | min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30 |
+| K9 | H4 real · M1 + hukommelse 0,5 · S2 | **NEJ** | H lavt 0.13 højt 0 (baseline 1/0) |
+| K10 | H4 real · M1 + hukommelse 0,5 · S2 | **NEJ** | middel 0.23 vs baseline 0.72; > 0,25: B 0.37, C 0.26, G 0.29 |
+
+### H1 real · M3 · S2: baseline → kandidat pr. profil
+
+| profil | kollaps | abs(e) med. | abs(e) p90 | konv. med. | passende | ekstremt svær | nye | min. afstand | maks. visn. | fast lavt | fast højt | aldrig genfundet |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A fagligt stærk | 0.17 → 0 | 4.41 → 0.21 | 18.43 → 0.52 | 282 → 282 | 0.07 → 0.59 | 0.22 → 0.01 | 1 → 0.33 | – → 30 | 1 → 34 | 0.80 → 0 | 0.10 → 0 | – → – |
+| B fagligt udfordret | 0.73 → 0 | 5.40 → 0.30 | 7.81 → 0.62 | 53 → 54 | 0.02 → 0.52 | 0.93 → 0.33 | 1 → 0.40 | – → 30 | 1 → 34 | 0.87 → 0 | 0 → 0 | – → – |
+| C gradvis fremgang | 1 → 0 | 18.29 → 0.46 | 21.59 → 0.95 | 47 → 56 | 0.02 → 0.51 | 0.86 → 0.21 | 1 → 0.38 | – → 30 | 1 → 12 | 1 → 0 | 0 → 0 | 1 → 1 |
+| D faglig tilbagegang | 1 → 0 | 10.20 → 0.40 | 14.52 → 0.79 | 35 → 74 | 0.06 → 0.40 | 0.69 → 0.23 | 1 → 0.49 | – → 30 | 1 → 19 | 1 → 0 | 0 → 0.03 | 0.93 → 0.03 |
+| F ustabil | 1 → 0 | 17.55 → 0.40 | 20.56 → 1.38 | 20 → 88 | 0.05 → 0.41 | 0.73 → 0.17 | 1 → 0.38 | – → 30 | 1 → 33 | 1 → 0.07 | 0 → 0 | – → – |
+| G tilbagevendende (−1.500 efter pause) | 1 → 0 | 13.42 → 0.29 | 17.76 → 0.65 | 43 → 131 | 0.05 → 0.48 | 0.70 → 0.20 | 1 → 0.41 | – → 30 | 1 → 27 | 1 → 0 | 0 → 0 | 0.47 → 0 |
+| H sen fremgang (+2.000 efter 60 % af svarene) | 1 → 0 | 19.59 → 0.90 | 23.14 → 2.26 | 40 → 82 | 0.02 → 0.49 | 0.83 → 0.17 | 1 → 0.38 | – → 30 | 1 → 22 | 1 → 0.03 | 0 → 0 | 1 → 0.03 |
+
+E gætter: slutniveau median 1 → 1; maks. efter 20 % p90 405 → 1071; > 1.000 ved slut 0 → 0; rigtige 0.25 → 0.25; nye opgaver 1 → 0.69.
+
+### H2 uniform · M4 · S2: baseline → kandidat pr. profil
+
+| profil | kollaps | abs(e) med. | abs(e) p90 | konv. med. | passende | ekstremt svær | nye | min. afstand | maks. visn. | fast lavt | fast højt | aldrig genfundet |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A fagligt stærk | 0 → 0 | 2.40 → 0.43 | 4.73 → 4.40 | 567 → 567 | 0.11 → 0.51 | 0.04 → 0 | 1 → 0.57 | – → 30 | 1 → 23 | 0.63 → 0 | 0.07 → 0 | – → – |
+| B fagligt udfordret | 0.67 → 0 | 4.34 → 0.26 | 6.88 → 0.64 | 76 → 76 | 0.12 → 0.87 | 0.55 → 0.04 | 1 → 0.24 | – → 30 | 1 → 23 | 0.80 → 0 | 0 → 0 | – → – |
+| C gradvis fremgang | 0 → 0 | 5.98 → 0.84 | 7.43 → 1.30 | 90 → 96 | 0.51 → 0.67 | 0.02 → 0.02 | 1 → 0.57 | – → 30 | 1 → 6 | 1 → 0 | 0 → 0 | 1 → 1 |
+| D faglig tilbagegang | 0.07 → 0 | 1.66 → 0.26 | 3.99 → 0.70 | 215 → 214 | 0.28 → 0.69 | 0.12 → 0.01 | 1 → 0.54 | – → 30 | 1 → 12 | 0.23 → 0 | 0.53 → 0 | 0.30 → 0 |
+| F ustabil | 0.17 → 0 | 4.60 → 1.18 | 9.75 → 8.34 | 35 → 101 | 0.10 → 0.38 | 0.06 → 0.01 | 1 → 0.42 | – → 30 | 1 → 20 | 1 → 0.23 | 0 → 0 | – → – |
+| G tilbagevendende (−1.500 efter pause) | 0.20 → 0 | 1.32 → 0.24 | 4.42 → 0.60 | 163 → 163 | 0.17 → 0.73 | 0.13 → 0.02 | 1 → 0.40 | – → 30 | 1 → 17 | 0.43 → 0 | 0 → 0 | 0 → 0 |
+| H sen fremgang (+2.000 efter 60 % af svarene) | 0 → 0 | 5.81 → 1.38 | 7.22 → 2.83 | 88 → 88 | 0.28 → 0.59 | 0.03 → 0.01 | 1 → 0.54 | – → 30 | 1 → 16 | 1 → 0 | 0 → 0 | 1 → 0 |
+
+E gætter: slutniveau median 1 → 1; maks. efter 20 % p90 493 → 493; > 1.000 ved slut 0 → 0; rigtige 0.25 → 0.25; nye opgaver 1 → 0.12.
+
+### H3 gap · M2 · S2: baseline → kandidat pr. profil
+
+| profil | kollaps | abs(e) med. | abs(e) p90 | konv. med. | passende | ekstremt svær | nye | min. afstand | maks. visn. | fast lavt | fast højt | aldrig genfundet |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A fagligt stærk | 0 → 0 | 3.95 → 9.65 | 6.19 → 14.83 | 276 → 39 | 0.12 → 0.38 | 0.13 → 0 | 1 → 0.69 | – → 30 | 1 → 21 | 0.77 → 0.60 | 0.13 → 0 | – → – |
+| B fagligt udfordret | 0.67 → 0 | 3.80 → 0.70 | 6.36 → 15.30 | 76 → 49 | 0.11 → 0.54 | 0.58 → 0.38 | 1 → 0.52 | – → 30 | 1 → 26 | 0.77 → 0 | 0 → 0.40 | – → – |
+| C gradvis fremgang | 0.03 → 0 | 4.64 → 2.02 | 7.60 → 5.31 | 97 → 143 | 0.21 → 0.22 | 0.22 → 0.37 | 1 → 0.85 | – → 30 | 1 → 8 | 1 → 0.53 | 0 → 0.10 | 1 → 1 |
+| D faglig tilbagegang | 0 → 0 | 5.15 → 6.76 | 6.62 → 10.17 | 230 → 253 | 0.03 → 0.12 | 0.26 → 0.40 | 1 → 0.94 | – → 30 | 1 → 9 | 0 → 0 | 0.80 → 0.80 | 0.90 → 0.90 |
+| F ustabil | 0.13 → 0 | 3.67 → 2.43 | 6.49 → 6.86 | 104 → 96 | 0.05 → 0.11 | 0.19 → 0.35 | 1 → 0.87 | – → 30 | 1 → 20 | 0.80 → 0.30 | 0 → 0.30 | – → – |
+| G tilbagevendende (−1.500 efter pause) | 0.10 → 0 | 2.07 → 2.48 | 4 → 7.71 | 198 → 174 | 0.06 → 0.20 | 0.27 → 0.36 | 1 → 0.85 | – → 30 | 1 → 15 | 0.20 → 0.03 | 0.27 → 0.50 | 0.43 → 0.67 |
+| H sen fremgang (+2.000 efter 60 % af svarene) | 0.03 → 0 | 5.44 → 3 | 7.85 → 6.30 | 200 → 259 | 0.07 → 0.19 | 0.24 → 0.36 | 1 → 0.85 | – → 30 | 1 → 13 | 1 → 0.73 | 0 → 0.07 | 1 → 0.93 |
+
+E gætter: slutniveau median 1 → 16; maks. efter 20 % p90 493 → 5431; > 1.000 ved slut 0 → 0.40; rigtige 0.25 → 0.25; nye opgaver 1 → 0.43.
+
+### H4 real · M1 + hukommelse 0,5 · S2: baseline → kandidat pr. profil
+
+| profil | kollaps | abs(e) med. | abs(e) p90 | konv. med. | passende | ekstremt svær | nye | min. afstand | maks. visn. | fast lavt | fast højt | aldrig genfundet |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| A fagligt stærk | 0.30 → 0 | 5.35 → 0.48 | 21.53 → 1.01 | 253 → 313 | 0.07 → 0.50 | 0.24 → 0.01 | 1 → 0.35 | – → 30 | 1 → 34 | 0.87 → 0 | 0.10 → 0 | – → – |
+| B fagligt udfordret | 0.67 → 0 | 5.05 → 0.67 | 7.46 → 1.31 | 57 → 63 | 0.02 → 0.42 | 0.93 → 0.37 | 1 → 0.43 | – → 30 | 1 → 34 | 0.87 → 0 | 0 → 0 | – → – |
+| C gradvis fremgang | 1 → 0 | 17.93 → 0.29 | 21.23 → 0.81 | 47 → 77 | 0.02 → 0.52 | 0.87 → 0.26 | 1 → 0.41 | – → 30 | 1 → 12 | 1 → 0.03 | 0 → 0 | 1 → 1 |
+| D faglig tilbagegang | 1 → 0 | 10.24 → 0.79 | 14.17 → 1.59 | 42 → 138 | 0.05 → 0.26 | 0.71 → 0.25 | 1 → 0.46 | – → 30 | 1 → 17 | 1 → 0 | 0 → 0 | 0.93 → 0.07 |
+| F ustabil | 1 → 0 | 17.19 → 0.48 | 20.21 → 1.17 | 22 → 179 | 0.04 → 0.41 | 0.75 → 0.18 | 1 → 0.38 | – → 30 | 1 → 34 | 1 → 0 | 0 → 0 | – → – |
+| G tilbagevendende (−1.500 efter pause) | 1 → 0 | 13.20 → 0.76 | 17.46 → 1.61 | 46 → 140 | 0.04 → 0.37 | 0.72 → 0.29 | 1 → 0.46 | – → 30 | 1 → 26 | 1 → 0 | 0 → 0.07 | 0.50 → 0.07 |
+| H sen fremgang (+2.000 efter 60 % af svarene) | 1 → 0 | 19.24 → 0.96 | 22.78 → 3.04 | 36 → 96 | 0.02 → 0.39 | 0.84 → 0.24 | 1 → 0.43 | – → 30 | 1 → 23 | 1 → 0.13 | 0 → 0 | 1 → 0.13 |
+
+E gætter: slutniveau median 1 → 1; maks. efter 20 % p90 405 → 1191; > 1.000 ved slut 0 → 0; rigtige 0.25 → 0.30; nye opgaver 1 → 0.68.
 

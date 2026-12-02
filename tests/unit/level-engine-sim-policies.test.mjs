@@ -65,7 +65,9 @@ test("policies A/B/D never repeat within the gap; C skips far folds and never re
         assert.equal(s.repeats, 0, `${label} ${pk}: C does not change selection`);
       } else if (s.repeatGapMin !== null) {
         assert.ok(s.repeatGapMin >= p.gap, `${label} ${pk}: min gap ${s.repeatGapMin} < ${p.gap}`);
+        assert.ok(s.maxServesMax <= Math.floor((base.length - 1) / p.gap) + 1, `${label} ${pk}: max serves ${s.maxServesMax}`);
       }
+      assert.ok(s.maxServesMedian >= 1 && s.maxServesMedian <= s.maxServesMax);
       if (p.kind === "A" || p.kind === "B") assert.equal(s.foldSkipped, 0, `${label} ${pk}`);
     }
     if (p.kind === "C") assert.ok(r.profiles.T.foldSkipped > 0, `${label}: far folds are skipped`);

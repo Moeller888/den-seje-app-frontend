@@ -101,6 +101,57 @@ if (ho) {
       avg(ps.map((x) => x.absErrMedian)), avg(ps.map((x) => x.swingCells)), avg(ps.map((x) => x.bigDropsPerPupil)), `${fmt(p.E?.finalMedian)} / ${fmt(p.E?.maxGainP90)}`]; })), "");
 }
 
+// ── Holdout verdict for the locked round-2 candidate: K1–K10 exactly as in FASTLAAS-R2-HOLDOUT.md ──────
+const CAND = "R2: D R1 g30 fold ≤ 2 + gentagelser foldes", BASE = "baseline (v1)";
+const SCEN = { H1: "real · M3 · S2", H2: "uniform · M4 · S2", H3: "gap · M2 · S2", H4: "real · M1 + hukommelse 0,5 · S2" };
+const NE = ["A", "B", "C", "D", "F", "G", "H"];
+let verdict = null;
+if (ho) {
+  const get = (pol, sc) => ho.runs.find((r) => r.label === `${pol} · ${SCEN[sc]}`) ?? null;
+  const checks = [];
+  const chk = (k, sc, ok, detail) => checks.push({ k, scenario: sc, ok: !!ok, detail });
+  for (const sc of Object.keys(SCEN)) {
+    const c = get(CAND, sc), b = get(BASE, sc);
+    if (!c || !b) { chk("data", sc, false, "konfiguration mangler"); continue; }
+    const P = c.profiles, Q = b.profiles, main = sc !== "H3";
+    const m = (run, key, ps = NE) => avg(ps.map((p) => run.profiles[p]?.[key]));
+    const bad = (pred) => NE.filter((p) => !pred(P[p], Q[p], p));
+    let x;
+    x = bad((p) => p.collapsedToFloor <= 0.05);
+    chk("K1", sc, x.length === 0 && m(c, "collapsedToFloor") <= 0.02, `middel ${fmt(m(c, "collapsedToFloor"))} (baseline ${fmt(m(b, "collapsedToFloor"))})${x.length ? "; > 0,05: " + x.join(",") : ""}`);
+    if (main) { x = bad((p) => p.absErrMedian <= 2.0); chk("K2", sc, m(c, "absErrMedian") <= 1.0 && x.length === 0, `middel ${fmt(m(c, "absErrMedian"))} (baseline ${fmt(m(b, "absErrMedian"))})${x.length ? "; > 2: " + x.map((p) => `${p} ${fmt(P[p].absErrMedian)}`).join(", ") : ""}`); }
+    else chk("K2", sc, m(c, "absErrMedian") <= m(b, "absErrMedian"), `middel ${fmt(m(c, "absErrMedian"))} vs baseline ${fmt(m(b, "absErrMedian"))}`);
+    if (main) chk("K3", sc, P.A.absErrMedian <= 1.0 && P.A.stuckLow <= 0.10, `A abs(e) ${fmt(P.A.absErrMedian)}, fast lavt ${fmt(P.A.stuckLow)}`);
+    else chk("K3", sc, P.A.stuckLow <= Q.A.stuckLow + 0.10, `A fast lavt ${fmt(P.A.stuckLow)} vs baseline ${fmt(Q.A.stuckLow)}`);
+    if (main) { x = ["C", "D", "G", "H"].filter((p) => !(typeof P[p]?.neverRecovered === "number" && P[p].neverRecovered <= 0.10)); chk("K4", sc, x.length === 0, ["C", "D", "G", "H"].map((p) => `${p} ${fmt(P[p]?.neverRecovered)}`).join(", ")); }
+    const e = P.E;
+    chk("K5", sc, e.finalMedian <= 286 && e.above1000AtEnd <= 0.05 && e.lateMaxP90 <= 1000, `slut median ${fmt(e.finalMedian)}, > 1.000 ${fmt(e.above1000AtEnd)}, maks. efter 20 % p90 ${fmt(e.lateMaxP90)} (baseline ${fmt(Q.E.finalMedian)} / ${fmt(Q.E.above1000AtEnd)} / ${fmt(Q.E.lateMaxP90)})`);
+    const all = Object.keys(P);
+    if (main) chk("K6", sc, m(c, "newShare", all) >= 0.25, `nye opgaver ${fmt(m(c, "newShare", all))}`);
+    x = all.filter((p) => !(P[p].maxServesMax === null || P[p].maxServesMax <= 34));
+    chk("K7", sc, x.length === 0, `maks. visninger: ${all.map((p) => `${p} ${fmt(P[p].maxServesMedian)}/${fmt(P[p].maxServesMax)}`).join(", ")}`);
+    x = all.filter((p) => !(P[p].repeatGapMin === null || P[p].repeatGapMin >= 30));
+    chk("K8", sc, x.length === 0, `min. afstand: ${all.map((p) => `${p} ${fmt(P[p].repeatGapMin)}`).join(", ")}`);
+    x = bad((p, q) => (main ? p.stuckLow <= 0.10 && p.stuckHigh <= 0.10 : p.stuckLow <= q.stuckLow + 0.10 && p.stuckHigh <= q.stuckHigh + 0.10));
+    chk("K9", sc, x.length === 0, x.length ? x.map((p) => `${p} lavt ${fmt(P[p].stuckLow)} højt ${fmt(P[p].stuckHigh)} (baseline ${fmt(Q[p].stuckLow)}/${fmt(Q[p].stuckHigh)})`).join("; ") : "ingen over grænsen");
+    if (main) { x = bad((p) => p.extremeHard <= 0.25); chk("K10", sc, m(c, "extremeHard") <= m(b, "extremeHard") && x.length === 0, `middel ${fmt(m(c, "extremeHard"))} vs baseline ${fmt(m(b, "extremeHard"))}${x.length ? "; > 0,25: " + x.map((p) => `${p} ${fmt(P[p].extremeHard)}`).join(", ") : ""}`); }
+  }
+  verdict = { candidate: CAND, passed: checks.length > 0 && checks.every((c) => c.ok), failed: checks.filter((c) => !c.ok), checks };
+  md.push(`## Holdout-dom for runde 2-kandidaten (K1–K10 som fastlåst i FASTLAAS-R2-HOLDOUT.md)`, "",
+    `**${verdict.passed ? "BESTÅET" : "IKKE BESTÅET"}**: ${checks.filter((c) => c.ok).length} af ${checks.length} kontroller bestået.`, "",
+    table(["kriterium", "scenarie", "bestået", "detaljer"], checks.map((c) => [c.k, `${c.scenario} ${SCEN[c.scenario] ?? ""}`, c.ok ? "ja" : "**NEJ**", c.detail])), "");
+  // Per profile and scenario: baseline vs candidate (a good mean must not hide a bad profile).
+  const PCOLS = [["collapsedToFloor", "kollaps"], ["absErrMedian", "abs(e) med."], ["absErrP90", "abs(e) p90"], ["convMedian", "konv. med."], ["fit", "passende"], ["extremeHard", "ekstremt svær"],
+    ["newShare", "nye"], ["repeatGapMin", "min. afstand"], ["maxServesMax", "maks. visn."], ["stuckLow", "fast lavt"], ["stuckHigh", "fast højt"], ["neverRecovered", "aldrig genfundet"]];
+  for (const sc of Object.keys(SCEN)) {
+    const c = get(CAND, sc), b = get(BASE, sc);
+    if (!c || !b) continue;
+    md.push(`### ${sc} ${SCEN[sc]}: baseline → kandidat pr. profil`, "",
+      table(["profil", ...PCOLS.map((x) => x[1])], NE.map((p) => [`${p} ${PROFILES[p].name}`, ...PCOLS.map(([k]) => `${fmt(b.profiles[p]?.[k])} → ${fmt(c.profiles[p]?.[k])}`)])), "",
+      `E gætter: slutniveau median ${fmt(b.profiles.E.finalMedian)} → ${fmt(c.profiles.E.finalMedian)}; maks. efter 20 % p90 ${fmt(b.profiles.E.lateMaxP90)} → ${fmt(c.profiles.E.lateMaxP90)}; > 1.000 ved slut ${fmt(b.profiles.E.above1000AtEnd)} → ${fmt(c.profiles.E.above1000AtEnd)}; rigtige ${fmt(b.profiles.E.correctRate)} → ${fmt(c.profiles.E.correctRate)}; nye opgaver ${fmt(b.profiles.E.newShare)} → ${fmt(c.profiles.E.newShare)}.`, "");
+  }
+}
+
 // Machine-readable counts: every configuration once (a suite's runs are disjoint; cached parts are the same runs).
 const counts = { suites: {}, totalPupils: 0, totalAnswers: 0 };
 for (const n of ["smoke", "baseline", "models", "banks", "sensitivity", "f1", "banksize", "holdout"]) {
@@ -147,4 +198,5 @@ ${sections}
 `);
 }
 writeFileSync(`${outDir}/counts.json`, JSON.stringify(counts, null, 1) + "\n");
+if (verdict) writeFileSync(`${outDir}/holdout-verdict.json`, JSON.stringify(verdict, null, 1) + "\n");
 process.stdout.write(`wrote ${outDir}/tables.md, counts.json${base ? " and curves.html" : ""}\n`);

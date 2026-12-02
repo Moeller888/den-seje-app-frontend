@@ -23,7 +23,15 @@ node --test tests/unit/level-engine-f1-check.test.mjs                           
 ```
 
 Ukendte eller ufuldstændige flag giver exit 64. Samme argumenter giver byte-identisk output. Med `--out` gemmes
-hver konfiguration som `<suite>.part-NNN.json`, så en afbrudt kørsel genoptages uden at regne færdige konfigurationer om. Den eksisterende
+hver konfiguration som `<suite>.part-NNN.json`, så en afbrudt kørsel genoptages uden at regne færdige konfigurationer om.
+En gemt del genbruges kun, hvis den er skrevet af **samme simulatorversion** (`SIM_VERSION`) for **præcis samme**
+etiket og konfiguration (seedsæt, bank, model, politik, parametre, hukommelse, elever, længde). Ellers regnes den om.
+`--part N` kører kun konfiguration N og afslutter processen, så hukommelsen frigives mellem delene:
+
+```
+for i in $(seq 0 47); do node tools/question-mix-sim/level-engine-sim.mjs --suite holdout --pupils 30 --length 1000 --out <dir> --part $i; done
+node tools/question-mix-sim/level-engine-sim.mjs --suite holdout --pupils 30 --length 1000 --out <dir>   # samler (genbruger alle dele)
+``` Den eksisterende
 `sim.mjs` (formatblandingen) er uændret og køres som før.
 
 ## 2. Arkitektur og genbrug
