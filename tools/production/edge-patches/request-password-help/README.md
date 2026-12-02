@@ -200,6 +200,11 @@ filen kun indeholder pin-linjen, og at alle fjernspecifiers i begge kilder oplø
 
 Kun med særskilt ejergodkendelse. Payload = de fire filer i `patched/`, med disse navne:
 
+> **ADVARSEL: den nuværende produktionsbundle kan IKKE genskabes præcist.** Dens supabase-js-version er
+> ukendt (SANDSYNLIGT 2.112.2), og esm.sh har bygget modulerne selv. Det første deploy, uanset om det er
+> denne patch eller en rollback, skifter klienten til den fastlåste 2.118.0. Bagefter findes den nuværende
+> bundle ikke mere nogen steder.
+
 | `name` | Kilde |
 |---|---|
 | `functions/request-password-help/index.ts` | `patched/functions/request-password-help/index.ts` |
@@ -233,10 +238,16 @@ Kun med særskilt ejergodkendelse. Payload = de fire filer i `patched/`, med dis
 
 ## Rollback
 
+> **ADVARSEL: rollback er en reproducerbar tilbagerulningskandidat, IKKE en præcis genskabelse af den
+> nuværende produktionsbundle.** Den bringer v10's kode tilbage byte for byte, men med den fastlåste
+> supabase-js 2.118.0. Den bringer ikke den ukendte klientversion eller esm.sh-build tilbage, som kører nu,
+> og `ezbr_sha256` bliver en anden. Adfærdsforskelle mellem de to klientversioner kan derfor bestå efter
+> rollback.
+
 Redeploy `deployed-v10/` med samme layout (to filer: `functions/request-password-help/index.ts` og
 `functions/_shared/monitoring.ts`) **plus** pin-filen `functions/request-password-help/deno.json` fra
 `patched/` (byte for byte), `import_map_path` `functions/request-password-help/deno.json`,
 `entrypoint_path` `functions/request-password-help/index.ts`, `verify_jwt: true`. Det genskaber v10's
 kode byte-for-byte med samme fastlåste supabase-js som deployet (versionsnummeret bliver et nyt).
-`deployed-v10/` selv forbliver den uændrede, byte-eksakte kopi af den deployede bundle.
+`deployed-v10/` selv forbliver den uændrede, byte-eksakte kopi af den deployede **kilde** (ikke af bundlen).
 Rollback virker kun, så længe legacy-nøglerne stadig er aktive.
