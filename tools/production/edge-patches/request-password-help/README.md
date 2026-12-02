@@ -184,10 +184,17 @@ filen kun indeholder pin-linjen, og at alle fjernspecifiers i begge kilder oplø
 - Hvilken version den deployede bundle har, kan ikke aflæses: `get_edge_function` returnerer kun
   kilden. Ud fra `updated_at` (2026-08-08T16:28Z) og npm-udgivelserne var den nyeste 2.x da 2.112.2
   (udgivet 2026-08-06). Det er udledt, ikke bevist.
+- Transitivt og ved kørsel (ejerbeslutning 2026-12-02, punkt 2): deno.json remapper også
+  `https://esm.sh/iceberg-js@^0.8.1?target=denonext`, som esm.sh's storage-js-build importerer som en
+  range, til `…@0.8.1…`. Desuden remapper den `https://esm.sh/@sentry/deno@8`, som `monitoring.ts`
+  henter dynamisk via `import(SDK_URL)`, til `…@8.55.2`. Ingen `.ts`-fil er ændret. Lokalt (deno 2.7.14)
+  har grafen 65 moduler, alle med eksakt version, og `redirects` er `{}`. `import.meta.resolve` giver
+  Sentry-URL'en @8.55.2.
 - Det, pinningen ikke dækker: esm.sh bygger selv modulet, så bundlens `ezbr_sha256` kan ikke forudsiges.
-  Én transitiv afhængighed (`iceberg-js@^0.8.1` fra storage-js) er en range, som esm.sh i dag opløser
-  til 0.8.1. `monitoring.ts` henter Sentry-SDK'et dynamisk fra `https://esm.sh/@sentry/deno@8` ved
-  kørsel. Det er ikke en del af bundlen og er ikke fastlåst her.
+  Om esm.sh's storage-js-build stadig udsender præcis den iceberg-specifier, kan kun ses online. Før
+  deploy køres derfor `deno info --json --config patched/functions/request-password-help/deno.json …/index.ts`,
+  og `redirects` skal være `{}`. Om Supabase-runtimen henter Sentry-SDK'et ved kørsel, og om den
+  anvender import-mappet på et dynamisk import, er **UAFKLARET**. Det er fail-soft uanset hvad.
 
 ## Deploy-layout (Supabase-plugin, `deploy_edge_function`)
 

@@ -216,7 +216,20 @@ test("the README states the patch is not deployed and pins what it was based on"
 const DENO_JSON = join("functions", "request-password-help", "deno.json");
 const FLOATING_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2";
 const PINNED_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2.118.0";
-const PIN_ONLY_DENO_JSON = `{\n  "imports": {\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"\n  }\n}\n`;
+// Transitive pin (ejerbeslutning 2026-12-02, punkt 2): esm.sh's storage-js@2.118.0 build imports
+// `/iceberg-js@^0.8.1?target=denonext` (a range resolved by esm.sh at fetch time); the import map
+// applies to every module in the graph. Runtime pin: monitoring.ts lazy-loads the Sentry SDK with
+// `import(SDK_URL)`; Deno resolves that dynamic specifier through the same import map. Offline this
+// test proves the entries; that esm.sh still emits the iceberg specifier is checked online before
+// deploy (`deno info --json` → `redirects` must be {}).
+const TRANSITIVE_PINS = {
+  "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+};
+const SENTRY_SDK_URL = "https://esm.sh/@sentry/deno@8";
+const PINNED_SENTRY_SDK_URL = "https://esm.sh/@sentry/deno@8.55.2";
+const PIN_ONLY_DENO_JSON = `{\n  "imports": {\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
+  Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("") +
+  `,\n    "${SENTRY_SDK_URL}": "${PINNED_SENTRY_SDK_URL}"\n  }\n}\n`;
 const EXACT = /@\d+\.\d+\.\d+(?=[/?]|$)/;
 
 function specifiers(src) {
@@ -231,15 +244,25 @@ function unpinned(src, imports) {
     .filter((target) => !(/^https:\/\//.test(target) && EXACT.test(target)));
 }
 
-test("(e) patched deno.json holds ONLY the supabase-js pin, and deploy + rollback sources resolve exact versions", () => {
+test("(e) patched deno.json holds ONLY the pins, and deploy + rollback sources resolve exact versions", () => {
   const json = text(join(PATCHED, DENO_JSON));
-  assert.equal(json, PIN_ONLY_DENO_JSON, "deno.json is exactly the pin, LF");
+  assert.equal(json, PIN_ONLY_DENO_JSON, "deno.json is exactly the pins, LF");
   const imports = JSON.parse(json).imports;
   assert.match(imports[FLOATING_SUPABASE_JS], EXACT);
+  for (const [from, to] of Object.entries(TRANSITIVE_PINS)) {
+    assert.equal(imports[from], to, `deno.json remaps the transitive ${from}`);
+    assert.match(to, EXACT);
+    assert.doesNotMatch(from, EXACT, `${from} is the ranged specifier it replaces`);
+  }
   for (const [name, dir] of [["deploy (patched)", PATCHED], ["rollback (deployed-v10)", DEPLOYED]]) {
     const src = text(join(dir, INDEX));
     assert.equal(src.split(`"${FLOATING_SUPABASE_JS}"`).length - 1, 1, `${name}: keeps the deployed specifier byte for byte`);
     assert.deepEqual(unpinned(src, imports), [], `${name}: every remote specifier resolves to an exact version`);
+    // The dynamic Sentry import goes through a constant, not a literal import(): check it explicitly.
+    const monitoring = text(join(dir, MONITORING));
+    assert.equal(monitoring.split(`const SDK_URL = "${SENTRY_SDK_URL}";`).length - 1, 1, `${name}: monitoring.ts keeps SDK_URL byte for byte`);
+    assert.equal(imports[SENTRY_SDK_URL], PINNED_SENTRY_SDK_URL, `${name}: the runtime Sentry import is remapped`);
+    assert.match(imports[SENTRY_SDK_URL], EXACT);
   }
 });
 
