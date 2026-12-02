@@ -10,7 +10,8 @@
 //   (b) negative controls: any other change — auth, status code, RPC — breaks that reproduction;
 //   (c) main reads no legacy key variable and takes its public key from _shared/supabase-keys.ts;
 //   (d) the caller is still authenticated (forwarded JWT → auth.getUser → 401) and verify_jwt stays false;
-//   (e) deno.json is the deployed one (modulo line endings) plus ONLY the supabase-js pin line;
+//   (e) deno.json is the deployed one (modulo line endings) plus ONLY the pin lines (supabase-js +
+//       the transitive iceberg-js range);
 //   (f) supabase-js is pinned: the source keeps the deployed specifier `https://esm.sh/@supabase/supabase-js@2`
 //       byte for byte, and deno.json remaps exactly that URL to an exact version, so the deploy AND the
 //       rollback source (the reconstructed deployed file, deployed with this deno.json) resolve the same
@@ -44,7 +45,16 @@ const FN_NAME = "buy-item";
 const ROLLBACK_NAME = "deployed v39";
 const FLOATING_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2";
 const PINNED_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2.118.0";
-const PIN_LINE = `,\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"`;
+// Transitive pin (ejerbeslutning 2026-12-02, punkt 2): esm.sh's storage-js@2.118.0 build imports
+// `/iceberg-js@^0.8.1?target=denonext` — a RANGE resolved by esm.sh at fetch time. The import map
+// applies to every module in the graph, so this entry remaps exactly that specifier to 0.8.1.
+// Offline this test can only prove the entry; that esm.sh still emits that specifier is checked
+// online before deploy (`deno info --json` → `redirects` must be {}; see FASE-A-*.md).
+const TRANSITIVE_PINS = {
+  "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+};
+const PIN_LINE = `,\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
+  Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("");
 
 // The ONLY lines the migration may add or change, and what each one was in the deployed source.
 const RESOLVER_IMPORT = 'import { publishableKey } from "../_shared/supabase-keys.ts";\n';
@@ -161,6 +171,11 @@ test("(f) supabase-js is pinned to an exact version for the deploy AND the rollb
   const imports = importsOf(text(DENO_JSON));
   assert.equal(imports[FLOATING_SUPABASE_JS], PINNED_SUPABASE_JS, "deno.json remaps the floating URL to the exact version");
   assert.match(PINNED_SUPABASE_JS, EXACT);
+  for (const [from, to] of Object.entries(TRANSITIVE_PINS)) {
+    assert.equal(imports[from], to, `deno.json remaps the transitive ${from}`);
+    assert.match(to, EXACT, `${to} is an exact version`);
+    assert.doesNotMatch(from, EXACT, `${from} is the ranged specifier it replaces`);
+  }
   const deploySrc = text(INDEX);
   const rollbackSrc = revertToDeployed(deploySrc);
   for (const [name, src] of [["deploy (main)", deploySrc], [`rollback (${ROLLBACK_NAME})`, rollbackSrc]]) {
