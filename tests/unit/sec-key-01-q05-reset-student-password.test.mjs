@@ -42,7 +42,16 @@ const FN_NAME = "reset-student-password";
 const ROLLBACK_NAME = "deployed v12";
 const FLOATING_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2";
 const PINNED_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2.118.0";
-const PIN_ONLY_DENO_JSON = `{\n  "imports": {\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"\n  }\n}\n`;
+// Transitive pin (ejerbeslutning 2026-12-02, punkt 2): esm.sh's storage-js@2.118.0 build imports
+// `/iceberg-js@^0.8.1?target=denonext` — a RANGE resolved by esm.sh at fetch time. The import map
+// applies to every module in the graph, so this entry remaps exactly that specifier to 0.8.1.
+// Offline this test can only prove the entry; that esm.sh still emits that specifier is checked
+// online before deploy (`deno info --json` → `redirects` must be {}; see FASE-A-*.md).
+const TRANSITIVE_PINS = {
+  "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+};
+const PIN_ONLY_DENO_JSON = `{\n  "imports": {\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
+  Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("") + `\n  }\n}\n`;
 
 const RESOLVER_IMPORT = 'import { serviceKey } from "../_shared/supabase-keys.ts";\n';
 const RESOLVED_KEY = "const SUPABASE_SERVICE_ROLE_KEY = serviceKey()\n";
@@ -127,7 +136,7 @@ test("(d) the access-control chain is intact, in order, and verify_jwt stays fal
   assert.match(block[1], /^verify_jwt = false$/m, "verify_jwt must stay false (deployed value)");
 });
 
-test("(f) deno.json is new and holds ONLY the supabase-js pin", () => {
+test("(f) deno.json is new and holds ONLY the pins (supabase-js + transitive iceberg-js)", () => {
   assert.equal(text(DENO_JSON), PIN_ONLY_DENO_JSON, "deno.json is exactly the pin, LF");
 });
 
@@ -156,6 +165,11 @@ test("(f) supabase-js is pinned to an exact version for the deploy AND the rollb
   const imports = importsOf(text(DENO_JSON));
   assert.equal(imports[FLOATING_SUPABASE_JS], PINNED_SUPABASE_JS, "deno.json remaps the floating URL to the exact version");
   assert.match(PINNED_SUPABASE_JS, EXACT);
+  for (const [from, to] of Object.entries(TRANSITIVE_PINS)) {
+    assert.equal(imports[from], to, `deno.json remaps the transitive ${from}`);
+    assert.match(to, EXACT, `${to} is an exact version`);
+    assert.doesNotMatch(from, EXACT, `${from} is the ranged specifier it replaces`);
+  }
   const deploySrc = text(INDEX);
   const rollbackSrc = revertToDeployed(deploySrc);
   for (const [name, src] of [["deploy (main)", deploySrc], [`rollback (${ROLLBACK_NAME})`, rollbackSrc]]) {
