@@ -187,7 +187,5 @@ anvendt i produktionen 2026-11-25 som `20261125194022`. Den står nu i `APPLIED_
 `20261126154317_avatar_northstar_hair_h25g4_d388` (D-388) stod i `REPO_AHEAD_OF_PRODUCTION`, indtil den blev
 anvendt i produktionen 2026-11-30 som `20261130080040`. Den står nu i `APPLIED_IN_PRODUCTION`.
 
-`20261201113847_shop_nattekappe_d389` (D-389) står i `REPO_AHEAD_OF_PRODUCTION`. Den tilføjer butiksvaren Nattekappe og
-kontrollen af den nye figur i `purchase_item` og `equip_item`. Det isolerede testmiljø afspiller den, så kontotesten kan
-prøve køb og udstyr. Den er ikke anvendt i produktionen, og kortet er skjult (`NORTHSTAR_CAPE = false`), indtil ejeren
-godkender migrationen og produktionsprøven.
+`20261201113847_shop_nattekappe_d389` (D-389) stod i `REPO_AHEAD_OF_PRODUCTION`, indtil den blev
+anvendt i produktionen 2026-12-01 som `20261201154422`. Den står nu i `APPLIED_IN_PRODUCTION`.

@@ -2,7 +2,7 @@
 // The approved layer (variant B) is served byte for byte and bound by sha256 in the fixture; the shop preview is derived from it. The
 // item is bought, owned, equipped and removed through the shop's existing purchase_item / equip_item / unequip_item and the "back" slot;
 // D-389's migration adds the item and lets only a pupil who uses the new figure buy or equip it — every other rule verbatim (PGlite).
-// Hidden by default (NORTHSTAR_CAPE = false); today's figure never draws it. 0 image calls.
+// Shown by default since the production trial passed (NORTHSTAR_CAPE = true); today's figure never draws it. 0 image calls.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
@@ -37,8 +37,8 @@ test("the approved layer is served byte for byte, and the preview is the bound d
   assert.ok(FX.notApproved.some((s) => /variant A/.test(s)) && FX.notApproved.some((s) => /Dragevinger/.test(s)));
 });
 
-test("avatar-layers: hidden by default, one item for the new figure only, and today's figure never draws it", () => {
-  assert.equal(L.NORTHSTAR_CAPE, false, "hidden until the migration and the production trial are approved and done");
+test("avatar-layers: shown by default, one item for the new figure only, and today's figure never draws it", () => {
+  assert.equal(L.NORTHSTAR_CAPE, true, "opened after the migration (20261201154422) and the production trial (2026-12-02) passed");
   assert.equal(L.NORTHSTAR_CAPE_OPT_IN_KEY, "avatar_northstar_cape");
   assert.deepEqual(Object.keys(L.NORTHSTAR_ONLY_ITEMS), ["cape-nattekappe"]);
   assert.equal(L.NORTHSTAR_ONLY_ITEMS["cape-nattekappe"].layer, "/" + FX.layer.file.replace(/^assets/, "assets"));
@@ -61,14 +61,20 @@ test("the new figure is a stored Northstar choice, exactly as the database check
   for (const id of [null, undefined, {}, { v: 1 }, { northstar: null }, { northstar: [] }, { northstar: "K07" }, "x", 5]) assert.equal(L.usesNorthstarFigure(id), false, JSON.stringify(id));
 });
 
-test("lists and counts leave the hidden item out unless the pupil owns it (no localStorage here: no opt-in)", () => {
+test("lists and counts include the item for every pupil with the flag on (no localStorage here: no opt-in needed)", () => {
   const items = [{ id: "cape-red" }, { id: "cape-nattekappe" }, { id: "aura-sky" }];
-  assert.deepEqual(L.shopItemsShown(items).map((i) => i.id), ["cape-red", "aura-sky"]);
+  assert.deepEqual(L.shopItemsShown(items).map((i) => i.id), ["cape-red", "cape-nattekappe", "aura-sky"]);
   assert.deepEqual(L.shopItemsShown(items, new Set(["cape-nattekappe"])).map((i) => i.id), ["cape-red", "cape-nattekappe", "aura-sky"]);
   assert.deepEqual(L.shopItemsShown(null), []);
-  assert.equal(L.isNorthstarCapeOn(), false);
-  assert.equal(L.applyNorthstarCapeUrlOptIn("?northstarkappe=1"), "1", "parsed; without storage nothing is kept");
-  assert.equal(L.isNorthstarCapeOn(), false);
+  assert.equal(L.isNorthstarCapeOn(), true);
+  assert.equal(L.applyNorthstarCapeUrlOptIn("?northstarkappe=0"), "0", "parsed; the opt-out removes only a browser's opt-in, not the flag");
+  assert.equal(L.isNorthstarCapeOn(), true);
+});
+
+test("the off switch still works as before: the shop filter leaves the item out unless the browser opts in or the pupil owns it", () => {
+  const src = readFileSync(join(ROOT, "js/avatar-layers.js"), "utf8");
+  assert.match(src, /export function isNorthstarCapeOn\(\) \{\n  if \(NORTHSTAR_CAPE\) return true;\n  try \{ return typeof localStorage !== "undefined" && localStorage\.getItem\(NORTHSTAR_CAPE_OPT_IN_KEY\) === "1"; \} catch \(_e\) \{ return false; \}\n\}/);
+  assert.match(src, /filter\(\(i\) => !i \|\| !isNorthstarOnlyItem\(i\.id\) \|\| on \|\| owned\.has\(i\.id\)\)/);
 });
 
 test("every surface filters through one place: the renderer, and the older direct paths of Avatar, Hub, quiz and Samling", () => {
@@ -196,10 +202,9 @@ test("D-389 migration: buying, too few coins, buying again, today's figure, equi
   await pg.close();
 });
 
-test("replay accounting: the migration is repository-ahead (not applied in production), in exactly one list", () => {
-  assert.ok(Object.prototype.hasOwnProperty.call(REPO_AHEAD_OF_PRODUCTION, MIG));
-  assert.match(REPO_AHEAD_OF_PRODUCTION[MIG], /D-389/);
+test("replay accounting: the migration is applied in production (20261201154422), in exactly one list", () => {
+  assert.equal(APPLIED_IN_PRODUCTION[MIG], "20261201154422");
+  assert.ok(!Object.prototype.hasOwnProperty.call(REPO_AHEAD_OF_PRODUCTION, MIG));
   assert.ok(!Object.prototype.hasOwnProperty.call(NOT_IN_PRODUCTION, MIG));
-  assert.ok(!Object.prototype.hasOwnProperty.call(APPLIED_IN_PRODUCTION, MIG));
   assert.ok(statSync(join(ROOT, "supabase/migrations", MIG)).size > 0);
 });
