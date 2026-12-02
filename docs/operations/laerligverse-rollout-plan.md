@@ -50,6 +50,7 @@ kan gå tabt. Det gør dog ikke trinene reversible.
 | **Før kursusindhold** (trin 6) | B10: trin 5 er efterkontrolleret; production-smoke er grøn | — |
 | | B11: indholdet er mærket korrekt (`metadata.learning_step`) og gennemgået | — |
 | **Før elevadgang** (trin 7) | B12: F8's afsluttende verifikation (grafisk kursusside, naturlig navigation, rigtige hints, mutationsforsøg) | plan afleveret 2026-12-02, ikke udført |
+| | B12a: **Lærligvers-værtens bro sender ikke `activation_no`** og kender ikke `round_parked`/`stale_activation` (`laerligverse/host/bridge/laerlig-service.js` `submit`; kilde `adventure-engine/packages/learning-bridge`). Efter parkering og genoptagelse afviser F8's `process-event` derfor hvert svar fra værten (409 `stale_activation`), og eleven kan ikke færdiggøre den genoptagne kursusopgave. Ingen virkning i trin 1–6 (flagene er slukket, værten er ikke deployet) | **fund 2026-12-02, statisk påvist.** Rettelsen er produktionskode, kræver særskilt GO og berører Automatiks T1-begrænsning |
 | | B13: nødstoppet er øvet på en kopi, og tabet ved nødstop er accepteret (ubesvarede parkerede runder slettes) | ikke udført |
 | | B14: ekstern backup (M6) | ikke installeret; venter på hardware og ejer-GO |
 
