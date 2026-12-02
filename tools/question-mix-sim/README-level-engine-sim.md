@@ -168,15 +168,69 @@ Ekstra målepunkter (fastlagt før kørslerne):
 - checkpoints ved 200/500/1000 svar (kollaps, abs(e), andel passende og ekstremt svære i de sidste 100 svar);
 - gætterens serverede opgaveniveau.
 
+### Designrunde 3 (R3, simulator v1.2.0)
+
+Retninger, parametre, scenarier, kriterier (T1–T11) og udvælgelsesregel er forhåndsregistreret i
+`reports/level-engine-v1-2026-12-02/R3-KRITERIER.md`, committet før screeningen. Evalueringen sker mekanisk med
+`level-engine-r3-report.mjs`.
+
+| Suite | Indhold |
+|---|---|
+| `r3screen` | R3-A/B/C × 6 scenarier × seeds S1/S2, baseline på den nye `multigap`, og nødstien på `tiny` (42 dele) |
+| `r3holdout` | Kun den fastlåste kandidat (`R3_FROZEN`) og baseline × 5 nye scenarier, seeds S3. Kan ikke køres uden fastlåsning |
+
+```
+node tools/question-mix-sim/level-engine-sim.mjs --suite r3screen --pupils 30 --length 1000 --out <dir> --part <0..41>
+node tools/question-mix-sim/level-engine-r3-report.mjs --in <dir> --suite r3screen --out <rapportmappe>
+```
+
 ## 4b. Klargjort produktionskontrol (IKKE kørt)
 
-`f1-production-check.sql` indeholder fire skrivebeskyttede, aggregerede SELECT-sætninger. De returnerer ingen elev-id'er eller fritekst og undertrykker grupper under 5 elever:
-- K1: opgaver pr. fag og celle;
+`f1-production-check.sql` (version 2) indeholder seks skrivebeskyttede, aggregerede SELECT-sætninger:
+- K0a: probe for READ ONLY og timeout;
+- K0b: skema-preflight;
+- K1: opgaver pr. fag × celle × svarformat;
 - K2: elever pr. svarhistorik og niveau;
-- K3: afstanden mellem niveau og serveret opgave pr. svarnummer;
-- K4: ubrugte opgaver inden for ±1 celle hos elever med mindst 150 svar.
+- K3: afstand mellem niveau og serveret opgave pr. svarnummer;
+- K4: ubrugte, servérbare opgaver inden for ±1 celle hos elever med mindst 150 svar, med produktionens kriterier.
 
-De er verificeret i PGlite på syntetiske data i `tests/unit/level-engine-f1-check.test.mjs`. Kørsel mod produktionen kræver særskilt ejer-GO og må aldrig ske via en underagent.
+De returnerer ingen elev-id'er eller fritekst. Grupper under 5 elever udelades, og antal afrundes til 5. Testet i
+PGlite på syntetiske data (`tests/unit/level-engine-f1-check.test.mjs`).
+
+Kørsel mod produktionen kræver særskilt ejer-GO, sker i SQL-editoren i en `BEGIN READ ONLY`-ramme og aldrig via en
+underagent. Se `reports/level-engine-v1-2026-12-02/EJERPAKKE-F1-PRODUKTIONSKONTROL.md`.
+
+## 4c. Metode: tynde niveauintervaller pr. fag (forberedelse; ingen masseproduktion af opgaver)
+
+Inddata er K1 (opgaver pr. fag × celle × svarformat). K2 bruges, hvis det er godkendt (hvor eleverne faktisk er).
+
+1. **Udbud pr. celle.** n(fag, c) = aktive, niveausatte opgaver i cellen.
+   - K1 tester ikke servérbarhed. Fratræk formater, der ikke er servérbare i dag (fx `match`), og lange svar, som
+     ikke foldes.
+2. **Effektivt nær-udbud.** N(fag, c) = n(c − 1) + n(c) + n(c + 1). Motoren kan kun servere "nært" inden for ±1
+   celle, så en celle med 0 opgaver mellem to fyldte celler er mindre kritisk end tre tomme celler i træk.
+3. **Tynd celle.** N < 3 · M, hvor M er et foreløbigt mål pr. celle.
+   - M = 30 er et **foreløbigt skøn** fra `banksize`-kørslen (runde 2-retningen; baseline krævede 120–250). Det er
+     ikke en bindende norm.
+   - Et **hul** er ≥ 2 sammenhængende celler med n = 0. Det prioriteres over tynde celler, fordi simulatoren viser,
+     at huller er der, hvor motoren fryser eller serverer ekstremt svære opgaver.
+4. **Prioritering.** Tynde celler og huller rangeres efter efterspørgsel:
+   - med K2: antal elever, hvis niveau ligger i cellen eller nabocellerne;
+   - uden K2: klassetrinnenes startniveauer (`seedLevel`) ± 3 celler.
+5. **Vurdering pr. prioriteret interval** (før nogen opgave skrives):
+   - antal manglende opgaver op til M;
+   - variation: læringsmål/emner i fagets domæner, ikke det samme emne gentaget;
+   - svarformat: blanding af de servérbare formater (MC, tekst, tal, rækkefølge, kategorisering);
+   - sværhedsfordeling: spredning **inden for** cellen. Den rigtige bank har kun 35 diskrete niveauer fra
+     backfill, så nye opgaver bør have kalibrerede niveauer, ikke alle cellens midtpunkt;
+   - kvalitet: samme review-proces som i dag; spærrede emner (fx død, sygdom, skilsmisse, pengeproblemer) holdes ude;
+   - læringsmål: hver opgave knyttes til et eksisterende `learning_objective`.
+6. **Ingen næsten-identiske opgaver.** `unique_question_text` fanger kun eksakte dubletter. Nye opgaver kontrolleres
+   også mod normaliseret tekst (små bogstaver, uden tegnsætning) og samme facit + samme emne. En variant med andre
+   tal eller navne tæller **ikke** som ny variation i målet M.
+
+Resultatet er en liste over (fag, celleinterval, mangel, prioritet, krav til variation). Den er grundlag for en
+senere, særskilt beslutning om opgaveproduktion.
 
 ## 5. Begrænsninger
 
