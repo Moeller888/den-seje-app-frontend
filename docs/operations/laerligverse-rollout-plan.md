@@ -29,21 +29,24 @@ Derfor gælder denne rækkefølge:
 4. **først derefter** kursusindhold;
 5. **til sidst** elevadgang.
 
-Indtil trin 6 kan alt rulles tilbage uden virkning for eleverne.
+**Rollback er ikke ens for alle trin.** Edge-deploys og M2 kan tilbageføres. M1 kan IKKE tilbageføres med almindelig
+rollback (D-383: kun fremad; den eneste vej tilbage er gendannelse fra backup, med tab af alt skrevet siden). F8-migrationen
+kan kun tilbageføres, mens ingen runde er parkeret. Før trin 6 findes ingen kursusrunder, så ingen elevs kursusarbejde
+kan gå tabt. Det gør dog ikke trinene reversible.
 
 ## Blokeringer pr. fase (behandles hver for sig, ikke som én samlet blokering)
 
 | Fase | Skal være løst før fasen | Status 2026-12-02 |
 |---|---|---|
-| **Før migrationer** (trin 2–4) | B1: frisk, verificeret databasebackup med kendt stempel, taget samme dag og før trin 2 | M4 i drift. Seneste `database = ok` 2026-12-02T08:15:14Z; seneste gendannelsestest `ok` 2026-12-01T12:45:22Z (begrænset lokal test, 78/78 tabeller). Stemplet aflæses igen umiddelbart før trin 2 |
+| **Før migrationer** (trin 2–4) | B1: backup, hvis friskhed er sat efter risikoen for datatab. M1 kan kun fortrydes ved gendannelse, og alt, eleverne skriver efter backuppen (svar, XP, mønter), går så tabt. Derfor: (a) en M4-kørsel **startet efter vinduets begyndelse** og afsluttet `ok` højst 30 min før trin 2; (b) vinduet lægges i et tidsrum med lav elevaktivitet, og antallet af skrivninger siden backuppen noteres (fx `max(created_at)` i `question_attempts`/`student_events`); (c) en bestået gendannelsestest højst 7 dage gammel. En backup fra samme kalenderdag er ikke nok i sig selv | M4 i drift. Seneste `database = ok` 2026-12-02T08:15:14Z; seneste gendannelsestest `ok` 2026-12-01T12:45:22Z (begrænset lokal test, 78/78 tabeller) |
 | | B2: trin 1 er gennemført uden afvigelser (DB0, intet kursusindhold, kendte Edge-versioner) | ikke udført; kræver GO |
 | | B3: gendannelsesvej pr. migration er kendt (se trinene: M1 kun fremad, M2 med down-script, F8 kun uden parkerede rækker) | dokumenteret her |
-| **Før Edge-deployment** (trin 3b og 5) | B4: ejerens beslutning O1 (hvordan produktionens kørende `get-next-question` bliver en kendt partner, se trin 3b) | åben |
-| | B5: gatens tørkørsel har kørt mod produktionen og vist CLI'ens rigtige JSON-format (trin 1, punkt 5) | ikke udført |
-| | B6: TB3, LÆRLIG-GUARD håndhæver gaterne (direkte `supabase functions deploy` og MCP `deploy_edge_function` af de to funktioner afvist; gateværktøjet kun byte-identisk med `origin/main`). Ejet af Automatik; to ejer-GO'er (klargøring og installation) | ikke startet. Uden TB3 er gaten kun procedurel. Ejeren kan acceptere det som restrisiko for et enkelt, overvåget deploy, men det er en eksplicit beslutning |
+| **Før Edge-deployment** (trin 3b og 5) | B4: O1. Produktionens kørende `get-next-question` er en verificeret, kendt partner (trin 3b) | **O1-b valgt** (ejer 2026-12-02); undersøgelsen er ikke udført |
+| | B5: CLI'ens rigtige JSON-format er observeret for alle tre kald og bestået gatens egen parsning (trin 1, punkt 4–5) | ikke udført |
+| | B6: TB3, LÆRLIG-GUARD håndhæver gaterne for **agenternes** kommandoer på denne maskine: direkte `supabase functions deploy` og MCP `deploy_edge_function` af de to funktioner afvises, og gateværktøjet godtages kun, hvis det er byte-identisk med main. **Ingen undtagelse for ældre gateversioner** (ejer 2026-12-02). TB3 stopper IKKE dashboard-deploys, andre maskiner eller kommandoer, ejeren kører uden for Claude Code. Dem opdager kun gatens efterkontrol, og kun bagefter. Ejet af Automatik; to ejer-GO'er (klargøring og installation) | klargøring i gang hos Automatik. Uden TB3 er gaten kun procedurel. Ejeren kan acceptere det som restrisiko for et enkelt, overvåget deploy, men det er en eksplicit beslutning |
 | | B7: Edge-kode og -konfiguration er sikret (M7) | M7 er ikke installeret. Kildekoden ligger i Git (versionerne er fastlåst); secrets og projektkonfiguration er IKKE sikret. Restrisiko, ikke blokering, så længe trin 5 kun ændrer de to funktioner og ét secret |
-| **Før flagaktivering** (secret i trin 5) | B8: F8-migrationen er anvendt og verificeret (DB3) | — |
-| | B9: F8's `process-event` kører FØR secretten tændes for F8's `get-next-question` | håndhæves af rækkefølgen i trin 5 og parreglen |
+| **Før flagaktivering** (trin 5.2) | B8: F8-migrationen er anvendt og verificeret (DB3) | — |
+| | B9: F8's `process-event` er deployet OG efterkontrolleret, før parkeringsflaget tændes og før F8's `get-next-question` deployes | håndhæves af rækkefølgen i trin 5 (5.1 → 5.2 → 5.3) og, for get-next-question, af gatens parregel. Flaget håndhæves ikke af gaten: det er en manuel kontrol i 5.2 |
 | **Før kursusindhold** (trin 6) | B10: trin 5 er efterkontrolleret; production-smoke er grøn | — |
 | | B11: indholdet er mærket korrekt (`metadata.learning_step`) og gennemgået | — |
 | **Før elevadgang** (trin 7) | B12: F8's afsluttende verifikation (grafisk kursusside, naturlig navigation, rigtige hints, mutationsforsøg) | plan afleveret 2026-12-02, ikke udført |
@@ -62,67 +65,74 @@ Hvert trin har: forudsætninger, afhængigheder, forventet resultat, stopkriteri
   ingen af delene, så frontend er inert (bevist: `answer-submission.test.mjs`).
 - **Rollback:** revert af en merge-commit (kun frontend).
 
-### Trin 1: read-only produktionstjek (ikke udført; GO: read-only produktionsforbindelse)
-Ingen skrivning. Hvert punkt har et forventet svar; **enhver afvigelse stopper planen**. Svarene gemmes i en ny fil uden for
-repoet (tidsstempel, kommando, uddrag), før trin 2 besluttes.
+### Trin 1: read-only produktionstjek (ikke udført; særskilt GO efter merge af denne plan)
+Ingen skrivning. Hvert punkt har et forventet svar; **enhver afvigelse stopper planen**.
+
+**Dataminimering:** der gemmes kun det, beslutningen kræver, i en ny fil uden for repoet: tidsstempel, kommando, exitkode,
+versionsnumre, status, manifest-hashes, tilstandsklasse, antal og ja/nej-resultater.
+- Ingen secret-værdier og ingen digests af andre secrets end dem, der sammenlignes.
+- Ingen downloadet kildekode efter manifestberegningen. Den midlertidige mappe slettes.
+- Ingen rækkedata, kun antal. Intet rå katalog: kun dets sha256 og gatens klassifikation.
+- Råsvar fra CLI'en gemmes kun i det omfang, det er nødvendigt for at vise formatet: struktur og nøgler, ikke indhold, der
+  ikke er nødvendigt.
 
 1. **Projektidentitet.**
    - `supabase/.temp/project-ref` skal være præcis `tjzbehwfagiwpwodsgwg`;
-   - `supabase projects list -o json` skal vise ref'et under ejerens organisation og det forventede navn.
+   - `supabase projects list -o json`: ref'et findes under ejerens organisation. Kun ref og navn noteres.
 
    Stop, hvis CLI'en er linket til noget andet.
-2. **Migrationsstatus.**
-   - `supabase migration list --linked` (read-only, tilladt) må hverken vise `20261120150000`, `20261123100000` eller
-     `20261124160000` som anvendt;
-   - den nyeste anvendte version noteres.
-
-   Stop, hvis en af de tre findes.
-3. **Databasekompatibilitet.**
-   - `docs/operations/h5-k1-readiness-checks.sql` køres read-only: PRE-02 skal vise "før D-383";
-   - gatens tørkørsel (punkt 5) skal klassificere databasen som **DB0**.
-
-   UNKNOWN eller en blanding stopper.
-4. **Edge-versioner og CLI-formatet for funktioner.** Gaten bruger præcis disse kald
-   (`tools/edge/gnq-deploy-preflight.mjs`, transporten), og de køres her direkte, så deres rigtige format ses:
-   - `supabase functions list --project-ref tjzbehwfagiwpwodsgwg --output-format json` noterer version, status og
-     `verify_jwt` for `get-next-question` og `process-event`. CLI 2.101.0 har både `--output-format` (text/json/stream-json)
-     og `-o` ("status variables"). Hvilket af dem der giver funktionslisten som et JSON-array, er **ikke observeret**;
-     gaten antager `--output-format json`;
-   - `supabase functions download <navn> --project-ref tjzbehwfagiwpwodsgwg --use-api --workdir <ny tom mappe>`, med den
-     tomme mappe som arbejdsmappe. Kør aldrig kommandoen i repoet, fordi den skriver `supabase/functions/<navn>`. Derefter
-     beregnes manifestet med gatens regel.
-
-   Forventet: `get-next-question` er ikke F8. UKENDT er forventet, fordi produktionens version ikke er registreret (se O1).
-5. **Gatens tørkørsel og databasekaldets faktiske JSON-format** (kun tør kørsel, uden `--execute`, fra en ren checkout af
-   main):
+2. **Migrationsstatus.** `supabase migration list --linked` (read-only, tilladt) må ikke vise `20261120150000`,
+   `20261123100000` eller `20261124160000` som anvendt. Den nyeste anvendte version noteres. Stop, hvis en af de tre findes.
+3. **Databasekompatibilitet.** `docs/operations/h5-k1-readiness-checks.sql` køres read-only: PRE-02 skal vise "før D-383".
+   Gatens klassifikation (punkt 5) skal være **DB0**; UNKNOWN eller en blanding stopper.
+4. **Edge-versioner og CLI-formatet for funktionskaldene.** Gaten bruger præcis disse kald (transporten i
+   `tools/edge/gnq-deploy-preflight.mjs`), og de køres direkte, så formatet ses. Punkt 5 når nemlig ikke frem til dem på
+   DB0.
+   - `supabase functions list --project-ref tjzbehwfagiwpwodsgwg --output-format json`: version, status og `verify_jwt`
+     for `get-next-question` og `process-event`. CLI 2.101.0 har både `--output-format` (text/json/stream-json) og `-o`
+     ("status variables"). Det er **ikke observeret**, at gatens valg (`--output-format json`) giver en liste med de felter,
+     gaten læser. Giver det ikke det, stopper planen; gaten rettes (P3, eget GO).
+   - `supabase functions download get-next-question --project-ref tjzbehwfagiwpwodsgwg --use-api --workdir <ny tom mappe>`,
+     med den tomme mappe som arbejdsmappe. Kør aldrig kommandoen i repoet, fordi den skriver `supabase/functions/<navn>`.
+     Manifestet beregnes med `tools/edge/gnq-release.mjs` (gatens regel), og mappen slettes. Det samme gentages for
+     `process-event`.
+   - **Gatens egen parsning:** strukturen af de gemte svar (felter, typer, indlejring) sammenholdes offline med det, gatens
+     transport forventer. Er der afvigelse, stopper planen. At formatet "ser rigtigt ud", er ikke nok.
+   - **Forventet:** `get-next-question`'s manifest er `1f508a84…` (runbookens række for `a7450b0f`, version 181 og senere).
+     Det er input til O1-b (trin 3b). `process-event`'s manifest noteres.
+5. **Gatens tørkørsel og databasekaldets format** (uden `--execute`, fra en ren checkout af main):
    ```
    node tools/edge/edge-deploy-gate.mjs deploy --function process-event --project-ref tjzbehwfagiwpwodsgwg --expect-candidate 1f568f6778e9f603f46ef3b4b0ef0fe724360387a7d23fbbf14b063a3da5f3a3
    ```
-   - **Forventet:** IKKE KLAR (exit 2) med `database (…): DB0`. Gaten stopper ved databasekontrollen, før den læser
-     funktionerne. Derfor observerer tørkørslen kun `db query --linked --output json` (katalog og ledger), mens punkt 4
-     observerer funktionskaldene.
-   - **gnq-gaten (`gnq-deploy-preflight.mjs`) kan ikke tørkøres fra main.** Træets `get-next-question` er F8, og gnq-gaten
-     afviser F8-klassen (exit 3), før den læser noget. Det er korrekt adfærd.
-   - **Det centrale udbytte er, at formaterne nu er observeret.** Hvert råsvar gemmes. Matcher et format ikke testenes
-     model, skal gaten fejle LUKKET (IKKE KLAR eller AFVIST), aldrig åbent. Gaten og dens tests rettes, før trin 3b (særskilt
-     GO).
-   - Også en tørkørsel mod produktionen er en produktionslæsning.
+   Kandidaten er træets egen `process-event` (KENDT), så kandidatkontrollen består, og gaten går videre til databasen.
+   Udfaldene skal skelnes præcist:
+
+   | Udfald | Betydning | Er formatet observeret? |
+   |---|---|---|
+   | `REFUSED` (exit 3) før databasen: ref, kandidat, lås | miljø- eller kandidatafvisning | **nej**. Rettes, og tørkørslen gentages |
+   | `NOT READY` (exit 2) med `database unreadable: …` | CLI-kaldet fejlede, eller svaret kunne ikke parses | **ja, og det er AFVIST.** Gaten fejlede lukket. Planen stopper; gaten rettes (P3) |
+   | `NOT READY` (exit 2), efter linjen `database (…): DB0` og med tilstandskravet DB3 | katalog og ledger er læst og parset; databasen er DB0 | **ja, og det er godkendt** for `db query`. Det er det forventede udfald |
+   | `NOT READY` med en anden tilstand end DB0, eller UNKNOWN | uventet database | stop |
+
+   gnq-gaten kan ikke tørkøres fra main: træets `get-next-question` er F8, og gnq-gaten afviser F8-klassen (exit 3), før
+   den læser noget. Det er korrekt adfærd og ikke en formatobservation. Også en tørkørsel mod produktionen er en
+   produktionslæsning.
 6. **Fail-closed-kontroller** (læser intet fra databasen):
    - samme kommando med `--project-ref` sat til et andet ref skal afvises, før noget læses;
-   - en forkert `--expect-candidate` (64 nuller) skal give AFVIST (exit 3);
+   - `--expect-candidate` med 64 nuller skal give AFVIST (exit 3);
    - en kørsel, mens den fælles låsfil findes, skal afvises.
-7. **Flagstatus.**
-   - `supabase secrets list --project-ref tjzbehwfagiwpwodsgwg -o json` viser navne og digest (sha256 af værdien);
-   - `LAERLIGVERSE_COURSE_PARKING` og alle `LAERLIGVERSE_*`-elevflag skal være FRAVÆRENDE. Hvis et findes, sammenlignes
-     digesten med sha256 af `on`;
-   - `LEVEL_ENGINE`'s digest skal svare til `v1` (gældende produktionsværdi).
+7. **Flagstatus.** `supabase secrets list --project-ref tjzbehwfagiwpwodsgwg -o json` køres, men kun navne og
+   sammenligningsresultatet noteres:
+   - findes `LAERLIGVERSE_COURSE_PARKING` eller et andet `LAERLIGVERSE_*`-secret? Forventet: nej, og stop, hvis ja;
+   - svarer `LEVEL_ENGINE`'s digest til sha256 af `v1`? Kun ja/nej noteres.
 
-   Stop ved et uventet `LAERLIGVERSE_*`-secret.
+   Øvrige secrets og digests noteres ikke.
 8. **Intet kursusindhold.** `SELECT count(*) FROM public.questions WHERE is_active AND metadata ? 'learning_step'` skal
-   være 0. Det er en tabellæsning med eget GO.
-9. **Backup-stempel.** Ops-status (Automatik ejer proceduren) viser `database = ok` med et stempel fra samme dag.
+   være 0. Kun tallet noteres. Det er en tabellæsning.
+9. **Backup.** Ops-status (Automatik ejer proceduren) aflæses for de seneste `database`-, `storage`- og
+   `verified_restore`-stempler. Selve friskhedskravet (B1) kontrolleres igen umiddelbart før trin 2, ikke her.
 
-**GO:** én read-only produktionsforbindelse til punkt 1–8 og Ops-statuslæsningen til punkt 9.
+**GO:** særskilt GO til én read-only produktionsforbindelse (punkt 1–8) og Ops-statuslæsningen (punkt 9).
 
 ### Trin 2: M1 `20261120150000` (D-383) → DB1
 - **Forudsætninger:** B1–B3; trin 1 uden afvigelser.
@@ -131,7 +141,8 @@ repoet (tidsstempel, kommando, uddrag), før trin 2 besluttes.
 - **Stopkriterier:** vagten afbryder (intet ændret, ingen ny vurdering uden ny GO); en ny fejl i produktionens Edge-logs
   inden for 15 min; production-smoke rød.
 - **Verifikation:** gatens tørkørsel klassificerer DB1; production-smoke.
-- **Rollback:** **ingen**. M1 rulles aldrig tilbage (D-383); kun fremad.
+- **Rollback:** **ingen almindelig rollback.** M1 rulles aldrig tilbage (D-383); kun fremad. Den eneste vej tilbage er
+  gendannelse fra backuppen i B1, med tab af alt skrevet siden. Derfor er B1's friskhedskrav strengest her.
 - **GO:** `apply_migration` M1 via Management API/plugin (D-110).
 
 ### Trin 3: M2 `20261123100000` (#740) → DB2
@@ -145,42 +156,68 @@ repoet (tidsstempel, kommando, uddrag), før trin 2 besluttes.
   matrixen).
 - **GO:** `apply_migration` M2.
 
-### Trin 3b: `get-next-question` bliver en kendt partner (beslutningspunkt O1)
+### Trin 3b: produktionens `get-next-question` bliver en verificeret, kendt partner (O1)
 Edge-gaten afviser at deploye F8's `process-event`, når den kørende `get-next-question` er UKENDT. Produktionens version
-er ikke registreret. Ejeren vælger én vej:
-- **O1-a: deploy #740's `get-next-question` på DB2** gennem gnq-gaten (`--expect-candidate b0e59067…`). Kandidaten skal
-  ligge committet og ren i arbejdskopien, så kørslen sker fra en ren, frakoblet checkout, hvor `get-next-question`'s graf
-  er #740's (main `634b7282`). Gaten i den checkout er den version, der fandtes dengang; det accepteres eller afvises
-  udtrykkeligt i GO'et.
-  - Efterkontrol: version +1, ACTIVE, `verify_jwt` false, kildemanifest `b0e59067…`.
-  - Rollback: til den tidligere version, da DB2 er sikker for begge.
-  - GO: deploy-GO.
-- **O1-b: registrér produktionens kørende manifest** i `tools/edge/edge-candidates.json` efter en read-only gennemgang af
-  den downloadede kilde. Det er en PR med review og ejer-GO; intet deployes.
+er ikke registreret. Trinnet ændrer intet i produktionen og kan gennemføres når som helst efter trin 1, men skal være
+afsluttet før trin 5.
+
+**Valgt: O1-b** (ejer 2026-12-02). Ukendt kode registreres ikke alene for at få gaten til at acceptere den:
+1. **Read-only:** trin 1, punkt 4, har downloadet produktionens kilde og beregnet manifestet med gatens regel.
+2. **Mod en kendt historisk version:** runbooken (`docs/operations/level-engine-rollout.md`) angiver, at produktionen kører
+   `a7450b0f`, manifest `1f508a84…`, 15 filer. Manifestet beregnes uafhængigt fra git-commit'en `a7450b0f` med
+   `tools/edge/gnq-release.mjs` (`gitReader`), og alle 15 filer sammenlignes byte for byte med den downloadede kilde. Ved
+   uoverensstemmelse vises diffen; ingen fortolkning.
+3. **Mod kompatibilitetsbeviserne:** `a7450b0f` er produktionsversionen i rollback-matrixen (alle DB0–DB3-celler og
+   scenarie 4, roll-forward). CI-jobbet `rollback-matrix (fase L)` henter netop den commit. Beviserne gælder kun, hvis
+   punkt 2 giver identitet.
+4. **Registrering, kun ved identitet:** en PR tilføjer manifestet `1f508a84…` som klassen "før D-383" i
+   `tools/edge/edge-candidates.json`. Testen skal verificere indgangen fra git-commit'en (eller en selvstændig fixture som
+   for `634b7282`), ikke fra produktionen. Det er en ændring af registret og dermed en ny TB3-guardversion (B6). Kræver
+   review og ejer-GO.
+
+**Hvis O1-b ikke kan gennemføres forsvarligt** (manifestet afviger, eller kilden kan ikke hentes), stopper planen her. Der
+afleveres så en alternativ plan for #740 gennem den nuværende, betroede gate. Den kan ikke være O1-a i sin gamle form:
+- `tools/edge/gnq-deploy-preflight.mjs` findes **ikke** i `634b7282` (verificeret 2026-12-02); den kom med #743
+  (`51ae121b`), hvor `get-next-question`'s graf stadig er #740's;
+- TB3 tillader ingen ældre gateversion (ejer 2026-12-02).
+
+En alternativ plan skal derfor bruge gateværktøjerne fra main med #740's kandidat, og den vej er ikke undersøgt.
 
 Uden O1 stopper trin 5 med IKKE KLAR. Det er korrekt adfærd, ikke en fejl.
 
 ### Trin 4: F8 `20261124160000` (D-384) → DB3
-- **Forudsætninger:** trin 3 verificeret; O1 besluttet (og O1-a udført i trin 3b, hvis den er valgt).
+- **Forudsætninger:** trin 3 verificeret; trin 3b afsluttet (produktionens `get-next-question` er en verificeret, kendt
+  partner), så trin 5 kan følge uden et ophold på DB3 med ukendt partner.
 - **Afhængigheder:** med en ældre Edge og ingen parkerede rækker er DB3 = DB2 (bevist, scenarie 1 og 2). Elevernes
   tabel-UPDATE erstattes af kolonnerettigheder, som virker uændret.
 - **Forventet resultat:** gaten klassificerer DB3 inkl. F8's kolonner, CHECKs, indekser, trigger og RPC-rettigheder.
 - **Stopkriterier:** vagten afbryder (D-383's kroppe er ikke præcise); låsetid på `idx_one_open_question`
   (`lock_timeout = 5s`); production-smoke rød.
 - **Verifikation:** gaten: DB3; PRE-02 F8-sættet; production-smoke.
-- **Rollback:** migrationens filhoved, **kun mens ingen række er parkeret**. Der er ingen, før trin 5, fordi kun F8's
+- **Rollback:** migrationens filhoved, **kun mens ingen række er parkeret**. Der er ingen, før trin 5.3, fordi kun F8's
   `get-next-question` med secretten parkerer.
 - **GO:** `apply_migration` F8.
 
-### Trin 5: secret `LAERLIGVERSE_COURSE_PARKING=on`, F8's `process-event`, derefter F8's `get-next-question`
-Rækkefølgen inden for trinnet er bindende. Den er en del af B9 og håndhæves af gatens parregel:
-1. **`process-event` F8** gennem `tools/edge/edge-deploy-gate.mjs deploy --function process-event --expect-candidate
-   1f568f67… --execute --record <ny fil>`.
-   - Den læser `activation_no` (findes på DB3). Uden parkerede runder er alle rækker 0, så alle svar accepteres som i dag.
-   - Efterkontrol: version +1, ACTIVE, kilde = kandidat, og `get-next-question` er uændret.
-2. **Secret** `LAERLIGVERSE_COURSE_PARKING=on`. Den er inert, indtil F8's `get-next-question` kører; verificeres med
-   digest.
-3. **`get-next-question` F8** gennem `edge-deploy-gate.mjs deploy --function get-next-question --expect-candidate
+### Trin 5: F8's `process-event` (verificeret) → parkeringsflaget → F8's `get-next-question`
+Rækkefølgen er bindende (B9). Hvert delskridt skal være efterkontrolleret, før det næste begynder:
+1. **5.1 `process-event` F8** gennem `tools/edge/edge-deploy-gate.mjs deploy --function process-event --expect-candidate
+   1f568f67… --execute --record <ny fil>`. Partneren er produktionens `get-next-question` (kendt efter trin 3b).
+   - Med flaget slukket opfører den sig præcis som før D-384: intet aktiveringstjek, og `activation_no` læses ikke
+     (`process-event/round-activation.ts`).
+   - Efterkontrol (gaten): version +1, ACTIVE, kilde = kandidat, og `get-next-question` er uændret.
+   - Derudover: production-smoke er grøn, og der er ingen nye 5xx i `process-event`'s logs.
+2. **5.2 parkeringsflaget** `LAERLIGVERSE_COURSE_PARKING=on`, først når 5.1 er efterkontrolleret.
+   - Flaget er **ikke** inert. Det slår F8's aktiveringstjek til i `process-event`, som nu læser `activation_no` og sender
+     det til triggeren.
+   - Uden parkerede runder er alle rækker 0, og et svar uden nummer accepteres på række 0, så alle svar accepteres som i
+     dag.
+   - Produktionens `get-next-question` læser ikke flaget; først F8's `get-next-question` (5.3) parkerer.
+   - **Efterkontrol for 5.2:** production-smoke er grøn (svar registreres og betales), og der er ingen nye `409
+     stale_activation` eller 5xx i `process-event`'s logs.
+   - Gaten ser ikke secrets, så rækkefølgen her er en manuel kontrol. Flaget verificeres som i trin 1, punkt 7 (kun ja/nej
+     for sha256 af `on`).
+   - **Rollback for 5.2:** fjern secretten. `process-event` er så igen som før D-384.
+3. **5.3 `get-next-question` F8** gennem `edge-deploy-gate.mjs deploy --function get-next-question --expect-candidate
    107ce90a… --execute --record <ny fil>`.
    - Gaten afviser, medmindre den kørende `process-event` er F8.
    - Efterkontrol som ovenfor, og `process-event` er uændret.
@@ -221,14 +258,26 @@ legacy-vejen, som produktionen bruger. H5's `_v2`-vej kan først køres ende til
 ## Hvad gaterne ikke ser (og hvem der kontrollerer det)
 - **Secretten og Lærligvers-flagene:** trin 1, punkt 7 og efterkontrollen i trin 5 (digest).
 - **Rækker** (kursusindhold og parkerede runder): trin 1, punkt 8 og tællingen før en tilbageførsel.
-- **Deploys fra dashboard eller andre maskiner:** ses kun bagefter af efterkontrollen. Det håndhæves først med TB3 (B6),
-  og kun for agenter.
-- **Edge-secrets og projektkonfiguration:** de sikres ikke af backup i dag (M7 er ikke installeret). Værdierne noteres som
-  digest i trin 1.
+- **Deploys fra dashboard, andre maskiner eller ejerens egne kommandoer uden for Claude Code:** ses kun bagefter af
+  efterkontrollen. TB3 (B6) ændrer ikke det. TB3 er en lokal guard for agenternes kommandoer på denne maskine. Den
+  forhindrer agenterne i at gå uden om gaten, men stopper ikke andre veje. De styres kun af adgangen til Supabase-kontoen.
+- **Edge-secrets og projektkonfiguration:** de sikres ikke af backup i dag (M7 er ikke installeret). Trin 1 noterer kun,
+  om de relevante secrets findes, og om de sammenlignede værdier stemmer (ja/nej).
 
 ## Samlet: hvorfor denne rækkefølge er sikrere end færre trin
 - **Migrationerne:** de tre kan ikke slås sammen, fordi hver har sin egen gennemgåede vagt. De kan dog anvendes i ét
   vedligeholdelsesvindue, fordi den gamle Edge er sikker på DB1, DB2 og DB3 uden kursusindhold.
 - **Edge før migration er altid usikker:** DB0 giver datatab, og F8-flaget før F8-migrationen giver 500 på alt. Gaterne
   håndhæver den ene vej.
-- **Kursusindhold og elevadgang kommer sidst,** så alle tilstande før dem har en tabsfri tilbageførsel.
+- **Kursusindhold og elevadgang kommer sidst,** så ingen elevs kursusarbejde kan gå tabt ved en tilbageførsel før trin 6.
+  Det gør ikke alle trin reversible: M1 kan kun fortrydes ved gendannelse fra backup (B1).
+
+## Forholdet til PR #688 (draft, `docs/laerligverse/produktionsplan.md` og `belonningsmodel-v2.md`)
+- **Erstattet her:** #688's rækkefølge for de dengang åbne Lærligverset-PR'er (#652 → … → #664) og den del af P1–P12, der
+  handler om D-383, kandidatfiltrering, F8, gaterne og tilbageførsel. De PR'er er enten merget eller afløst, og den
+  gældende rækkefølge står i denne fil.
+- **IKKE erstattet:**
+  - P-trinene for K1 og H5, som fortsat er parkeret (se afsnittet K1 og H5 og `docs/operations/h5-k1-readiness-checks.sql`);
+  - forslaget til belønningsmodel v2 (model 3b), som er en åben ejerbeslutning og hører til belønningssporet (#657 er NO-GO).
+- **Forslag:** #688 lukkes, når ejeren har besluttet, hvor belønningsforslaget skal ligge, så forslaget ikke går tabt.
+  Lukningen er en ejerhandling.
