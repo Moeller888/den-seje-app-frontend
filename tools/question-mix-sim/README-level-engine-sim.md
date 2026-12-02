@@ -12,12 +12,18 @@ beregningsfunktioner og bruger hverken database eller netværk.
 ```
 node tools/question-mix-sim/level-engine-sim.mjs --suite smoke                                   # ~2 s
 node tools/question-mix-sim/level-engine-sim.mjs --suite baseline --pupils 100 --length 500 --out <dir>
-node tools/question-mix-sim/level-engine-sim.mjs --suite models|banks|sensitivity|holdout --pupils 50 --length 500 --out <dir>
-node tools/question-mix-sim/level-engine-report.mjs <dir> <rapportmappe>                         # tables.md + curves.html
+node tools/question-mix-sim/level-engine-sim.mjs --suite models|banks --pupils 50 --length 500 --out <dir>
+node tools/question-mix-sim/level-engine-sim.mjs --suite sensitivity --pupils 30 --length 500 --out <dir>
+node tools/question-mix-sim/level-engine-sim.mjs --suite f1|banksize|holdout --pupils 30 --length 1000 --out <dir>
+node tools/question-mix-sim/level-engine-report.mjs <dir> <rapportmappe>                         # tables.md + curves.html + counts.json
 node --test tests/unit/level-engine-sim.test.mjs                                                 # invarianter + negative kontroller
+node --test tests/unit/level-engine-sim-sql-parity.test.mjs                                      # svar-for-svar mod den rigtige SQL (PGlite)
+node --test tests/unit/level-engine-sim-policies.test.mjs                                        # politikker A–D, real+N, stime, cache
+node --test tests/unit/level-engine-f1-check.test.mjs                                            # den klargjorte produktionskontrol på syntetiske data
 ```
 
-Ukendte eller ufuldstændige flag giver exit 64. Samme argumenter giver byte-identisk output. Den eksisterende
+Ukendte eller ufuldstændige flag giver exit 64. Samme argumenter giver byte-identisk output. Med `--out` gemmes
+hver konfiguration som `<suite>.part-NNN.json`, så en afbrudt kørsel genoptages uden at regne færdige konfigurationer om. Den eksisterende
 `sim.mjs` (formatblandingen) er uændret og køres som før.
 
 ## 2. Arkitektur og genbrug
@@ -126,6 +132,43 @@ Se `METRIC_DEFS` i koden og indledningen i den genererede `tables.md`. e(t) = (n
 - fire negative kontroller.
 
 **Pædagogiske mål** (hvor hurtigt der "bør" konvergeres, hvilken succesrate der er "rigtig") er **ikke** CI-grænser. De er ejerbeslutninger.
+
+## 4a. F1/F3-eksperimenter (runden 2026-12-02, kun i simulatoren)
+
+Alternativerne er fastlagt i koden (`POLICIES`, `ALTERNATIVES`), før kørslerne blev startet. Holdout-kørslen (seeds S2, andre svarmodeller og banker) kører **alle** alternativer, så intet bliver plukket bagefter.
+
+| Politik | Hvad den gør |
+|---|---|
+| baseline (v1) | Produktionsmotoren, importeret uændret. |
+| A nær | Hvis den nærmeste NYE opgave ligger mere end `near` celler fra niveauet, serveres i stedet en allerede besvaret, automatisk bedømt opgave inden for `near` celler. Den skal være vist for mindst `gap` svar siden. Den nærmeste vælges først, derefter den ældste. |
+| B maks. afstand | Som A, men gentagelsen må ligge i enhver afstand (den nærmeste først). En fjern ny opgave serveres kun, når ingen gentagelse er tilladt. Ingen blokering er permanent. |
+| C beskyttelse | Udvælgelsen er uændret. Svar på opgaver mere end `foldFar` celler fra niveauet flytter ikke niveauet. |
+| D kombineret | A + C. |
+| R2: … + gentagelser foldes | **Runde 2, tilføjet efter runde 1.** Runde 1 viste, at gentagelser, der ikke foldes, fryser niveauet. Kandidaten skal derfor bestå holdout, også med hukommelsesmodellen. |
+
+Gentagelse modelleres **ikke** som læring. `memory` er en eksplicit hypotetisk model: en opgave, der tidligere er besvaret rigtigt, får P(rigtig) løftet til P + memory·(1 − P). Den er slået fra som standard og bruges kun i holdout til at stressteste R2-kandidaterne. Den tester, om en gætter eller en svag elev kan "huske sig op".
+
+`real+N` er den rigtige bankform, hvor hver af de 35 celler er fyldt op til mindst N syntetiske MC-opgaver. Den besvarer spørgsmålet: kan mere indhold alene forhindre F1?
+
+F3-trinregler: base, min, ned-faktor, aftagning og `streak` (trinnet fordobles, når de seneste `streak` foldede svar er ens).
+
+Ekstra målepunkter (fastlagt før kørslerne):
+- ekstremt svær (> θ75 + 3 celler);
+- gentagelsesafstand (middel/min) og andel nye opgaver;
+- abs(e50) (afstand til θ i stedet for θ75);
+- andel foldede svar, der springes over;
+- checkpoints ved 200/500/1000 svar (kollaps, abs(e), andel passende og ekstremt svære i de sidste 100 svar);
+- gætterens serverede opgaveniveau.
+
+## 4b. Klargjort produktionskontrol (IKKE kørt)
+
+`f1-production-check.sql` indeholder fire skrivebeskyttede, aggregerede SELECT-sætninger. De returnerer ingen elev-id'er eller fritekst og undertrykker grupper under 5 elever:
+- K1: opgaver pr. fag og celle;
+- K2: elever pr. svarhistorik og niveau;
+- K3: afstanden mellem niveau og serveret opgave pr. svarnummer;
+- K4: ubrugte opgaver inden for ±1 celle hos elever med mindst 150 svar.
+
+De er verificeret i PGlite på syntetiske data i `tests/unit/level-engine-f1-check.test.mjs`. Kørsel mod produktionen kræver særskilt ejer-GO og må aldrig ske via en underagent.
 
 ## 5. Begrænsninger
 

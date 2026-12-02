@@ -3,8 +3,8 @@
 // resources, opens locally).
 //
 // Usage:  node tools/question-mix-sim/level-engine-report.mjs <results-dir> <out-dir>
-//   reads <results-dir>/{baseline,models,banks,sensitivity,holdout}.json (whichever exist)
-//   writes <out-dir>/tables.md and <out-dir>/curves.html
+//   reads <results-dir>/{baseline,models,banks,sensitivity,f1,banksize,holdout}.json (whichever exist)
+//   writes <out-dir>/tables.md, <out-dir>/curves.html and <out-dir>/counts.json
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { PROFILES, METRIC_DEFS, MODELS } from "./level-engine-sim.mjs";
 
@@ -57,8 +57,57 @@ const compact = (title, doc) => {
 };
 compact("Alternative svarmodeller", load("models"));
 compact("Opgavebanker", load("banks"));
-compact("Parameterfølsomhed (seeds S1)", load("sensitivity"));
-compact("Kontrol på nye seeds og scenarier (S2)", load("holdout"));
+
+// ── F1/F3 round (2026-12-02): one row per configuration, means over the non-guesser profiles ───────
+const avg = (xs) => { const v = xs.filter((x) => typeof x === "number" && Number.isFinite(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+const nonGuess = (r) => Object.entries(r.profiles).filter(([k]) => k !== "E").map(([, p]) => p);
+const cp = (r, T, k) => avg(nonGuess(r).map((p) => p.checkpoints?.[T]?.[k]));
+const policyTable = (doc) => table(["konfiguration", "kollaps", "abs(e) median", "A stærk abs(e)", "B udfordret abs(e)", "passende", "ekstremt svær", "nye opgaver", "gent.-afstand middel / min",
+  "kollaps @200 / @500 / @1000", "passende sidste 100 @1000", "E gætter: slut median / maks. stigning p90 / serveret niveau middel"],
+  doc.runs.map((r) => { const ps = nonGuess(r), e = r.profiles.E ?? {};
+    return [r.label, avg(ps.map((p) => p.collapsedToFloor)), avg(ps.map((p) => p.absErrMedian)), r.profiles.A?.absErrMedian, r.profiles.B?.absErrMedian,
+      avg(ps.map((p) => p.fit)), avg(ps.map((p) => p.extremeHard)), avg(ps.map((p) => p.newShare)),
+      `${fmt(avg(ps.map((p) => p.repeatGapMean)))} / ${fmt(Math.min(...ps.map((p) => p.repeatGapMin ?? Infinity)) === Infinity ? null : Math.min(...ps.map((p) => p.repeatGapMin ?? Infinity)))}`,
+      `${fmt(cp(r, 200, "collapsed"))} / ${fmt(cp(r, 500, "collapsed"))} / ${fmt(cp(r, 1000, "collapsed"))}`, cp(r, 1000, "fitLast100"),
+      `${fmt(e.finalMedian)} / ${fmt(e.maxGainP90)} / ${fmt(e.servedLevelMean)}`]; }));
+const f1 = load("f1");
+if (f1) md.push(`## F1-alternativer (seeds S1) — ${f1.runs.length} konfigurationer, ${f1.pupils} elever/profil, ${f1.length} svar`, "",
+  "Middel over profilerne A, B, C, D, F, G, H (gætteren E vises for sig). \"kollaps\" = andel elever på niveau ≤ 143 ved slut, mens θ75 ≥ 1.000.", "", policyTable(f1), "");
+const bs = load("banksize");
+if (bs) md.push(`## Bankstørrelse: indhold alene vs. motorændring — ${bs.runs.length} konfigurationer`, "", "real+N = den rigtige bankform, hver af de 35 celler fyldt op til mindst N opgaver.", "", policyTable(bs), "");
+const sens = load("sensitivity");
+if (sens) {
+  md.push(`## F3 / trinregel-følsomhed (seeds S1) — ${sens.runs.length} konfigurationer, ${sens.pupils} elever/profil, ${sens.length} svar`, "",
+    table(["konfiguration", "konv. median (A/B/C/H)", "aldrig konv. (middel)", "abs(e) median (middel)", "udsving (middel)", "store fald/elev (middel)", "H sen fremgang: genfinding median / aldrig", "G retur: genfinding median / aldrig", "D tilbagegang: abs(e) under ændring", "kollaps", "E slut median / maks. stigning p90"],
+      sens.runs.map((r) => { const p = r.profiles, ps = nonGuess(r);
+        return [r.label, ["A", "B", "C", "H"].map((k) => fmt(p[k]?.convMedian)).join(" / "), avg(ps.map((x) => x.neverConverged)), avg(ps.map((x) => x.absErrMedian)), avg(ps.map((x) => x.swingCells)), avg(ps.map((x) => x.bigDropsPerPupil)),
+          `${fmt(p.H?.recoverMedian)} / ${fmt(p.H?.neverRecovered)}`, `${fmt(p.G?.recoverMedian)} / ${fmt(p.G?.neverRecovered)}`, p.D?.lagDuringChange, avg(ps.map((x) => x.collapsedToFloor)),
+          `${fmt(p.E?.finalMedian)} / ${fmt(p.E?.maxGainP90)}`]; })), "");
+  const starts = sens.runs.filter((r) => r.profiles.A?.byStart);
+  if (starts.length) {
+    const keys = Object.keys(starts[0].profiles.A.byStart);
+    md.push("F3 pr. startniveau, profil A (fagligt stærk): konvergens median / andel aldrig", "",
+      table(["konfiguration", ...keys.map((k) => `${k} (start ${starts[0].profiles.A.byStart[k].seed})`)],
+        starts.map((r) => [r.label, ...keys.map((k) => `${fmt(r.profiles.A.byStart[k].convMedian)} / ${fmt(r.profiles.A.byStart[k].neverConverged)}`)])), "");
+  }
+}
+const ho = load("holdout");
+if (ho) {
+  const pol = { ...ho, runs: ho.runs.filter((r) => !r.config.params) };
+  const par = ho.runs.filter((r) => r.config.params);
+  md.push(`## Kontrol på nye seeds (S2), andre svarmodeller og banker — ${ho.runs.length} konfigurationer`, "", "F1-politikker:", "", policyTable(pol), "");
+  if (par.length) md.push("F3-kandidater:", "", table(["konfiguration", "konv. median (A/B/C/H)", "aldrig konv. (middel)", "abs(e) median (middel)", "udsving (middel)", "store fald/elev", "E slut median / maks. stigning p90"],
+    par.map((r) => { const p = r.profiles, ps = nonGuess(r); return [r.label, ["A", "B", "C", "H"].map((k) => fmt(p[k]?.convMedian)).join(" / "), avg(ps.map((x) => x.neverConverged)),
+      avg(ps.map((x) => x.absErrMedian)), avg(ps.map((x) => x.swingCells)), avg(ps.map((x) => x.bigDropsPerPupil)), `${fmt(p.E?.finalMedian)} / ${fmt(p.E?.maxGainP90)}`]; })), "");
+}
+
+// Machine-readable counts: every configuration once (a suite's runs are disjoint; cached parts are the same runs).
+const counts = { suites: {}, totalPupils: 0, totalAnswers: 0 };
+for (const n of ["smoke", "baseline", "models", "banks", "sensitivity", "f1", "banksize", "holdout"]) {
+  const d = load(n); if (!d) continue;
+  const c = { configs: d.runs.length, pupils: d.runs.reduce((a, r) => a + r.totalPupils, 0), answers: d.runs.reduce((a, r) => a + r.totalAnswers, 0), simVersion: d.simVersion };
+  counts.suites[n] = c; counts.totalPupils += c.pupils; counts.totalAnswers += c.answers;
+}
 mkdirSync(outDir, { recursive: true });
 writeFileSync(`${outDir}/tables.md`, `# Niveaumotor v1 — simulatortabeller (genereret)\n\nGenereret af \`level-engine-report.mjs\` fra JSON-resultaterne. Ikke redigér i hånden.\n\n${md.join("\n")}\n`);
 
@@ -97,4 +146,5 @@ ${sections}
 </body></html>
 `);
 }
-process.stdout.write(`wrote ${outDir}/tables.md${base ? " and curves.html" : ""}\n`);
+writeFileSync(`${outDir}/counts.json`, JSON.stringify(counts, null, 1) + "\n");
+process.stdout.write(`wrote ${outDir}/tables.md, counts.json${base ? " and curves.html" : ""}\n`);
