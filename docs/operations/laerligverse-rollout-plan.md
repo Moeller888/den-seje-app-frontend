@@ -38,7 +38,7 @@ kan gå tabt. Det gør dog ikke trinene reversible.
 
 | Fase | Skal være løst før fasen | Status 2026-12-02 |
 |---|---|---|
-| **Før migrationer** (trin 2–4) | B1: backup, hvis friskhed er sat efter risikoen for datatab. M1 kan kun fortrydes ved gendannelse, og alt, eleverne skriver efter backuppen (svar, XP, mønter), går så tabt. Derfor: (a) en M4-kørsel **startet efter vinduets begyndelse** og afsluttet `ok` højst 30 min før trin 2; (b) vinduet lægges i et tidsrum med lav elevaktivitet, og antallet af skrivninger siden backuppen noteres (fx `max(created_at)` i `question_attempts`/`student_events`); (c) en bestået gendannelsestest højst 7 dage gammel. En backup fra samme kalenderdag er ikke nok i sig selv | M4 i drift. Seneste `database = ok` 2026-12-02T08:15:14Z; seneste gendannelsestest `ok` 2026-12-01T12:45:22Z (begrænset lokal test, 78/78 tabeller) |
+| **Før migrationer** (trin 2–4) | B1: backup, hvis friskhed er sat efter risikoen for datatab. M1 kan kun fortrydes ved gendannelse, og alt, eleverne skriver efter backuppen (svar, XP, mønter), går så tabt. Kravet har tre dele, se "B1 i detaljer" nedenfor: (a) backuppens **konsistente snapshot-tidspunkt** er kendt og ligger efter vinduets begyndelse; (b) **omfanget af skrivninger efter snapshot** er talt, umiddelbart før trin 2, og ligger under den accepterede grænse; (c) en bestået gendannelsestest højst 7 dage gammel. En backup fra samme kalenderdag er ikke nok i sig selv | M4 i drift. Seneste `database = ok` 2026-12-02T08:15:14Z; seneste gendannelsestest `ok` 2026-12-01T12:45:22Z (begrænset lokal test, 78/78 tabeller) |
 | | B2: trin 1 er gennemført uden afvigelser (DB0, intet kursusindhold, kendte Edge-versioner) | ikke udført; kræver GO |
 | | B3: gendannelsesvej pr. migration er kendt (se trinene: M1 kun fremad, M2 med down-script, F8 kun uden parkerede rækker) | dokumenteret her |
 | **Før Edge-deployment** (trin 3b og 5) | B4: O1. Produktionens kørende `get-next-question` er en verificeret, kendt partner (trin 3b) | **O1-b valgt** (ejer 2026-12-02); undersøgelsen er ikke udført |
@@ -53,6 +53,29 @@ kan gå tabt. Det gør dog ikke trinene reversible.
 | | B12a: **Lærligvers-værtens bro sender ikke `activation_no`** og kender ikke `round_parked`/`stale_activation` (`laerligverse/host/bridge/laerlig-service.js` `submit`; kilde `adventure-engine/packages/learning-bridge`). Efter parkering og genoptagelse afviser F8's `process-event` derfor hvert svar fra værten (409 `stale_activation`), og eleven kan ikke færdiggøre den genoptagne kursusopgave. Ingen virkning i trin 1–6 (flagene er slukket, værten er ikke deployet) | **fund 2026-12-02, statisk påvist.** Rettelsen er produktionskode, kræver særskilt GO og berører Automatiks T1-begrænsning |
 | | B13: nødstoppet er øvet på en kopi, og tabet ved nødstop er accepteret (ubesvarede parkerede runder slettes) | ikke udført |
 | | B14: ekstern backup (M6) | ikke installeret; venter på hardware og ejer-GO |
+
+### B1 i detaljer: backuppens snapshot og det potentielle datatab
+M1 kan kun fortrydes ved gendannelse. Alt, eleverne skriver efter backuppens snapshot, går så tabt. Derfor måles tabet
+konkret:
+1. **Snapshot-tidspunktet.** `pg_dump` læser databasen i ét konsistent snapshot, der tages, når dumpet starter. Det er
+   altså ikke tidspunktet for "ok" i Ops-status. Fra Ops-status/backupmanifestet aflæses dumpets **starttidspunkt**
+   (stemplet, fx `20261202T081336Z`) og sluttidspunkt (`database = ok` …).
+   - At stemplet er dumpets start, og at dumpet kører som én transaktion, skal **bekræftes af Automatik** ud fra M4-kittets
+     kode og log. Indtil da regnes konservativt med starttidspunktet.
+2. **Skrivninger efter snapshot.** Read-only antal pr. elevtabel med et servertidsstempel efter snapshot-tidspunktet T
+   (kun antal, ingen rækker):
+   - `question_instances`: `created_at > T` og `answered_at > T` (nye runder og svar);
+   - `student_events`: `created_at > T`; `daily_login_rewards`: `claimed_at > T`; `user_items`: `created_at > T`;
+   - `student_progress`: `updated_at > T`; `student_subject_level`: `updated_at > T` (XP, mønter og niveau).
+
+   Tidsstemplerne sættes af databasen (`now()`). En tabel uden tidsstempel kan ikke tælles, og det noteres som en
+   begrænsning.
+3. **Accepteret grænse.** Ejeren fastsætter grænsen før vinduet. Anbefaling: **0 svar og 0 belønninger** efter T.
+   - Vinduet lægges uden for skoletid, og en ny M4-kørsel startes i vinduet.
+   - Er antallet over grænsen, tages en ny backup, før trin 2 begynder.
+4. **Efter trin 2** gentages tællingen, så det faktiske tab ved en eventuel gendannelse er kendt og noteret.
+
+Tællingerne er produktionslæsninger med eget GO (sammen med trin 1's GO).
 
 ## Trinene
 
@@ -217,7 +240,16 @@ Rækkefølgen er bindende (B9). Hvert delskridt skal være efterkontrolleret, f�
      stale_activation` eller 5xx i `process-event`'s logs.
    - Gaten ser ikke secrets, så rækkefølgen her er en manuel kontrol. Flaget verificeres som i trin 1, punkt 7 (kun ja/nej
      for sha256 af `on`).
-   - **Rollback for 5.2:** fjern secretten. `process-event` er så igen som før D-384.
+   - **Rollback for 5.2** (at fjerne secretten) er kun erklæret sikker under konkrete dataforudsætninger, der tjekkes
+     read-only lige før:
+     - `count(*) WHERE parked_at IS NOT NULL` = 0. Uden flaget kan en parkeret runde ikke genoptages; den ligger fast
+       (`next_review_at = infinity`);
+     - `count(*) WHERE activation_no > 0` = 0. En genoptaget runde, hvis nummer stadig er i en fane, mister ellers sin
+       beskyttelse mod forældede svar, fordi tjekket slås fra.
+
+     Før 5.3 er begge 0 pr. konstruktion: kun F8's `get-next-question` med flaget parkerer og genoptager. Efter 5.3 og
+     især efter trin 7 er de **ikke** 0, og så er fjernelse af flaget ikke en sikker rollback. Den sikre tilstand er da
+     sikkerhedsversionen (F8 med flaget TIL og Lærligvers-flagene fra), se trin 7.
 3. **5.3 `get-next-question` F8** gennem `edge-deploy-gate.mjs deploy --function get-next-question --expect-candidate
    107ce90a… --execute --record <ny fil>`.
    - Gaten afviser, medmindre den kørende `process-event` er F8.
@@ -231,8 +263,8 @@ Ellers gælder for trinnet:
 - **Rollback:**
   - indtil trin 6 må `process-event` og `get-next-question` gå tilbage til de foregående versioner, kun i omvendt
     rækkefølge (gnq først) og kun så længe der ingen parkerede rækker og intet kursusindhold er;
-  - gaten afviser ældre kandidater på DB3, så det er en bevidst ejerbeslutning efter trin 1, punkt 8, og en tælling af
-    `parked_at IS NOT NULL` = 0.
+  - gaten afviser ældre kandidater på DB3, så det er en bevidst ejerbeslutning efter trin 1, punkt 8, og read-only
+    tællinger, der begge skal være 0: `parked_at IS NOT NULL` og `activation_no > 0`.
 - **GO:** deploy-GO pr. funktion og secrets-GO (tre handlinger).
 
 ### Trin 6: kursusindhold aktiveres (stadig ingen elevadgang)
