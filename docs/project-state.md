@@ -752,6 +752,7 @@ from Master; method/schema/gates locked; spec `docs/164k-anchor-mask-extraction-
 - TD-5: Local prod-data snapshot `backups/…` kept out of repo (no `.gitignore` yet).
 - TD-6: Flat-SVG C2 asset set is **superseded** by the Hybrid Raster pipeline (kept
   for rollback during transition; remove once raster ships).
+- TD-7 (D-389, åben 2026-12-02): Edge-funktionen `buy-item` oversætter ikke `requires_northstar`. Den svarer HTTP 500 »Purchase failed« i stedet for en forklarende besked, når en elev på dagens figur køber Nattekappe uden om butikken. Butikken tilbyder aldrig det køb, og databasen afviser det korrekt. Rettelsen kræver ændring og deploy af `buy-item` med særskilt ejergodkendelse. Se [decisions/D-389.md](./decisions/D-389.md).
 
 ## Next Recommended Section
 **164L — Anchor + MVP mask extraction tooling** (the method is locked by **D-041 / 164K**).
