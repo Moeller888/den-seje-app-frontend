@@ -69,3 +69,93 @@ Ved pilotens skala er det millisekunder. Timeout er 5 s pr. sætning, låse-time
 - **K1** er grundlaget for at finde tynde niveauintervaller pr. fag. Metoden står i `../../README-level-engine-sim.md` §4c.
 - Resultatet er aggregeret og siger intet om enkelte elever. Et lavt niveau kan også være korrekt for en elev, der
   faktisk har svært ved faget.
+
+## Trin 1: præcis ejerprocedure (K0a → K0b → K1). Godkendt til klargøring 2026-12-03
+
+Ejeren udfører selv alle trin i Supabase SQL-editoren. Ingen underagent og ingen automatisering. K2–K4 er IKKE med.
+
+**Trin 0: hash umiddelbart før.** Kør i et terminalvindue:
+
+```
+cd C:/lw/level-sim
+sha256sum tools/question-mix-sim/f1-production-check.sql
+```
+
+Forventet: `866555fcb098260e77df0fa399b175e825130b6c1663fb0db973699907133b2f`. Ved afvigelse: STOP.
+
+Hver blok nedenfor er sin egen kørsel: indsæt hele blokken og kør den. Blokkene er kopieret uændret fra filen;
+kun rammen er lagt omkring.
+
+**Trin 1: K0a (er rammen håndhævet?)**
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SET LOCAL lock_timeout = '1s';
+SELECT current_setting('transaction_read_only') AS read_only,
+       current_setting('statement_timeout') AS statement_timeout;
+ROLLBACK;
+```
+
+Forventet: én række med `read_only = on` og `statement_timeout = 5s`. **STOP**, hvis rækken ikke vises, hvis
+`read_only` er `off`, eller hvis editoren viser en advarsel om, at der allerede er en transaktion i gang. Så er
+rammen ikke håndhævet af editoren, og der skal ikke improviseres en anden ramme.
+
+**Trin 2: K0b (skema-preflight).** Køres kun, hvis trin 1 bestod.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SET LOCAL lock_timeout = '1s';
+SELECT r.table_name, r.column_name
+FROM (VALUES
+  ('questions', 'id'), ('questions', 'is_active'), ('questions', 'learning_objective'), ('questions', 'difficulty_level'),
+  ('questions', 'answer_format'), ('questions', 'answer_type'), ('questions', 'content'),
+  ('question_instances', 'id'), ('question_instances', 'student_id'), ('question_instances', 'question_id'),
+  ('student_subject_level', 'student_id'), ('student_subject_level', 'subject'), ('student_subject_level', 'level'),
+  ('student_subject_level', 'answered'),
+  ('student_level_fold_log', 'question_instance_id'), ('student_level_fold_log', 'student_id'),
+  ('student_level_fold_log', 'subject'), ('student_level_fold_log', 'was_correct'),
+  ('student_level_fold_log', 'level_before'), ('student_level_fold_log', 'folded_at'),
+  ('profiles', 'id'), ('profiles', 'active_domains')
+) AS r(table_name, column_name)
+LEFT JOIN information_schema.columns c
+  ON c.table_schema = 'public' AND c.table_name = r.table_name AND c.column_name = r.column_name
+WHERE c.column_name IS NULL
+ORDER BY 1, 2;
+ROLLBACK;
+```
+
+Forventet: **0 rækker**. Returneres blot én række (en manglende kolonne): **STOP**. K1 køres ikke, og resultatet
+rapporteres.
+
+**Trin 3: K1 (opgavebankens sammensætning).** Køres kun, hvis trin 1 og 2 bestod.
+
+```sql
+BEGIN READ ONLY;
+SET LOCAL statement_timeout = '5s';
+SET LOCAL lock_timeout = '1s';
+SELECT
+  CASE WHEN q.learning_objective = 'english' THEN 'engelsk'
+       WHEN q.learning_objective = 'danish' THEN 'dansk'
+       WHEN q.learning_objective IN ('prehistoric_denmark', 'vikings', 'middle_ages', 'reformation_monarchy', 'enlightenment',
+         'revolutions_democracy', 'industrialisation', 'world_war_1', 'world_war_2', 'cold_war', 'democracy_power') THEN 'historie'
+       ELSE 'andet' END AS fag,
+  least(34, floor((q.difficulty_level - 1) * 35 / 10000.0))::int AS celle,
+  q.answer_format,
+  count(*) AS aktive_opgaver
+FROM public.questions q
+WHERE q.is_active = true AND q.learning_objective IS NOT NULL AND q.difficulty_level IS NOT NULL
+GROUP BY 1, 2, 3
+ORDER BY 1, 2, 3;
+ROLLBACK;
+```
+
+Forventet: rækker med `fag`, `celle` (0–34), `answer_format` og `aktive_opgaver`. Ingen elevdata. Hver kørsel
+afsluttes med `ROLLBACK`, så intet ændres, heller ikke ved en fejl.
+
+**Begrænsning, der skal stå i enhver vurdering af resultatet:** K1 tæller **aktive, niveausatte** opgaver. Den er
+**ikke** en præcis optælling af servérbare opgaver. K1 kalder ikke `question_is_servable`: formater, der ikke
+kan serveres (fx `match`), opgaver med forkert stavede formatværdier og lange, lærerbedømte svar tælles med. Ved
+vurderingen fratrækkes de formater, der kendes som ikke-servérbare eller ikke-foldende (README §4c, trin 1). Det
+præcise servérbare udbud nær elevernes niveau måles først af K4, som kræver særskilt godkendelse.
