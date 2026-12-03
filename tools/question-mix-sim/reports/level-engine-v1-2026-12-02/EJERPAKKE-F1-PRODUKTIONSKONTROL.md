@@ -86,6 +86,15 @@ Forventet: `866555fcb098260e77df0fa399b175e825130b6c1663fb0db973699907133b2f`. V
 Hver blok nedenfor er sin egen kørsel: indsæt hele blokken og kør den. Blokkene er kopieret uændret fra filen;
 kun rammen er lagt omkring.
 
+**Åbent punkt (ikke verificeret):**
+- Det vides ikke, om SQL-editoren viser resultatet af forespørgslen eller kun af den sidste sætning (`ROLLBACK`).
+  Supabases dokumentation besvarer det ikke, og det kan ikke afprøves uden en produktionskørsel.
+- Viser trin 1 kun "Success. No rows returned" i stedet for K0a's række, gælder STOP-reglen. Rammen er så ikke
+  bekræftet, og der fortsættes ikke.
+- Der skal ikke improviseres en anden ramme. En senere, særskilt beslutning kan i stedet vælge Management API'ets
+  `POST /v1/projects/{ref}/database/query/read-only`, der kører som `supabase_read_only_user` og dermed håndhæver
+  skrivebeskyttelse via rollen. Det er ikke godkendt og ikke afprøvet her.
+
 **Trin 1: K0a (er rammen håndhævet?)**
 
 ```sql
