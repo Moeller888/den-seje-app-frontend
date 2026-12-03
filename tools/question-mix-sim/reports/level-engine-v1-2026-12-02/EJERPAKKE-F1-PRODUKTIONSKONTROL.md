@@ -5,9 +5,11 @@ resultatet af K2–K4.
 
 | | |
 |---|---|
-| Fil | `tools/question-mix-sim/f1-production-check.sql` (version 2, 168 linjer, UTF-8) |
-| SHA-256 | `866555fcb098260e77df0fa399b175e825130b6c1663fb0db973699907133b2f` |
-| Test | `tests/unit/level-engine-f1-check.test.mjs` (6 tests, PGlite, syntetiske data) |
+| Fil | `tools/question-mix-sim/f1-production-check.sql` (version 3, UTF-8) |
+| SHA-256 | `16400e501d959c0b5f9e5ab3729164eaceacef143d4422f4ae705e041390bfe2` |
+| Ejerblokke trin 1 | `tools/question-mix-sim/f1-production-check-trin1.sql`, SHA-256 `dce3a4c1a147998b382d16a658a2f4bd57e2e6490e3d6227fa9f60f7a51b20a9` |
+| Test | `tests/unit/level-engine-f1-check.test.mjs` (13 tests, PGlite, syntetiske data; trin 1 testes som de præcise ejerblokke) |
+| Erstatter | version 2 (`866555fc…`): K0b gav 0 rækker ved bestået (kunne forveksles med manglende resultat), og K1 viste ikke sin egen beskyttelse |
 | Udførelse | Ejeren, i Supabase SQL-editoren, én forespørgsel ad gangen i rammen nedenfor |
 
 Kontrollér hashen før kørsel: `sha256sum tools/question-mix-sim/f1-production-check.sql`. Den fulde SQL står i
@@ -28,16 +30,16 @@ SET LOCAL lock_timeout = '1s';
 ROLLBACK;
 ```
 
-- **K0a køres først.** Den skal vise `read_only = on` og `statement_timeout = 5s`. Ellers STOP.
-- **K0b køres derefter.** Den skal returnere 0 rækker. Ellers STOP, fordi skemaet afviger.
+- **Trin 1 (K0a, K0b, K1)** køres som de færdige blokke i `f1-production-check-trin1.sql`. K0b og K1 kontrollerer selv rammen i samme transaktion og stopper med fejlen `STOP: rammen er ikke håndhævet …`, hvis den mangler.
+- **K2–K4** er uændrede fra version 2 og har ikke den selvkontrollerende ramme. De kræver særskilt GO og bør have samme selvkontrol, før de køres.
 
 ## De seks forespørgsler
 
 | # | Formål | Tabeller | Outputkolonner | Elevdata |
 |---|---|---|---|---|
-| K0a | Bekræfter, at rammen er håndhævet | ingen | `read_only`, `statement_timeout` | nej |
-| K0b | Skema-preflight: manglende kolonner | `information_schema.columns` | `table_name`, `column_name` (0 rækker = ok) | nej |
-| K1 | Opgavebankens sammensætning: aktive, niveausatte opgaver pr. fag × celle × svarformat | `questions` | `fag`, `celle`, `answer_format`, `aktive_opgaver` | nej |
+| K0a | Bekræfter, at rammen er håndhævet | ingen | én række: `read_only`, `statement_timeout`, `lock_timeout`, `status` | nej |
+| K0b | Skema-preflight med rammekontrol | `information_schema.columns` | én række: `ramme_status`, `skema_status`, `manglende_kolonner`, `mangler` | nej |
+| K1 | Opgavebankens sammensætning med rammekontrol: aktive, niveausatte (ikke nødvendigvis servérbare) opgaver pr. fag × celle × svarformat | `questions` | KONTROL-række + DATA-rækker: `raekke`, `ramme_status`, `fag`, `celle`, `answer_format`, `aktive_opgaver`, `bank` | nej |
 | K2 | Elever pr. fag × svarhistorik × niveau (er der elever med lang historik på meget lave niveauer?) | `student_subject_level` | `fag`, `svar`, `niveau`, `elever_afrundet` | aggregeret |
 | K3 | Afstand mellem elevens niveau før svaret og opgavens niveau, pr. fag × svarnummer; andel rigtige | `student_level_fold_log`, `question_instances`, `questions` | `fag`, `svarnr`, `afstand_celler`, `svar_afrundet`, `elever_afrundet`, `andel_rigtige` | aggregeret |
 | K4 | Tegn på udtømning: elever med ≥ 150 svar fordelt på antal ubrugte, servérbare opgaver inden for ±1 celle | `student_subject_level`, `profiles` (kun `active_domains`), `questions`, `question_instances` + `question_is_servable` | `fag`, `ubrugte_naer_niveau`, `niveau`, `elever_afrundet` | aggregeret |
@@ -70,101 +72,54 @@ Ved pilotens skala er det millisekunder. Timeout er 5 s pr. sætning, låse-time
 - Resultatet er aggregeret og siger intet om enkelte elever. Et lavt niveau kan også være korrekt for en elev, der
   faktisk har svært ved faget.
 
-## Trin 1: præcis ejerprocedure (K0a → K0b → K1). Godkendt til klargøring 2026-12-03
+## Trin 1: præcis ejerprocedure (version 3, 2026-12-03)
 
-Ejeren udfører selv alle trin i Supabase SQL-editoren. Ingen underagent og ingen automatisering. K2–K4 er IKKE med.
+Ejeren udfører selv blokkene i Supabase SQL-editoren, én ad gangen. Ingen underagent, ingen anden mekanisme, ingen K2–K4.
+De præcise blokke står **kun** i `f1-production-check-trin1.sql`. Testen sikrer, at sætningerne er tegn for tegn
+identiske med K0a, K0b og K1 i hovedfilen.
 
-**Trin 0: hash umiddelbart før.** Kør i et terminalvindue:
+**Trin 0: hashes umiddelbart før.**
 
 ```
 cd C:/lw/level-sim
-sha256sum tools/question-mix-sim/f1-production-check.sql
+sha256sum tools/question-mix-sim/f1-production-check.sql tools/question-mix-sim/f1-production-check-trin1.sql
 ```
 
-Forventet: `866555fcb098260e77df0fa399b175e825130b6c1663fb0db973699907133b2f`. Ved afvigelse: STOP.
+Forventet: `16400e50…bfe2` og `dce3a4c1…20a9` (fulde værdier i tabellen øverst). Ved afvigelse: STOP.
 
-Hver blok nedenfor er sin egen kørsel: indsæt hele blokken og kør den. Blokkene er kopieret uændret fra filen;
-kun rammen er lagt omkring.
+**Beslutningsregler.** Ét brud betyder STOP, og der køres ikke flere blokke. Reglerne er testet som funktionen `decide`.
 
-**Åbent punkt (ikke verificeret):**
-- Det vides ikke, om SQL-editoren viser resultatet af forespørgslen eller kun af den sidste sætning (`ROLLBACK`).
-  Supabases dokumentation besvarer det ikke, og det kan ikke afprøves uden en produktionskørsel.
-- Viser trin 1 kun "Success. No rows returned" i stedet for K0a's række, gælder STOP-reglen. Rammen er så ikke
-  bekræftet, og der fortsættes ikke.
-- Der skal ikke improviseres en anden ramme. En senere, særskilt beslutning kan i stedet vælge Management API'ets
-  `POST /v1/projects/{ref}/database/query/read-only`, der kører som `supabase_read_only_user` og dermed håndhæver
-  skrivebeskyttelse via rollen. Det er ikke godkendt og ikke afprøvet her.
+| Blok | Bestået kun hvis | Ellers |
+|---|---|---|
+| 1 (K0a) | præcis én række med `status = BESTÅET` (`read_only = on`, `statement_timeout = 5s`, `lock_timeout = 1s`) | STOP |
+| 2 (K0b) | præcis én række med `ramme_status = BESTÅET`, `skema_status = BESTÅET` og `manglende_kolonner = 0` | STOP (en manglende kolonne står i `mangler`) |
+| 3 (K1) | første række `KONTROL` med `ramme_status = BESTÅET` og `bank = DATA`; alle øvrige rækker er `DATA`, og deres sum af `aktive_opgaver` er lig KONTROL-rækkens | STOP; `TOM BANK` er ikke bestået |
 
-**Trin 1: K0a (er rammen håndhævet?)**
+Desuden gælder:
 
-```sql
-BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SET LOCAL lock_timeout = '1s';
-SELECT current_setting('transaction_read_only') AS read_only,
-       current_setting('statement_timeout') AS statement_timeout;
-ROLLBACK;
-```
+- Intet resultat (fx kun "Success. No rows returned"), en anden række end ventet eller en fejl betyder STOP.
+- Et tomt resultat er aldrig et bestået resultat.
+- Efter en fejl midt i en blok står transaktionen afbrudt. Kør da **alene** `ROLLBACK;` og stop.
 
-Forventet: én række med `read_only = on` og `statement_timeout = 5s`. **STOP**, hvis rækken ikke vises, hvis
-`read_only` er `off`, eller hvis editoren viser en advarsel om, at der allerede er en transaktion i gang. Så er
-rammen ikke håndhævet af editoren, og der skal ikke improviseres en anden ramme.
+**Testet i PGlite som hele ejerblokke** (syntetiske data):
 
-**Trin 2: K0b (skema-preflight).** Køres kun, hvis trin 1 bestod.
+| Kontrol | Resultat |
+|---|---|
+| Skrivebeskyttelse aktiv, korrekte timeouts, fuldt skema, data | blok 1–3 BESTÅET, og transaktionen er lukket efter hver blok |
+| Skrivebeskyttelse ikke aktiv (`BEGIN` uden `READ ONLY`) | K0a STOP; K0b og K1 stopper med `STOP: rammen er ikke håndhævet (read_only=off …)` og udleverer ingen data |
+| Forkert `statement_timeout` (30s) eller `lock_timeout` (0) | STOP i alle tre blokke |
+| Manglende kolonne (`questions.answer_format`) | K0b: én række med `skema_status = STOP` og `mangler = questions.answer_format` |
+| Korrekt skema | K0b BESTÅET |
+| Tom opgavebank | K1: præcis én række, KONTROL med `aktive_opgaver = 0` og `bank = TOM BANK`, dvs. STOP |
+| Manglende kontrolresultat (editoren viser kun `ROLLBACK`) | 0 rækker vist i alle tre blokke, dvs. STOP |
+| Kontrolleret afslutning efter fejl | Den afbrudte transaktion afsluttes af et alene-`ROLLBACK;`, og derefter er der ingen åben transaktion |
 
-```sql
-BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SET LOCAL lock_timeout = '1s';
-SELECT r.table_name, r.column_name
-FROM (VALUES
-  ('questions', 'id'), ('questions', 'is_active'), ('questions', 'learning_objective'), ('questions', 'difficulty_level'),
-  ('questions', 'answer_format'), ('questions', 'answer_type'), ('questions', 'content'),
-  ('question_instances', 'id'), ('question_instances', 'student_id'), ('question_instances', 'question_id'),
-  ('student_subject_level', 'student_id'), ('student_subject_level', 'subject'), ('student_subject_level', 'level'),
-  ('student_subject_level', 'answered'),
-  ('student_level_fold_log', 'question_instance_id'), ('student_level_fold_log', 'student_id'),
-  ('student_level_fold_log', 'subject'), ('student_level_fold_log', 'was_correct'),
-  ('student_level_fold_log', 'level_before'), ('student_level_fold_log', 'folded_at'),
-  ('profiles', 'id'), ('profiles', 'active_domains')
-) AS r(table_name, column_name)
-LEFT JOIN information_schema.columns c
-  ON c.table_schema = 'public' AND c.table_name = r.table_name AND c.column_name = r.column_name
-WHERE c.column_name IS NULL
-ORDER BY 1, 2;
-ROLLBACK;
-```
+**Resterende begrænsning ved SQL-editoren (kan ikke verificeres uden produktion):** Supabases dokumentation siger
+ikke, om editoren viser resultatet af forespørgslen eller kun af den sidste sætning (`ROLLBACK`). Den siger heller
+ikke, om en afbrudt transaktion lukkes, når anmodningen slutter. Proceduren er sikker i begge tilfælde: viser editoren
+kun den sidste sætning, ser ejeren intet resultat, og reglerne giver STOP; uden bestået ramme udleverer K0b og K1
+ingen data. Men den kan ikke **lykkes**, hvis editoren kun viser den sidste sætning. Så kræves en særskilt beslutning
+om udførelsesmekanisme; der improviseres ikke.
 
-Forventet: **0 rækker**. Returneres blot én række (en manglende kolonne): **STOP**. K1 køres ikke, og resultatet
-rapporteres.
-
-**Trin 3: K1 (opgavebankens sammensætning).** Køres kun, hvis trin 1 og 2 bestod.
-
-```sql
-BEGIN READ ONLY;
-SET LOCAL statement_timeout = '5s';
-SET LOCAL lock_timeout = '1s';
-SELECT
-  CASE WHEN q.learning_objective = 'english' THEN 'engelsk'
-       WHEN q.learning_objective = 'danish' THEN 'dansk'
-       WHEN q.learning_objective IN ('prehistoric_denmark', 'vikings', 'middle_ages', 'reformation_monarchy', 'enlightenment',
-         'revolutions_democracy', 'industrialisation', 'world_war_1', 'world_war_2', 'cold_war', 'democracy_power') THEN 'historie'
-       ELSE 'andet' END AS fag,
-  least(34, floor((q.difficulty_level - 1) * 35 / 10000.0))::int AS celle,
-  q.answer_format,
-  count(*) AS aktive_opgaver
-FROM public.questions q
-WHERE q.is_active = true AND q.learning_objective IS NOT NULL AND q.difficulty_level IS NOT NULL
-GROUP BY 1, 2, 3
-ORDER BY 1, 2, 3;
-ROLLBACK;
-```
-
-Forventet: rækker med `fag`, `celle` (0–34), `answer_format` og `aktive_opgaver`. Ingen elevdata. Hver kørsel
-afsluttes med `ROLLBACK`, så intet ændres, heller ikke ved en fejl.
-
-**Begrænsning, der skal stå i enhver vurdering af resultatet:** K1 tæller **aktive, niveausatte** opgaver. Den er
-**ikke** en præcis optælling af servérbare opgaver. K1 kalder ikke `question_is_servable`: formater, der ikke
-kan serveres (fx `match`), opgaver med forkert stavede formatværdier og lange, lærerbedømte svar tælles med. Ved
-vurderingen fratrækkes de formater, der kendes som ikke-servérbare eller ikke-foldende (README §4c, trin 1). Det
-præcise servérbare udbud nær elevernes niveau måles først af K4, som kræver særskilt godkendelse.
+**K1's begrænsning:** K1 tæller **aktive, niveausatte** opgaver, ikke servérbare (`question_is_servable` kaldes
+ikke). Resultatet må ikke fremstilles som den effektive opgavebank.

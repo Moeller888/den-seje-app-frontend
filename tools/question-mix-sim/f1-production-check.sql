@@ -1,5 +1,5 @@
--- F1-produktionskontrol (niveaumotor v1), version 2: SKRIVEBESKYTTET og AGGREGERET.
--- Klargjort 2026-12-02. IKKE KØRT. Hver forespørgsel kræver særskilt ejer-GO.
+-- F1-produktionskontrol (niveaumotor v1), version 3: SKRIVEBESKYTTET og AGGREGERET.
+-- Klargjort 2026-12-02, trin 1 rettet 2026-12-03 (selvkontrollerende ramme). IKKE KØRT. Hver forespørgsel kræver særskilt ejer-GO.
 --
 -- Spørgsmål: findes niveaukollapset fra simulatoren (F1) hos rigtige elever? Det vil sige: ligger elever med
 -- lang svarhistorik på meget lave niveauer, får de opgaver langt fra deres niveau, og mangler der ubrugte,
@@ -14,9 +14,9 @@
 --     <én forespørgsel K0a … K4>;
 --     ROLLBACK;
 --
--- * Kør K0a FØRST i samme ramme. Den skal vise read_only = on og statement_timeout = 5s. Gør den ikke det,
---   eller vises dens række ikke, så STOP: rammen er ikke håndhævet af klienten.
--- * Kør K0b derefter. Returnerer den rækker, mangler der kolonner, og man STOPPER (ingen K1–K4).
+-- * Trin 1 (K0a, K0b, K1) køres som de færdige blokke i f1-production-check-trin1.sql. K0b og K1 kontrollerer
+--   selv rammen i samme transaktion og stopper med en fejl, hvis den mangler. Se afsnittet TRIN 1 nedenfor.
+-- * K2–K4 er UÆNDREDE fra version 2 og har IKKE den selvkontrollerende ramme; de kræver særskilt ejer-GO.
 -- * Hvorfor ikke Supabase MCP execute_sql: LÆRLIG-GUARD tillader kun sætninger, der begynder med
 --   SELECT/WITH, så BEGIN READ ONLY / SET LOCAL / ROLLBACK kan ikke bruges dér. Guarden afviser også
 --   kaldet af question_is_servable i K4. K0b, K1, K2 og K3 er rene SELECTs, som guarden tillader, men uden
@@ -50,44 +50,87 @@
 -- idx_student_question_instance. Ved pilotens skala (få hundrede elever) er det millisekunder.
 -- Timeout: 5 s pr. sætning, låse-timeout 1 s.
 
--- K0a: kontrol af rammen (ingen data). Forventet: read_only = on, statement_timeout = 5s.
-SELECT current_setting('transaction_read_only') AS read_only,
-       current_setting('statement_timeout') AS statement_timeout;
+-- ── TRIN 1 (K0a, K0b, K1), version 3, 2026-12-03 ─────────────────────────────────────────────────────────
+-- Hver af de tre sætninger kontrollerer SELV sin ramme i SAMME transaktion (read_only = on, statement_timeout
+-- = 5s, lock_timeout = 1s). K0a rapporterer rammen som status. K0b og K1 STOPPER med en fejl
+-- ("STOP: rammen er ikke håndhævet …"), hvis rammen mangler, så ingen data udleveres uden beskyttelse.
+-- Hver sætning returnerer altid mindst én kontrolrække; et tomt resultat er aldrig et bestået resultat.
+-- Ejeren kører de tre færdige blokke i f1-production-check-trin1.sql (samme sætninger + ramme).
 
--- K0b: skema-preflight. Forventet: INGEN rækker. Hver række er en manglende kolonne, og så STOPPES der.
-SELECT r.table_name, r.column_name
-FROM (VALUES
-  ('questions', 'id'), ('questions', 'is_active'), ('questions', 'learning_objective'), ('questions', 'difficulty_level'),
-  ('questions', 'answer_format'), ('questions', 'answer_type'), ('questions', 'content'),
-  ('question_instances', 'id'), ('question_instances', 'student_id'), ('question_instances', 'question_id'),
-  ('student_subject_level', 'student_id'), ('student_subject_level', 'subject'), ('student_subject_level', 'level'),
-  ('student_subject_level', 'answered'),
-  ('student_level_fold_log', 'question_instance_id'), ('student_level_fold_log', 'student_id'),
-  ('student_level_fold_log', 'subject'), ('student_level_fold_log', 'was_correct'),
-  ('student_level_fold_log', 'level_before'), ('student_level_fold_log', 'folded_at'),
-  ('profiles', 'id'), ('profiles', 'active_domains')
-) AS r(table_name, column_name)
-LEFT JOIN information_schema.columns c
-  ON c.table_schema = 'public' AND c.table_name = r.table_name AND c.column_name = r.column_name
-WHERE c.column_name IS NULL
-ORDER BY 1, 2;
+-- K0a: kontrol af rammen (ingen data). Altid præcis én række. Bestået = status 'BESTÅET'.
+SELECT r.read_only, r.statement_timeout, r.lock_timeout,
+  CASE WHEN r.read_only = 'on' AND r.statement_timeout = '5s' AND r.lock_timeout = '1s' THEN 'BESTÅET' ELSE 'STOP' END AS status
+FROM (SELECT current_setting('transaction_read_only') AS read_only,
+             current_setting('statement_timeout') AS statement_timeout,
+             current_setting('lock_timeout') AS lock_timeout) AS r;
 
--- K1: aktive, niveausatte opgaver pr. fag × celle × svarformat. Ingen elevdata. Kan forelægges som særskilt
--- første ejerhandling. "andet" = learning_objective uden for de kendte fag (bør være tom).
--- Servérbarhed vurderes IKKE her; den præcise funktion bruges i K4.
-SELECT
-  CASE WHEN q.learning_objective = 'english' THEN 'engelsk'
-       WHEN q.learning_objective = 'danish' THEN 'dansk'
-       WHEN q.learning_objective IN ('prehistoric_denmark', 'vikings', 'middle_ages', 'reformation_monarchy', 'enlightenment',
-         'revolutions_democracy', 'industrialisation', 'world_war_1', 'world_war_2', 'cold_war', 'democracy_power') THEN 'historie'
-       ELSE 'andet' END AS fag,
-  least(34, floor((q.difficulty_level - 1) * 35 / 10000.0))::int AS celle,
-  q.answer_format,
-  count(*) AS aktive_opgaver
-FROM public.questions q
-WHERE q.is_active = true AND q.learning_objective IS NOT NULL AND q.difficulty_level IS NOT NULL
-GROUP BY 1, 2, 3
-ORDER BY 1, 2, 3;
+-- K0b: skema-preflight med rammekontrol. Altid præcis én række (eller en STOP-fejl, hvis rammen mangler).
+-- Bestået = ramme_status 'BESTÅET', skema_status 'BESTÅET' og manglende_kolonner = 0.
+WITH vagt AS MATERIALIZED (
+  SELECT CASE WHEN current_setting('transaction_read_only') = 'on' AND current_setting('statement_timeout') = '5s'
+                AND current_setting('lock_timeout') = '1s' THEN 'BESTÅET'
+         ELSE CAST('STOP: rammen er ikke håndhævet (read_only=' || current_setting('transaction_read_only')
+           || ', statement_timeout=' || current_setting('statement_timeout') || ', lock_timeout='
+           || current_setting('lock_timeout') || ')' AS int)::text END AS ramme_status
+), mangler AS (
+  SELECT r.table_name || '.' || r.column_name AS kolonne
+  FROM (VALUES
+    ('questions', 'id'), ('questions', 'is_active'), ('questions', 'learning_objective'), ('questions', 'difficulty_level'),
+    ('questions', 'answer_format'), ('questions', 'answer_type'), ('questions', 'content'),
+    ('question_instances', 'id'), ('question_instances', 'student_id'), ('question_instances', 'question_id'),
+    ('student_subject_level', 'student_id'), ('student_subject_level', 'subject'), ('student_subject_level', 'level'),
+    ('student_subject_level', 'answered'),
+    ('student_level_fold_log', 'question_instance_id'), ('student_level_fold_log', 'student_id'),
+    ('student_level_fold_log', 'subject'), ('student_level_fold_log', 'was_correct'),
+    ('student_level_fold_log', 'level_before'), ('student_level_fold_log', 'folded_at'),
+    ('profiles', 'id'), ('profiles', 'active_domains')
+  ) AS r(table_name, column_name)
+  LEFT JOIN information_schema.columns c
+    ON c.table_schema = 'public' AND c.table_name = r.table_name AND c.column_name = r.column_name
+  WHERE c.column_name IS NULL
+)
+SELECT v.ramme_status,
+  CASE WHEN (SELECT count(*) FROM mangler) = 0 THEN 'BESTÅET' ELSE 'STOP' END AS skema_status,
+  (SELECT count(*) FROM mangler)::int AS manglende_kolonner,
+  coalesce((SELECT string_agg(m.kolonne, ', ' ORDER BY m.kolonne) FROM mangler m), '') AS mangler
+FROM vagt v;
+
+-- K1: aktive, niveausatte opgaver pr. fag × celle × svarformat, med rammekontrol. Ingen elevdata.
+-- Første række er altid KONTROL (ramme_status, i alt, bank = 'DATA' eller 'TOM BANK'); derefter DATA-rækker.
+-- Bestået = KONTROL med ramme_status 'BESTÅET' og bank 'DATA', og DATA-rækkernes sum = KONTROL's aktive_opgaver.
+-- BEGRÆNSNING: tæller aktive, niveausatte opgaver — IKKE servérbare (question_is_servable kaldes ikke).
+-- "andet" = learning_objective uden for de kendte fag (bør være tom).
+WITH vagt AS MATERIALIZED (
+  SELECT CASE WHEN current_setting('transaction_read_only') = 'on' AND current_setting('statement_timeout') = '5s'
+                AND current_setting('lock_timeout') = '1s' THEN 'BESTÅET'
+         ELSE CAST('STOP: rammen er ikke håndhævet (read_only=' || current_setting('transaction_read_only')
+           || ', statement_timeout=' || current_setting('statement_timeout') || ', lock_timeout='
+           || current_setting('lock_timeout') || ')' AS int)::text END AS ramme_status
+), data AS (
+  SELECT
+    CASE WHEN q.learning_objective = 'english' THEN 'engelsk'
+         WHEN q.learning_objective = 'danish' THEN 'dansk'
+         WHEN q.learning_objective IN ('prehistoric_denmark', 'vikings', 'middle_ages', 'reformation_monarchy', 'enlightenment',
+           'revolutions_democracy', 'industrialisation', 'world_war_1', 'world_war_2', 'cold_war', 'democracy_power') THEN 'historie'
+         ELSE 'andet' END AS fag,
+    least(34, floor((q.difficulty_level - 1) * 35 / 10000.0))::int AS celle,
+    q.answer_format,
+    count(*)::bigint AS aktive_opgaver
+  FROM public.questions q
+  WHERE q.is_active = true AND q.learning_objective IS NOT NULL AND q.difficulty_level IS NOT NULL
+  GROUP BY 1, 2, 3
+)
+SELECT x.raekke, x.ramme_status, x.fag, x.celle, x.answer_format, x.aktive_opgaver, x.bank
+FROM (
+  SELECT 0 AS orden, 'KONTROL' AS raekke, v.ramme_status, NULL::text AS fag, NULL::int AS celle, NULL::text AS answer_format,
+    (SELECT coalesce(sum(d.aktive_opgaver), 0) FROM data d)::bigint AS aktive_opgaver,
+    CASE WHEN EXISTS (SELECT 1 FROM data) THEN 'DATA' ELSE 'TOM BANK' END AS bank
+  FROM vagt v
+  UNION ALL
+  SELECT 1, 'DATA', v.ramme_status, d.fag, d.celle, d.answer_format, d.aktive_opgaver, NULL
+  FROM data d CROSS JOIN vagt v
+) AS x
+ORDER BY x.orden, x.fag, x.celle, x.answer_format;
 
 -- K2: elever pr. fag × svarhistorik × niveau. Antal afrundet til 5; grupper < 5 elever udeladt.
 WITH b AS (

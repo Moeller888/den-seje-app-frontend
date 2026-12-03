@@ -186,7 +186,7 @@ node tools/question-mix-sim/level-engine-r3-report.mjs --in <dir> --suite r3scre
 
 ## 4b. Klargjort produktionskontrol (IKKE kørt)
 
-`f1-production-check.sql` (version 2) indeholder seks skrivebeskyttede, aggregerede SELECT-sætninger:
+`f1-production-check.sql` (version 3) indeholder seks skrivebeskyttede, aggregerede SELECT-sætninger. Trin 1 (K0a, K0b, K1) kontrollerer selv rammen og køres som de færdige ejerblokke i `f1-production-check-trin1.sql`:
 - K0a: probe for READ ONLY og timeout;
 - K0b: skema-preflight;
 - K1: opgaver pr. fag × celle × svarformat;
