@@ -5,7 +5,9 @@
 //     drawn behind the Northstar figure, the outfit and hairstyle unchanged; Fjern takes it off.
 //   - Today's figure: unchanged — the old picture, never the new drawing. An owner already wearing an item on the new figure sees the new
 //     drawing with no action at all; ?northstarryg=0 cannot turn it off.
-//   - Butik: on the new figure the three cards show the new fixed picture; on today's figure the old paper doll; price and Køb unchanged.
+//   - Butik and Avatar cards (icon fix 2026-12-04): on the new figure the card shows the item itself, cropped from the approved layer the
+//     figure wears (the whole drawing inside the square, checked pixel by pixel here); on today's figure the old picture; price and Køb
+//     unchanged.
 //   - Missing files: new file missing → the old picture with its tested placement (the wings as two clipped halves); both missing → only
 //     the item is left out, the new figure, outfit and hairstyle stay, and it is logged; the files back → the new drawing again.
 import { test, expect, Route, Page, Browser } from "@playwright/test";
@@ -144,6 +146,24 @@ async function drawnOn(page: Page, url: string, el: string): Promise<Drawn> {
 const SURFACES: [string, string][] = [["hub.html", "profileAvatar"], ["index.html", "avatar-display"]];
 const outfitOf = (page: Page) => page.evaluate(async () => { const L: any = await import("/js/avatar-layers.js"); const o = L.northstarOutfitNow(); return o ? [o.top, o.bottom, o.shoes].join("+") + "|" + L.northstarHairNow() : null; });
 const OUTFIT = "top-tee-hip-cream+bottom-capri-lightblue+shoes-sneakers-beige|h25d5-brown";
+/** Icon fix (2026-12-04): an item card's icon on the new figure. Returns its picture (pathname) and whether the WHOLE drawing — every
+ *  pixel with alpha > 0 of the approved layer, found here on a canvas — lies inside the square box as the card shows it (so the icon is
+ *  the item itself, only cropped and scaled). */
+async function iconOn(page: Page, box: string) {
+  const el = page.locator(box);
+  await expect(el).toBeVisible({ timeout: 30000 });
+  await expect.poll(() => el.locator("img").evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth), { timeout: 30000 }).toBe(1024);
+  return el.evaluate((b: HTMLElement) => {
+    const i = b.querySelector("img") as HTMLImageElement, c = document.createElement("canvas");
+    c.width = 1024; c.height = 1536; const x = c.getContext("2d")!; x.drawImage(i, 0, 0);
+    const d = x.getImageData(0, 0, 1024, 1536).data; let x0 = 1024, x1 = -1, y0 = 1536, y1 = -1;
+    for (let y = 0; y < 1536; y++) for (let k = 0; k < 1024; k++) if (d[(y * 1024 + k) * 4 + 3] > 0) { if (k < x0) x0 = k; if (k > x1) x1 = k; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const br = b.getBoundingClientRect(), ir = i.getBoundingClientRect(), s = ir.width / 1024;
+    const L = ir.left - br.left + x0 * s, R = ir.left - br.left + (x1 + 1) * s, T = ir.top - br.top + y0 * s, B = ir.top - br.top + (y1 + 1) * s;
+    return { src: new URL(i.src).pathname, square: Math.abs(br.width - br.height) < 1, inside: L >= -0.5 && T >= -0.5 && R <= br.width + 0.5 && B <= br.height + 0.5,
+      fill: +(Math.max(R - L, B - T) / br.width).toFixed(2), aspect: +((ir.height / ir.width) / 1.5).toFixed(3) };
+  });
+}
 
 test("D-390 Avatar, Hub and quiz: an owner puts each of the three on without buying again; the new drawing is drawn behind the new figure, outfit kept; Fjern removes it", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "UI dedup");
@@ -155,6 +175,10 @@ test("D-390 Avatar, Hub and quiz: an owner puts each of the three on without buy
   for (const it of ITEMS) {
     await openAvatar(page);
     expect(await outfitOf(page)).toBe(OUTFIT);
+    // the card's icon is the item itself: the approved layer the figure wears, only cropped and scaled (icon fix)
+    const ic = await iconOn(page, `#inventoryGrid .ns-item-icon[data-northstar-icon='${it.id}']`);
+    expect(ic, it.id + " Avatar card").toMatchObject({ src: it.layer, square: true, inside: true, aspect: 1 });
+    expect(ic.fill, it.id + " fills the card").toBeGreaterThan(0.9);
     await page.locator(`.equip-btn[data-item-id='${it.id}']`).click();
     await expect(invCard(page, it.name).locator(".unequip-btn")).toBeVisible({ timeout: 15000 });
     expect(pupil.equipped).toEqual({ back: it.id });
@@ -196,6 +220,9 @@ test("D-390 today's figure is unchanged (the old picture, never the new drawing)
       expect(d.path, url || "avatar").not.toBe("northstar");
       expect(d.back.map((b) => [b.src, b.art, b.transform, b.clip]), url || "avatar").toEqual([[it.legacy, null, "", ""]]);
     }
+    await openAvatar(o.page, "", it.name);
+    expect(await invCard(o.page, it.name).locator("img.item-thumb").evaluate((i: HTMLImageElement) => new URL(i.src).pathname), "today's card keeps the old picture").toBe(it.legacy);
+    await expect(o.page.locator("#inventoryGrid .ns-item-icon")).toHaveCount(0);
     expect(asked, "today's figure never loads the new drawing").toEqual([]);
     expect(o.errs).toEqual([]);
     await o.ctx.close();
@@ -231,9 +258,11 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     const { ctx, page, errs } = await openPage(browser, pupil);
     await openShop(page);
     for (const it of ITEMS) {
-      const img = card(page, it.id).locator("img.ns-only-preview");
-      await expect(img).toHaveAttribute("src", it.preview);
-      await expect.poll(() => img.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(240);
+      // the item itself, cropped from the approved layer (icon fix) — not a picture of a figure
+      const ic = await iconOn(page, `.shop-card[data-item-id='${it.id}'] .ns-item-icon`);
+      expect(ic, it.id + " Butik card").toMatchObject({ src: it.layer, square: true, inside: true, aspect: 1 });
+      expect(ic.fill, it.id + " fills the card").toBeGreaterThan(0.9);
+      await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveCount(0);
       await expect(card(page, it.id).locator(".ns-only-badge")).toHaveCount(0);
       await expect(card(page, it.id).locator("[data-action='goto-figure']")).toHaveCount(0);
     }
@@ -245,7 +274,7 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     expect(pupil.calls).toEqual(["buy:cape-red"]);
     expect(pupil.coins).toBe(900);
     // other items keep today's paper doll
-    await expect(card(page, "aura-sky").locator("img.ns-only-preview")).toHaveCount(0);
+    await expect(card(page, "aura-sky").locator("img.ns-only-preview, .ns-item-icon")).toHaveCount(0);
     expect(errs).toEqual([]);
     await ctx.close();
   }
@@ -255,7 +284,7 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     const { ctx, page, errs } = await openPage(browser, pupil);
     await openShop(page);
     for (const it of ITEMS) {
-      await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveCount(0);
+      await expect(card(page, it.id).locator("img.ns-only-preview, .ns-item-icon")).toHaveCount(0);
       await expect.poll(() => card(page, it.id).locator("img").evaluateAll((ims, s) => ims.some((i) => (i.getAttribute("src") || "").endsWith(s)), it.legacy), { timeout: 30000 }).toBe(true);
       await expect(card(page, it.id).locator(".buy-btn")).toBeVisible();
     }
@@ -267,7 +296,7 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     const pupil: Pupil = { northstar: { ...START }, coins: 1000, owned: [], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
     await openShop(page, "?northstarryg=0");
-    for (const it of ITEMS) await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveAttribute("src", it.preview);
+    for (const it of ITEMS) await expect(card(page, it.id).locator(".ns-item-icon img")).toHaveAttribute("src", it.layer);
     expect(pupil.calls).toEqual([]);
     expect(errs).toEqual([]);
     await ctx.close();

@@ -959,6 +959,24 @@ export function northstarItemArtForSrc(src) {
   for (const id of Object.keys(NORTHSTAR_ITEM_ART)) if (NORTHSTAR_ITEM_ART[id].legacy === p) return NORTHSTAR_ITEM_ART[id];
   return null;
 }
+// D-390 icon fix (2026-12-04): on the new figure the item card (Avatar and Butik) shows the item itself, drawn from its approved back
+// layer — the very file the figure wears — only cropped and scaled: a square around the drawing (centre x/y and side in the layer's
+// 1024×1536 frame; the drawing's measured bounding box plus 8 % air). No new picture, no other shape or colour. Today's figure keeps
+// its cards (the old picture). Measured bounding boxes (alpha ≥ 1): cape-red x 289–734 y 444–1132; galaxy-cape x 227–795 y 385–1096;
+// wings-dragon x 181–842 y 220–716.
+export const NORTHSTAR_ITEM_ICON_CROP = Object.freeze({
+  "cape-red":     Object.freeze({ x: 512, y: 788, side: 748 }),
+  "galaxy-cape":  Object.freeze({ x: 512, y: 741, side: 772 }),
+  "wings-dragon": Object.freeze({ x: 512, y: 468, side: 716 }),
+});
+// The icon for a shop item id on the new figure: the approved layer and its placement in a SQUARE box, as percentages of the box
+// (so one rule fits the 88 px Avatar card and the Butik card on small and large screens). Null for any other id.
+export function northstarItemIconFor(id) {
+  const art = northstarItemArtFor(id);
+  if (!art || !Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ICON_CROP, id)) return null;
+  const c = NORTHSTAR_ITEM_ICON_CROP[id], pct = (v) => +(v * 100).toFixed(4) + "%";
+  return Object.freeze({ id, src: art.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) });
+}
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
 // D-274/D-275: the 16 owner-approved print tees (D-274's approval file; TP-FOX-COR and TP-FOX-MUS are not approved). Each is the

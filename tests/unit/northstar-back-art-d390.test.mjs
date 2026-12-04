@@ -148,3 +148,25 @@ test("the renderer applies clip-path and names the item; Butik shows the new pic
   // no database change: no migration names the new files
   for (const id of IDS) assert.equal(L.isNorthstarOnlyItem(id), false, id + " stays an ordinary item, sold to both figures as before");
 });
+
+// Icon fix (2026-12-04): on the new figure the item cards show the item itself, cropped from the approved layer the figure wears.
+// The measured bounding boxes of the drawings (alpha >= 1, on the approved 1024×1536 layers) must lie inside each square crop.
+const ICON_BOX = { "cape-red": [289, 734, 444, 1132], "galaxy-cape": [227, 795, 385, 1096], "wings-dragon": [181, 842, 220, 716] };
+test("icon fix: each icon is the approved layer itself, only cropped and scaled — a square around the whole drawing", () => {
+  assert.deepEqual(Object.keys(L.NORTHSTAR_ITEM_ICON_CROP).sort(), [...IDS].sort());
+  for (const id of IDS) {
+    const c = L.NORTHSTAR_ITEM_ICON_CROP[id], [x0, x1, y0, y1] = ICON_BOX[id], i = L.northstarItemIconFor(id);
+    assert.equal(i.src, L.NORTHSTAR_ITEM_ART[id].layer, id + ": the very file the figure wears (no other picture)");
+    assert.equal(i.src, "/" + FX.items.find((it) => it.id === id).layer.file, id + ": the approved, sha256-bound layer");
+    assert.ok(c.x - c.side / 2 <= x0 && c.x + c.side / 2 >= x1 + 1 && c.y - c.side / 2 <= y0 && c.y + c.side / 2 >= y1 + 1, id + ": the whole drawing is inside the crop");
+    assert.ok(c.side <= Math.max(x1 - x0 + 1, y1 - y0 + 1) * 1.1, id + ": the item fills the card (no more than 10 % air)");
+    const n = (s) => parseFloat(s) / 100;   // the percentages map the crop square onto the card box
+    assert.ok(Math.abs(n(i.width) - 1024 / c.side) < 1e-6 && Math.abs(n(i.left) - (0.5 - c.x / c.side)) < 1e-6 && Math.abs(n(i.top) - (0.5 - c.y / c.side)) < 1e-6, id);
+  }
+  for (const x of ["cape-nattekappe", "aura-sky", "", null, undefined, "toString"]) assert.equal(L.northstarItemIconFor(x), null, String(x));
+  // the cards: Avatar and Butik use it on the new figure only (drawings on); today's figure keeps the old picture
+  const av = readFileSync(join(ROOT, "avatar.html"), "utf8"), shop = readFileSync(join(ROOT, "shop.html"), "utf8");
+  assert.match(av, /const nsIcon   = onNew && isNorthstarBackArtOn\(\) \? northstarItemIconFor\(item\.id\) : null;/);
+  assert.match(shop, /const icon = northstarItemIconFor\(item\.id\);/);
+  assert.doesNotMatch(shop, /northstarItemArtFor\(item\.id\)\.preview/, "Butik no longer shows the fixed figure picture for the three");
+});

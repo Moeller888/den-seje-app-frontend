@@ -681,6 +681,9 @@
     .inventory-panel .category-tabs { margin-top: 12px; }
     .northstar-wardrobe .northstar-subtitle { font-size: 14px; margin: 16px 0 8px; }
     .northstar-wardrobe .northstar-outfit { margin-top: 8px; }
+    /* D-390 icon fix: the item cropped from its approved layer (js/avatar-layers.js northstarItemIconFor); the box is the 88 px thumb */
+    .ns-item-icon { position: relative; overflow: hidden; }
+    .ns-item-icon img { position: absolute; max-width: none; height: auto; pointer-events: none; }
     .northstar-thumb { position: relative; width: 88px; height: 88px; margin: 0 auto 8px; overflow: hidden; border-radius: 8px; background: #c9d2e3; }
     .northstar-thumb img { position: absolute; max-width: none; height: auto; }
     .northstar-outfits { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -807,7 +810,7 @@ import {
   ALL_SLOTS, SLOT_Z, SLOT_LABELS, SLOT_EMOJIS, baseLayersFor,
   RARITY_COLORS, RARITY_LABELS, RARITY_ICONS, RARITY_ORDER, isAvatarV2, isAvatarR2ActiveFor, r2ExpressionOverlayAllowedFor, blinkConfigFor,
   HAIR_COLORS, HAIR_COLOR_TOKENS, hairColorFor, ITEM_CATEGORIES, itemCategoryForSlot,
-  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, applyNorthstarBackArtUrlOptIn,
+  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, applyNorthstarBackArtUrlOptIn, isNorthstarBackArtOn, northstarItemIconFor,
 } from "./js/avatar-layers.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
@@ -1176,7 +1179,12 @@ function renderInventory() {
     const nsOnly   = isNorthstarOnlyItem(item.id);
     const onNew    = usesNorthstarFigure(avatarIdentity);
     const thumbSrc = nsOnly ? NORTHSTAR_ONLY_ITEMS[item.id].preview : item.image_url;
-    const thumbHtml = thumbSrc
+    // D-390 icon fix: on the new figure Rød Kappe, Galakskappe and Dragevinger show the item itself, cropped from the approved layer
+    // the figure wears; today's figure keeps the old picture.
+    const nsIcon   = onNew && isNorthstarBackArtOn() ? northstarItemIconFor(item.id) : null;
+    const thumbHtml = nsIcon
+      ? `<div class="item-thumb ns-item-icon" data-northstar-icon="${nsIcon.id}" role="img" aria-label="${item.name ?? ""}"><img src="${nsIcon.src}" alt="" style="width:${nsIcon.width};left:${nsIcon.left};top:${nsIcon.top}"></div>`
+      : thumbSrc
       ? `<img class="item-thumb" src="${thumbSrc}" alt="${item.name ?? ""}">`
       : `<div class="item-thumb-placeholder">${slotEmoji || "?"}</div>`;
 
