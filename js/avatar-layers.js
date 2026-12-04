@@ -901,11 +901,13 @@ export function applyNorthstarCapeUrlOptIn(search) {
 // tools/avatar/fixtures/northstar-back-art-d390/approval-back-art-v1.json. One back layer per item. Nothing in the database changes:
 // the item ids, prices, ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's
 // figure (C2/R2) keeps drawing the old pictures unchanged. Only the Northstar path swaps the src, matched on that old image_url.
-// OFF by default (NORTHSTAR_BACK_ART = false): then the Northstar path draws exactly what it draws today. On (the flag, or this browser's
-// opt-in: localStorage avatar_northstar_back_art = "1", or ?northstarryg=1; =0 removes it): the new layer; if it fails to load, the old
-// picture with its individually tested placement (reserve, D-390); if that fails too, only this item is left out for this render (the
-// figure, clothes and hairstyle stay; ownership and equipment are untouched; logged), and the next render tries again.
-export const NORTHSTAR_BACK_ART = false;
+// ON for every pupil since the D-390 opening PR (NORTHSTAR_BACK_ART = true; merged off in b21aa80b): every owner on the new figure gets
+// the new drawing without buying again. The browser opt-in (localStorage avatar_northstar_back_art = "1", or ?northstarryg=1; =0 removes
+// it) is kept but has no effect while the flag is on. On: the new layer; if it fails to load, the old picture with its individually
+// tested placement (reserve, D-390); if that fails too, only this item is left out for this render (the figure, clothes and hairstyle
+// stay; ownership and equipment are untouched; logged), and the next render tries again. Rollback: false (the Northstar path then draws
+// exactly what it drew before D-390; no data to change).
+export const NORTHSTAR_BACK_ART = true;
 export const NORTHSTAR_BACK_ART_OPT_IN_KEY = "avatar_northstar_back_art";
 export const NORTHSTAR_BACK_ART_BASE_PATH = "/assets/avatar-northstar-back";
 const _NBA = (id, legacy, reserve) => Object.freeze({

@@ -1,9 +1,10 @@
-// D-390 — new drawings of Rød Kappe, Galakskappe and Dragevinger on the new figure, behind NORTHSTAR_BACK_ART (off by default), in the
-// deployed UI with a fictitious pupil (every Supabase call answered here; no real account, nothing written). This browser opts in with
-// ?northstarryg=1, exactly as the controlled production trial will.
-//   - Avatar, Hub and quiz: an owner of all three puts each on under Ryg (equip_item only, never a purchase); the new layer is drawn behind
-//     the Northstar figure, the outfit and hairstyle unchanged; Fjern takes it off.
-//   - Today's figure: unchanged — the old picture, never the new drawing. Flag off (no opt-in): the Northstar path draws what it draws today.
+// D-390 — new drawings of Rød Kappe, Galakskappe and Dragevinger on the new figure, opened to every pupil (NORTHSTAR_BACK_ART = true,
+// the opening PR; merged off in b21aa80b), in the app's UI with a fictitious pupil (every Supabase call answered here; no real account,
+// nothing written). No browser opt-in is set: the new drawing must come by default.
+//   - Avatar, Hub and quiz: an existing owner of all three puts each on under Ryg (equip_item only, never a purchase); the new layer is
+//     drawn behind the Northstar figure, the outfit and hairstyle unchanged; Fjern takes it off.
+//   - Today's figure: unchanged — the old picture, never the new drawing. An owner already wearing an item on the new figure sees the new
+//     drawing with no action at all; ?northstarryg=0 cannot turn it off.
 //   - Butik: on the new figure the three cards show the new fixed picture; on today's figure the old paper doll; price and Køb unchanged.
 //   - Missing files: new file missing → the old picture with its tested placement (the wings as two clipped halves); both missing → only
 //     the item is left out, the new figure, outfit and hairstyle stay, and it is logged; the files back → the new drawing again.
@@ -149,8 +150,8 @@ test("D-390 Avatar, Hub and quiz: an owner puts each of the three on without buy
   test.setTimeout(420000);
   const pupil: Pupil = { northstar: { ...START }, coins: 0, owned: ITEMS.map((i) => i.id), equipped: {}, calls: [] };
   const { ctx, page, errs } = await openPage(browser, pupil);
-  await openAvatar(page, "?northstarryg=1");
-  expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_back_art"))).toBe("1");
+  await openAvatar(page);
+  expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_back_art")), "no opt-in: the flag alone").toBe(null);
   for (const it of ITEMS) {
     await openAvatar(page);
     expect(await outfitOf(page)).toBe(OUTFIT);
@@ -180,16 +181,16 @@ test("D-390 Avatar, Hub and quiz: an owner puts each of the three on without buy
   await ctx.close();
 });
 
-test("D-390 today's figure is unchanged (the old picture, never the new drawing), and with the flag off the new figure draws what it draws today", async ({ browser, browserName }) => {
+test("D-390 today's figure is unchanged (the old picture, never the new drawing); an owner already wearing it on the new figure gets the new drawing by default", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "UI dedup");
   test.setTimeout(300000);
   for (const it of ITEMS) {
-    // today's figure, drawings on in this browser: the old picture as today, full frame, no new file requested
+    // today's figure, drawings on: the old picture as today, full frame, no new file requested
     const old: Pupil = { northstar: null, coins: 0, owned: [it.id], equipped: { back: it.id }, calls: [] };
     const o = await openPage(browser, old);
     const asked: string[] = [];
     o.page.on("request", (r) => { if (r.url().includes("/assets/avatar-northstar-back/")) asked.push(r.url()); });
-    await openAvatar(o.page, "?northstarryg=1", it.name);
+    await openAvatar(o.page, "", it.name);
     for (const [url, el] of [["", "avatar-preview"], ...SURFACES] as [string, string][]) {
       const d = await drawnOn(o.page, url, el);
       expect(d.path, url || "avatar").not.toBe("northstar");
@@ -198,12 +199,20 @@ test("D-390 today's figure is unchanged (the old picture, never the new drawing)
     expect(asked, "today's figure never loads the new drawing").toEqual([]);
     expect(o.errs).toEqual([]);
     await o.ctx.close();
-    // the new figure without the opt-in (flag off): the Northstar path draws the old picture exactly as today (full frame, unplaced)
-    const off: Pupil = { northstar: { ...START }, coins: 0, owned: [it.id], equipped: { back: it.id }, calls: [] };
-    const f = await openPage(browser, off);
-    await openAvatar(f.page, "", it.name);
+    // an existing owner already wearing it on the new figure, no opt-in, and even ?northstarryg=0: the new drawing on every surface,
+    // with no call at all (no purchase, no equip, no figure change)
+    const owner: Pupil = { northstar: { ...START }, coins: 0, owned: [it.id], equipped: { back: it.id }, calls: [] };
+    const f = await openPage(browser, owner);
+    await openAvatar(f.page, "?northstarryg=0", it.name);
     expect(await f.page.evaluate(() => localStorage.getItem("avatar_northstar_back_art"))).toBe(null);
-    expect(await drawnOn(f.page, "", "avatar-preview")).toEqual({ path: "northstar", leftOut: null, back: [{ src: it.legacy, item: null, art: null, behind: true, transform: "", origin: "", clip: "" }] });
+    const want: Drawn = { path: "northstar", leftOut: null, back: [{ src: it.layer, item: it.id, art: "new", behind: true, transform: "", origin: "", clip: "" }] };
+    for (const [url, el] of [["", "avatar-preview"], ...SURFACES] as [string, string][]) {
+      expect(await drawnOn(f.page, url, el), it.id + " by default on " + (url || "avatar")).toEqual(want);
+      expect(await outfitOf(f.page), url || "avatar").toBe(OUTFIT);
+    }
+    expect(owner.calls).toEqual([]);
+    expect(owner.owned).toEqual([it.id]);
+    expect(owner.equipped).toEqual({ back: it.id });
     expect(f.errs).toEqual([]);
     await f.ctx.close();
   }
@@ -220,7 +229,7 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
   {
     const pupil: Pupil = { northstar: { ...START }, coins: 1000, owned: ["galaxy-cape"], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openShop(page, "?northstarryg=1");
+    await openShop(page);
     for (const it of ITEMS) {
       const img = card(page, it.id).locator("img.ns-only-preview");
       await expect(img).toHaveAttribute("src", it.preview);
@@ -244,7 +253,7 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     // today's figure: the old paper doll with the old picture; the new picture is never shown
     const pupil: Pupil = { northstar: null, coins: 1000, owned: [], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openShop(page, "?northstarryg=1");
+    await openShop(page);
     for (const it of ITEMS) {
       await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveCount(0);
       await expect.poll(() => card(page, it.id).locator("img").evaluateAll((ims, s) => ims.some((i) => (i.getAttribute("src") || "").endsWith(s)), it.legacy), { timeout: 30000 }).toBe(true);
@@ -254,11 +263,12 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     await ctx.close();
   }
   {
-    // the new figure with the flag off (no opt-in): the shop is as today
+    // ?northstarryg=0 cannot turn the drawings off: the new figure still sees the new pictures
     const pupil: Pupil = { northstar: { ...START }, coins: 1000, owned: [], equipped: {}, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
-    await openShop(page);
-    for (const it of ITEMS) await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveCount(0);
+    await openShop(page, "?northstarryg=0");
+    for (const it of ITEMS) await expect(card(page, it.id).locator("img.ns-only-preview")).toHaveAttribute("src", it.preview);
+    expect(pupil.calls).toEqual([]);
     expect(errs).toEqual([]);
     await ctx.close();
   }
@@ -270,7 +280,7 @@ test("D-390 missing files: new file missing → the old picture with its tested 
   for (const it of ITEMS) {
     const pupil: Pupil = { northstar: { ...START }, coins: 0, owned: [it.id], equipped: { back: it.id }, calls: [] };
     const { ctx, page, errs, warns } = await openPage(browser, pupil);
-    await openAvatar(page, "?northstarryg=1", it.name);
+    await openAvatar(page, "", it.name);
     const missing = new Set<string>();
     await page.route("**/assets/**", (r) => (missing.has(new URL(r.request().url()).pathname) ? r.fulfill({ status: 404, body: "nf" }) : r.fallback()));
 
