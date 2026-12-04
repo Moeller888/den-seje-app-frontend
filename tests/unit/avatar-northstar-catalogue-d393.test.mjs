@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { NOT_IN_PRODUCTION, APPLIED_IN_PRODUCTION, REPO_AHEAD_OF_PRODUCTION } from "../isolated/schema/replay-plan.mjs";
-import { northstarCatalogue, catalogueFrom, catalogueSql, NORTHSTAR_KEYS } from "../../tools/avatar/northstar-catalogue.mjs";
+import { northstarCatalogue, catalogueFrom, catalogueSql, catalogueMigrationSql, NORTHSTAR_KEYS } from "../../tools/avatar/northstar-catalogue.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIG = join(ROOT, "supabase", "migrations");
@@ -134,5 +134,27 @@ test("D-393 runtime (PGlite): catalogue ids accepted per key; phrases, wrong-key
   const priv = async (role) => (await pg.query("SELECT has_function_privilege($1, 'public.northstar_catalogue()', 'EXECUTE') AS p", [role])).rows[0].p;
   assert.equal(await priv("anon"), false);
   assert.equal(await priv("authenticated"), true);
+  await pg.close();
+});
+
+test("D-393 pipeline: a new hairstyle group needs no hand-written SQL — the generated sync migration passes the drift rule and accepts the new id", async () => {
+  // what the avatar pipeline does when an approved hairstyle group is exported from js/avatar-layers.js
+  const L = await import("../../js/avatar-layers.js");
+  const next = catalogueFrom({ ...L, NORTHSTAR_HAIRS_H25G9: { "h25x1-grey": { file: "x", label: "x" } } });
+  const sql = catalogueMigrationSql(next, "D-999");
+  // the drift test's own rule, applied to the generated file
+  assert.ok(sql.includes("  SELECT " + catalogueSql(next) + "\n"), "the generated migration is what the drift test demands");
+  assert.match(sql, /NOT APPLIED/);
+  assert.doesNotMatch(sql.split("\n").filter((l) => !l.startsWith("--")).join("\n"), /\b(INSERT|UPDATE|DELETE|POLICY|ALTER|DROP)\b/, "nothing but the function and its grants");
+  assert.throws(() => catalogueMigrationSql(next, "ny frisure"), /decision number/);
+  // and it runs: after it, the new id is in the catalogue the trigger reads; before it, it is not (the release dependency)
+  const pg = new PGlite();
+  await pg.exec("CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;");
+  await pg.exec(catalogueMigrationSql(await northstarCatalogue(), "D-998"));
+  const has = async (id) => (await pg.query("SELECT (public.northstar_catalogue() -> 'hair') ? $1 AS ok", [id])).rows[0].ok;
+  assert.equal(await has("h25x1-grey"), false, "until the sync migration is applied the database refuses the new id");
+  await pg.exec(sql);
+  assert.equal(await has("h25x1-grey"), true);
+  assert.equal(await has("standard"), true, "existing ids stay");
   await pg.close();
 });

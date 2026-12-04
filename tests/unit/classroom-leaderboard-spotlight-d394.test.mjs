@@ -1,7 +1,7 @@
 // D-394 (D-391 F4): get_classroom_leaderboard() sends the teacher's spotlight MESSAGE only on the caller's own row.
 //
 // 1. The migration's body is the original definition (20260519000400_social.sql, which production runs: md5 read 2026-12-03) with
-//    exactly one change — the spotlight_message expression. Result columns, types and order are unchanged.
+//    exactly two changes — the spotlight_message expression, and the name from D-395's public.student_display_name. Result columns, types and order are unchanged.
 // 2. PGlite with the PostgREST role model: before the migration (production today) a classmate receives another pupil's message;
 //    after it, only the pupil it is written to receives it; the label still reaches the class; ranking, names, scope and the
 //    "no classroom"/"not authenticated" refusals are unchanged; the teacher's own view (get_my_students) is untouched.
@@ -29,11 +29,16 @@ const fnBody = (src) => {
 };
 const OLD = "ts.message AS spotlight_message";
 const NEW = "CASE WHEN v.student_id = v_uid THEN ts.message END AS spotlight_message";
+const OLD_NAME = "split_part(u.email, '@', 1) AS display_name";
+const NEW_NAME = "public.student_display_name(v.student_id) AS display_name";
+const D395 = read("20261203200500_student_display_name_administrative_d395.sql");
 
-test("D-394 migration: the original body with only the spotlight_message expression changed; same result shape; not applied", () => {
+test("D-394 migration: the original body with only the spotlight_message and display_name expressions changed; same result shape; not applied", () => {
   const was = fnBody(SOCIAL), now = fnBody(MIGRATION);
   assert.equal(was.split(OLD).length, 2, "the original returns the message on every row");
-  assert.equal(now, was.replace(OLD, NEW), "exactly one expression changes");
+  assert.equal(was.split(OLD_NAME).length, 2, "the original names pupils by their login e-mail");
+  assert.equal(now, was.replace(OLD, NEW).replace(OLD_NAME, NEW_NAME), "exactly two expressions change");
+  assert.ok("20261203200500_student_display_name_administrative_d395.sql" < NAME, "D-395 (the name rule) sorts before D-394");
   const shape = (s) => (s.match(/RETURNS TABLE\s*\(([\s\S]*?)\)\s*\n/) || [])[1].replace(/\s+/g, " ").replace(/UUID/g, "uuid").replace(/TEXT/g, "text").replace(/BIGINT/g, "bigint").replace(/INTEGER|INT\b/g, "integer").replace(/BOOLEAN/g, "boolean").trim();
   assert.equal(shape(MIGRATION), "player_rank bigint, user_id uuid, display_name text, prestige_score integer, active_title text, title_name text, title_rarity text, xp integer, is_current_user boolean, spotlight_label text, spotlight_message text");
   assert.match(MIGRATION, /md5 4dabb584259af2bb0d867f310ae7ed8a/, "production's definition read before the change");
@@ -46,7 +51,7 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   await pg.exec(`
     CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN;
     CREATE SCHEMA auth;
-    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+    CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_change text DEFAULT '', email_change_sent_at timestamptz);
     CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     CREATE TABLE public.profiles (id uuid PRIMARY KEY, role text, teacher_id uuid, active_title text);
     CREATE TABLE public.student_progress (student_id uuid PRIMARY KEY, prestige_score integer NOT NULL DEFAULT 0, xp integer NOT NULL DEFAULT 0);
@@ -61,7 +66,7 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   const T = "00000000-0000-4000-8000-0000000000a0", U = "00000000-0000-4000-8000-0000000000b0";
   const A1 = "00000000-0000-4000-8000-0000000000a1", A2 = "00000000-0000-4000-8000-0000000000a2", B1 = "00000000-0000-4000-8000-0000000000b1";
   await pg.exec(`
-    INSERT INTO auth.users VALUES ('${T}','laerer@x.dk'),('${U}','laerer2@x.dk'),('${A1}','anna@x.dk'),('${A2}','bo@x.dk'),('${B1}','cia@x.dk');
+    INSERT INTO auth.users (id, email) VALUES ('${T}','laerer@x.dk'),('${U}','laerer2@x.dk'),('${A1}','anna@x.dk'),('${A2}','bo@x.dk'),('${B1}','cia@x.dk');
     INSERT INTO public.profiles VALUES ('${T}','teacher',NULL,NULL),('${U}','teacher',NULL,NULL),('${A1}','student','${T}','t1'),('${A2}','student','${T}',NULL),('${B1}','student','${U}',NULL);
     INSERT INTO public.student_progress VALUES ('${A1}',100,500),('${A2}',90,400),('${B1}',300,900);
     INSERT INTO public.titles VALUES ('t1','Opdageren','rare');
@@ -80,7 +85,12 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   assert.equal(rows[A2].spotlight_message, "Personlig note til Bo", "the leak D-394 closes (production today)");
   const before = await as(A1);
 
+  await pg.exec(D395);   // the administrative name D-394 reads (no backfill: until the teacher registers it, 'Elev')
   await pg.exec(MIGRATION);
+  rows = byId(await as(A1));
+  assert.equal(rows[A1].display_name, "Elev", "before the teacher registers names, the safe fallback — never the e-mail");
+  // the teacher registers the names pupils had (as set_student_display_name would; service role here)
+  await pg.exec(`UPDATE public.profiles SET display_name = 'anna' WHERE id = '${A1}'; UPDATE public.profiles SET display_name = 'bo' WHERE id = '${A2}';`);
   rows = byId(await as(A1));
   assert.equal(rows[A1].spotlight_message, "Personlig note til Anna", "the pupil still receives their own message");
   assert.equal(rows[A2].spotlight_message, null, "a classmate's message is no longer sent");
@@ -88,7 +98,7 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   assert.equal(rows[B1], undefined, "another class is still out of scope");
   const after = await as(A1);
   const strip = (rs) => rs.map(({ spotlight_message, ...r }) => r);
-  assert.deepEqual(strip(after), strip(before), "rank, names, prestige, xp, titles and labels are identical");
+  assert.deepEqual(strip(after), strip(before), "rank, (registered) names, prestige, xp, titles and labels are identical");
   assert.deepEqual(Object.keys(after[0]), Object.keys(before[0]), "same columns in the same order");
 
   rows = byId(await as(A2));

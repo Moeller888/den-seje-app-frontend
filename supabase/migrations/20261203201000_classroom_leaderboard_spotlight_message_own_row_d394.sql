@@ -6,16 +6,18 @@
 -- classmate neither needs nor has a right to (data minimisation; a teacher may write something personal there).
 --
 -- WHAT. The body is production's definition verbatim (pg_get_functiondef md5 4dabb584259af2bb0d867f310ae7ed8a, read 2026-12-03;
--- identical in meaning to 20260519000400_social.sql), with ONE change: spotlight_message is the message only on the caller's own
--- row and NULL on every other row. The label is unchanged (the class badge is teacher-chosen recognition, D-391's teacher↔pupil
+-- identical in meaning to 20260519000400_social.sql), with TWO changes: (1) spotlight_message is the message only on the caller's
+-- own row and NULL on every other row; (2) display_name is public.student_display_name() — the administrative name of D-395
+-- (20261203200500, which this file requires and sorts after) instead of the login e-mail's local part (D-391 F3). The label is unchanged (the class badge is teacher-chosen recognition, D-391's teacher↔pupil
 -- exception). The result columns, their types and order are unchanged, so no client breaks; CREATE OR REPLACE keeps owner and grants.
 -- The teacher's own view of messages is get_my_students() (js/teacher.js), which this does not touch.
 --
 -- NOT APPLIED. Apply ONLY via apply_migration with the owner's separate authorisation (D-110). Never `supabase db push`.
 --
--- ROLLBACK (separate owner authorisation): re-run this function with the line
+-- ROLLBACK (separate owner authorisation): re-run this function with the lines
+--     split_part(u.email, '@', 1)      AS display_name,
 --     ts.message                       AS spotlight_message
--- in place of the CASE expression below.
+-- in place of the two changed expressions below (roll back D-394 before D-395).
 
 CREATE OR REPLACE FUNCTION public.get_classroom_leaderboard()
  RETURNS TABLE(player_rank bigint, user_id uuid, display_name text, prestige_score integer, active_title text, title_name text, title_rarity text, xp integer, is_current_user boolean, spotlight_label text, spotlight_message text)
@@ -68,7 +70,7 @@ BEGIN
   SELECT
     v.rnk,
     v.student_id                     AS user_id,
-    split_part(u.email, '@', 1)      AS display_name,
+    public.student_display_name(v.student_id) AS display_name,
     v.prestige_score,
     v.active_title,
     t.name                           AS title_name,

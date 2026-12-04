@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { executableStatements } from "./d237-guard-exception.mjs";
 
 export const D394_FILE = "20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql";
-export const D394_SHA256 = "a3480b026fa918cb288a8fc9a8c97c6c2a107792a911e0b18425b5084196b41e";
+export const D394_SHA256 = "a1227893e2f166d08ad4ae80cf71421b9680211c5a90945d75d9f47f38819eff";
 
 const FORBIDDEN = /\b(POLICY|GRANT|REVOKE|ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE)\b/i;
 
