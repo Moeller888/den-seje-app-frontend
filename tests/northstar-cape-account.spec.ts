@@ -1,12 +1,12 @@
 // D-389 — Nattekappe ON THE TEST PUPIL'S ACCOUNT, in the suite's environment (the isolated stack in CI, which replays D-389's migration
-// — REPO_AHEAD_OF_PRODUCTION). The card is hidden by default, so the browser opts in with ?northstarkappe=1. Checked through the UI where
+// — applied in production as 20261201154422). The card is shown by default (NORTHSTAR_CAPE = true; no opt-in). Checked through the UI where
 // the pupil acts, and in the database through the guarded admin client:
 //   today's figure: the explanation and only "Skift figur først", purchase_item refuses (requires_northstar), nothing is bought;
 //   a figure switch buys nothing; too few coins (599): refused, nothing changes; 650: bought for 600 (50 left), owned once;
 //   a second purchase is refused (already_owned); Udstyr puts it in the back slot, the outfit and hairstyle unchanged; drawn behind the
 //   figure on Avatar after a reload and on Avatar, Hub and in the quiz after a new login; Fjern removes it; on today's figure equip_item
 //   refuses it. A database without the migration has no such item: the test is then skipped with that reason, and nothing is written
-//   (production until the owner authorises the migration). Coins, ownership, equipped slots and the wardrobe choice are restored at the
+//   (production before 2026-12-01, when the migration was applied). Coins, ownership, equipped slots and the wardrobe choice are restored at the
 //   end, also when a step fails.
 import { test, expect, Page, BrowserContext, Browser } from "@playwright/test";
 import * as dotenv from "dotenv";
@@ -95,7 +95,7 @@ test("D-389: Nattekappe is bought, owned, put on and taken off on the test pupil
     // today's figure: no stored choice
     expect(await saveChoice(page, {})).toBe(null);
     await setCoins(1000);
-    await openShop(page, "?northstarkappe=1");
+    await openShop(page);
     await expect(capeCard(page).locator(".ns-only-note")).toContainText("kan kun ses på den nye figur");
     await expect(capeCard(page).locator(".buy-btn")).toHaveCount(0);
     await expect(capeCard(page).locator("[data-action='goto-figure']")).toHaveText("Skift figur først");
