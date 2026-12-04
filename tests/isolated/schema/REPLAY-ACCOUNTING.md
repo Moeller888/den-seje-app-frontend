@@ -189,3 +189,18 @@ anvendt i produktionen 2026-11-30 som `20261130080040`. Den står nu i `APPLIED_
 
 `20261201113847_shop_nattekappe_d389` (D-389) stod i `REPO_AHEAD_OF_PRODUCTION`, indtil den blev
 anvendt i produktionen 2026-12-01 som `20261201154422`. Den står nu i `APPLIED_IN_PRODUCTION`.
+
+`20261203200000_northstar_catalogue_write_validation_d393` (D-393, D-391 F2) står i `NOT_IN_PRODUCTION`: den er ikke
+anvendt i produktionen, hvor `validate_avatar_identity` stadig er D-388's krop. Den tilføjer `northstar_catalogue()` og
+erstatter den håndskrevne frisureliste med én katalogregel pr. nøgle; ingen tabel, policy eller kolonnerettighed ændres.
+
+`20261203200500_student_display_name_administrative_d395` (D-395, D-391 F3) står i `NOT_IN_PRODUCTION`: den er ikke
+anvendt i produktionen, hvor ranglisterne stadig navngiver elever efter login-e-mailen. Den tilføjer kolonnen
+`profiles.display_name` (administrativ: sat ved oprettelse ud fra lærerens adresse; eksisterende elever udfyldes ikke og vises som "Elev", indtil læreren registrerer navnet), navnereglen `student_display_name()`, en
+lærer-/administratorfunktion til at ændre navnet og en ny `get_leaderboard`, der bruger reglen. Den rører ingen policy og giver
+elever ingen ny skriverettighed.
+
+`20261203201000_classroom_leaderboard_spotlight_message_own_row_d394` (D-394, D-391 F4) står i `NOT_IN_PRODUCTION`: den er
+ikke anvendt i produktionen, hvor `get_classroom_leaderboard` stadig sender lærerens spotlight-besked på alle rækker og
+navngiver elever efter e-mailen. Den ændrer to udtryk (beskeden kun på egen række, navnet fra D-395); kolonner, typer og
+rettigheder er uændrede. Den kræver D-395.
