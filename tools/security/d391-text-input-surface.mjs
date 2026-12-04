@@ -15,6 +15,10 @@
 // function therefore also carries `sha256`: a hash of its CURRENT definition (the newest CREATE statement, from the keyword to
 // the end of its dollar-quoted body, whitespace-normalised). The registry pins that hash per reviewed function, so a later
 // CREATE OR REPLACE of a registered function fails the test until the new body has been re-reviewed against D-391.
+// The hash also covers every later GRANT/REVOKE ... ON FUNCTION and ALTER FUNCTION on that signature (who may execute it,
+// SECURITY DEFINER, search_path), so widening EXECUTE to anon or switching to SECURITY DEFINER is a re-review too.
+// NOT covered (stated in D-391): a change in a function a registered one CALLS, in a table or view it reads, or in RLS — those
+// are guarded by their own tests (e.g. the D-392 contract allowlist, profiles column guards) and by review.
 //
 //   node tools/security/d391-text-input-surface.mjs            prints the current surface, one signature per line
 //   node tools/security/d391-text-input-surface.mjs --hashes   prints "<signature>\t<sha256>\t<file>" for re-review
@@ -115,14 +119,47 @@ export function definitionText(sql, from) {
 }
 export const definitionHash = (text) => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex").slice(0, 16);
 
-/** Every current public function signature → { name, types, file, sha256 } (sha256 of its current definition). */
+// Statements that change who may run a function or how it runs, without re-creating it: GRANT/REVOKE ... ON FUNCTION and
+// ALTER FUNCTION (SECURITY DEFINER, search_path, owner). PostgreSQL keeps them across CREATE OR REPLACE, so they belong to the
+// function until it is dropped, and they are part of what a reviewer approved.
+// A statement ends at ';' or, inside dynamic SQL of a DO block (EXECUTE $tag$ ... $tag$), at the closing dollar tag.
+const PRIV_STMT = /\b(?:GRANT|REVOKE|ALTER\s+FUNCTION)\b[^;$]*/gi;
+const FN_REF = /(?:"?public"?\.)"?([A-Za-z_][A-Za-z0-9_]*)"?\s*\(/gi;
+
+/** Every current public function signature → { name, types, file, sha256, privileges }.
+ *  sha256 covers the current definition AND every later GRANT/REVOKE/ALTER FUNCTION on that signature, so a change of body,
+ *  of EXECUTE rights or of SECURITY DEFINER all change the hash. */
 export function currentFunctions(dir = MIGRATIONS_DIR) {
   const files = readdirSync(dir).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort();
   const fns = new Map();
   const stmt = /\b(CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION|DROP\s+FUNCTION(?:\s+IF\s+EXISTS)?)\s+((?:"?public"?\.)?"?([A-Za-z_][A-Za-z0-9_]*)"?)\s*(\()?/gi;
   for (const f of files) {
     const sql = stripSqlComments(readFileSync(join(dir, f), "utf8"));
+    // Function statements and privilege statements, in file order. Bodies are skipped so a GRANT written inside a function
+    // body (dynamic SQL) is not mistaken for a top-level statement.
+    const events = [];
+    const bodies = [];
     for (const m of sql.matchAll(stmt)) {
+      events.push({ at: m.index, kind: "fn", m });
+      if (!/^DROP/i.test(m[1])) { const d = definitionText(sql, m.index); bodies.push([m.index, m.index + d.length]); }
+    }
+    for (const p of sql.matchAll(PRIV_STMT)) {
+      if (!/\bFUNCTION\b/i.test(p[0])) continue;                         // GRANT ... ON TABLE etc. is not about functions
+      if (bodies.some(([a, b]) => p.index > a && p.index < b)) continue;  // inside a body
+      events.push({ at: p.index, kind: "priv", text: p[0] });
+    }
+    events.sort((x, y) => x.at - y.at);
+    for (const e of events) {
+      if (e.kind === "priv") {
+        for (const r of e.text.matchAll(FN_REF)) {
+          const b = balanced(e.text, r.index + r[0].length - 1);
+          if (!b) continue;
+          const key = sig(r[1].toLowerCase(), argTypes(b.inner));
+          if (fns.has(key)) fns.get(key).privileges.push(e.text.replace(/\s+/g, " ").trim());
+        }
+        continue;
+      }
+      const m = e.m;
       const qualified = m[2].toLowerCase().replace(/"/g, "");
       if (qualified.includes(".") && !qualified.startsWith("public.")) continue;
       const name = m[3].toLowerCase();
@@ -135,9 +172,15 @@ export function currentFunctions(dir = MIGRATIONS_DIR) {
       if (!b) continue;
       const types = argTypes(b.inner);
       const key = sig(name, types);
-      if (isDrop) fns.delete(key);
-      else fns.set(key, { name, types, file: f, sha256: definitionHash(definitionText(sql, m.index)) });
+      if (isDrop) { fns.delete(key); continue; }
+      const kept = fns.has(key) ? fns.get(key).privileges : [];   // CREATE OR REPLACE keeps grants and owner
+      fns.set(key, { name, types, file: f, definition: definitionText(sql, m.index), privileges: kept });
     }
+  }
+  for (const v of fns.values()) {
+    v.body_sha256 = definitionHash(v.definition);   // the definition alone (the only hash the registry held before 2026-12-04)
+    v.sha256 = definitionHash(v.definition + "\n" + v.privileges.join("\n"));
+    delete v.definition;
   }
   return fns;
 }
@@ -152,6 +195,10 @@ export function textInputSurface(dir = MIGRATIONS_DIR) {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (process.argv[2] === "--hashes") {
     const fns = currentFunctions();
-    for (const s of textInputSurface()) console.log(`${s}\t${fns.get(s).sha256}\t${fns.get(s).file}`);
+    // signature, body hash (registry "sha256"), source file, and the privilege statements (registry "privileges")
+    for (const s of textInputSurface()) {
+      const f = fns.get(s);
+      console.log(`${s}\t${f.body_sha256}\t${f.file}\t${JSON.stringify(f.privileges)}`);
+    }
   } else for (const s of textInputSurface()) console.log(s);
 }

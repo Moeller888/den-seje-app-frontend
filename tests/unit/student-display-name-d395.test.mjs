@@ -194,12 +194,17 @@ test("D-395 runtime: account creation sets the name once from the administrator'
 
 // Every pupil-facing function that returns a classmate's name must keep using the one D-395 rule. A later migration that
 // re-creates one of them (CREATE OR REPLACE) and goes back to the e-mail, metadata or full_name fails here.
-// When a new pupil-facing name source is added (D-392's profile, Lærligverset), add it to this list.
-const NAME_CONSUMERS = ["get_leaderboard", "get_classroom_leaderboard"];
+// When a new pupil-facing name source is added (Lærligverset …), add it to this list: name → its exact argument list, so an
+// overload with other arguments is never mistaken for it.
+const NAME_CONSUMERS = {
+  get_leaderboard: String.raw`\(\s*\)`,
+  get_classroom_leaderboard: String.raw`\(\s*\)`,
+  get_student_social_profile: String.raw`\(\s*p_profile_ref\s+UUID\s*\)`,   // D-392
+};
 test("D-395 drift: the NEWEST definition of every pupil-facing name source uses student_display_name, never the e-mail", () => {
   const files = readdirSync(join(ROOT, "supabase", "migrations")).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort();
-  for (const fn of NAME_CONSUMERS) {
-    const head = new RegExp(String.raw`CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.` + fn + String.raw`\s*\(\s*\)`, "i");
+  for (const [fn, args] of Object.entries(NAME_CONSUMERS)) {
+    const head = new RegExp(String.raw`CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.` + fn + String.raw`\s*` + args, "i");
     let newest = null;
     for (const f of files) {
       const sql = read(f).replace(/--[^\n]*/g, "");

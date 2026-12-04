@@ -208,3 +208,8 @@ rettigheder er uændrede. Den kræver D-395.
 `20261203220000_social_profiles_v1_d392` (D-392, Social Profiles v1) står i `NOT_IN_PRODUCTION`: den er
 ikke anvendt i produktionen (ejerbeslutning 2026-12-03: ingen produktionsmigrationer foreløbig). Den tilføjer kun
 læse-RPC'er og interne hjælpefunktioner; ingen tabel, ingen policy og ingen ændret rettighed på eksisterende objekter.
+Funktionerne er mørke: ingen API-rolle kan kalde dem, og navnet kommer fra D-395, som skal være anvendt først.
+
+`20261203220500_social_profiles_v1_activate_d392` (D-392, backend-aktivering) står i `NOT_IN_PRODUCTION`. Den giver
+kun `authenticated` EXECUTE på de to API-funktioner. At anvende den er selve aktiveringen af Social Profiles og kræver
+eget ejer-GO, når udgivelseskriterierne i D-392 er opfyldt.

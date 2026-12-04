@@ -241,6 +241,17 @@ test("A: 'Min klasse' shows each classmate's own avatar; avatar or name opens th
   const box = (await dialog(page).boundingBox())!;
   const vw = page.viewportSize()!.width;
   expect(Math.abs(box.x + box.width / 2 - vw / 2)).toBeLessThan(4);
+  // The avatar stage keeps the renderer's 2:3 canvas, centred, with headroom inside the frame: a layer that reaches the canvas
+  // top (a crown, tall hair) never meets the frame's edge, and nothing is stretched (D-392, visual review 2026-12-04).
+  const geo = await dialog(page).locator(".sp-avatar-frame").evaluate((frame) => {
+    const f = frame.getBoundingClientRect(), s = frame.querySelector(".sp-avatar-stage")!.getBoundingClientRect();
+    return { ratio: s.width / s.height, top: s.top - f.top, bottom: f.bottom - s.bottom, left: s.left - f.left, right: f.right - s.right };
+  });
+  expect(Math.abs(geo.ratio - 2 / 3)).toBeLessThan(0.01);
+  expect(geo.top).toBeGreaterThanOrEqual(16);
+  expect(geo.bottom).toBeGreaterThanOrEqual(6);
+  expect(Math.abs(geo.left - geo.right)).toBeLessThan(2);
+  expect(Math.min(geo.left, geo.right)).toBeGreaterThan(0);
   await expect(dialog(page)).toContainText("Opdageren");
   await expect(dialog(page)).toContainText("Niveau 8"); // 900 XP, the same level the podium shows
   await expect(openBtn(page, NS).locator("xpath=ancestor::div[contains(@class,'podium-card')]")).toContainText("Niveau 8");

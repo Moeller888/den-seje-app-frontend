@@ -4,6 +4,7 @@
 --   get_classroom_social_cards()        one batched call: the avatar descriptor of every pupil the caller may
 --                                       see in the classroom leaderboard ("Min klasse"). No N+1.
 --   get_student_social_profile(uuid)    the whitelisted profile of one pupil the caller may see.
+--   social_same_class(uuid,uuid)        internal: THE one social class rule (no EXECUTE for any API role).
 --   social_profile_may_view(uuid,uuid)  internal access rule (no EXECUTE for any API role).
 --   social_avatar_descriptor(jsonb,jsonb) internal allowlist mapper (no EXECUTE for any API role).
 --   social_northstar_known_ids()        internal: the system-defined Northstar wardrobe ids (generated list).
@@ -21,8 +22,9 @@
 --
 -- WHAT IS RETURNED (explicit allowlist; a new column on profiles never becomes visible by itself)
 --   contract 'social-profile/1', profile_ref (the pupil's id, already known to classmates via the classroom
---   leaderboard), is_self, display_name (the administratively registered name the leaderboard already shows:
---   the e-mail local part — never the e-mail itself), avatar (see below), xp, level, prestige_score,
+--   leaderboard), is_self, display_name (D-395's administrative name, public.student_display_name — the same
+--   rule both leaderboards use; never derived from the e-mail, metadata or a pupil-editable field; fallback
+--   'Elev'), avatar (see below), xp, level, prestige_score,
 --   class_rank, longest_streak, active title (system-defined id/name/rarity), earned achievements (system
 --   catalogue id/label/description/icon, no timestamps).
 --   NEVER returned: e-mail, coins, inventory, mastery/bands/placement, wrong answers, error rates, answers,
@@ -47,8 +49,10 @@
 -- (evaluate_achievements is not called). STABLE functions.
 --
 -- SECURITY DEFINER is required for the same reason as D-209: classmates' rows in profiles and
--- student_progress are not readable under RLS (own row only), and names come from auth.users. Every function
--- has search_path = '' with every object qualified; EXECUTE for authenticated only on the two API functions.
+-- student_progress are not readable under RLS (own row only), and the name rule is service-only (D-395). REQUIRES
+-- D-395 (20261203200500), which sorts before this file. Every function
+-- has search_path = '' with every object qualified. NO API role may execute anything after this file (the functions are
+-- dark); EXECUTE for authenticated on the two API functions is the separate activation migration 20261203220500.
 --
 -- STATUS: NOT APPLIED. Apply ONLY via apply_migration with separate owner authorisation after merge
 -- (docs/migration-workflow-policy.md, D-110). Never `supabase db push`. Owner decision 2026-12-03: no GO for
@@ -56,8 +60,29 @@
 -- to today's leaderboard if the functions are missing.
 -- ROLLBACK: DROP FUNCTION public.get_student_social_profile(uuid), public.get_classroom_social_cards(),
 --           public.social_avatar_descriptor(jsonb, jsonb), public.social_northstar_known_ids(),
---           public.social_profile_may_view(uuid, uuid);
+--           public.social_profile_may_view(uuid, uuid), public.social_same_class(uuid, uuid);
 --           (nothing else is changed by this file).
+
+-- THE ONE SOCIAL CLASS RULE. Are pupils p_a and p_b in the same social class? Every class-scoped part of D-392 (who may see
+-- a profile, which cards a pupil gets, the class rank) asks only this function, so changing what a class is (D-392 G8:
+-- teacher-controlled groups instead of the shared teacher_id) re-creates this ONE function and nothing else.
+-- v1: both are pupils with the same non-NULL teacher_id.
+CREATE OR REPLACE FUNCTION public.social_same_class(p_a UUID, p_b UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM   public.profiles a
+    JOIN   public.profiles b ON b.id = p_b
+    WHERE  a.id = p_a
+      AND  a.role = 'student' AND b.role = 'student'
+      AND  a.teacher_id IS NOT NULL AND a.teacher_id = b.teacher_id
+  );
+$$;
 
 CREATE OR REPLACE FUNCTION public.social_profile_may_view(p_viewer UUID, p_target UUID)
 RETURNS BOOLEAN
@@ -75,7 +100,7 @@ AS $$
       WHERE  t.id = p_target
         AND  t.role = 'student'
         AND  (   (v.role = 'student' AND v.id = t.id)
-              OR (v.role = 'student' AND v.teacher_id IS NOT NULL AND t.teacher_id = v.teacher_id)
+              OR (v.role = 'student' AND public.social_same_class(v.id, t.id))
               OR (v.role = 'teacher' AND t.teacher_id = v.id))
     )
   END;
@@ -183,14 +208,13 @@ AS $$
 DECLARE
   v_uid        UUID := auth.uid();
   v_role       TEXT;
-  v_teacher_id UUID;
   v_result     JSONB;
 BEGIN
   IF v_uid IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '42501';
   END IF;
 
-  SELECT p.role, p.teacher_id INTO v_role, v_teacher_id
+  SELECT p.role INTO v_role
   FROM   public.profiles p
   WHERE  p.id = v_uid;
 
@@ -208,7 +232,7 @@ BEGIN
     FROM   public.profiles t
     WHERE  t.role = 'student'
       AND  (   t.id = v_uid AND v_role = 'student'
-            OR (v_role = 'student' AND v_teacher_id IS NOT NULL AND t.teacher_id = v_teacher_id)
+            OR (v_role = 'student' AND public.social_same_class(v_uid, t.id))
             OR (v_role = 'teacher' AND t.teacher_id = v_uid))
     ORDER BY t.id
     LIMIT 500
@@ -252,19 +276,18 @@ BEGIN
   FROM   public.student_progress sp
   WHERE  sp.student_id = p_profile_ref;
 
-  -- Class rank exactly as get_classroom_leaderboard ranks (prestige, then xp) within the pupil's class.
-  IF v_target.teacher_id IS NOT NULL THEN
-    SELECT r.rnk INTO v_rank
-    FROM (
-      SELECT sp.student_id, RANK() OVER (ORDER BY sp.prestige_score DESC, sp.xp DESC) AS rnk
-      FROM   public.student_progress sp
-      JOIN   public.profiles p ON p.id = sp.student_id
-      WHERE  p.role = 'student' AND p.teacher_id = v_target.teacher_id
-    ) r
-    WHERE r.student_id = p_profile_ref;
-  END IF;
+  -- Class rank as get_classroom_leaderboard ranks (prestige, then xp), among the pupils of the target's social class
+  -- (social_same_class; a pupil without a class has no rank). Only the target's own rank is returned.
+  SELECT r.rnk INTO v_rank
+  FROM (
+    SELECT sp.student_id, RANK() OVER (ORDER BY sp.prestige_score DESC, sp.xp DESC) AS rnk
+    FROM   public.student_progress sp
+    WHERE  public.social_same_class(p_profile_ref, sp.student_id)
+  ) r
+  WHERE r.student_id = p_profile_ref;
 
-  SELECT split_part(u.email, '@', 1) INTO v_name FROM auth.users u WHERE u.id = p_profile_ref;
+  -- D-395: the one administrative name rule (never the login e-mail, metadata or a pupil-editable field).
+  v_name := public.student_display_name(p_profile_ref);
 
   SELECT jsonb_build_object('id', t.id, 'name', t.name, 'rarity', t.rarity)
   INTO   v_title
@@ -296,10 +319,13 @@ BEGIN
 END;
 $$;
 
+REVOKE ALL ON FUNCTION public.social_same_class(UUID, UUID)             FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.social_profile_may_view(UUID, UUID)       FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.social_avatar_descriptor(JSONB, JSONB)     FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION public.social_northstar_known_ids()               FROM PUBLIC, anon, authenticated, service_role;
-REVOKE ALL ON FUNCTION public.get_classroom_social_cards()               FROM PUBLIC, anon, service_role;
-REVOKE ALL ON FUNCTION public.get_student_social_profile(UUID)           FROM PUBLIC, anon, service_role;
-GRANT EXECUTE ON FUNCTION public.get_classroom_social_cards()            TO authenticated;
-GRANT EXECUTE ON FUNCTION public.get_student_social_profile(UUID)        TO authenticated;
+-- DARK until activation: no API role may execute the two API functions after this file. Applying it exposes nothing, even
+-- though the functions exist; the frontend treats the refusal as "no social profiles" and shows today's leaderboard.
+-- EXECUTE for authenticated is granted ONLY by 20261203220500_social_profiles_v1_activate_d392.sql — the backend activation,
+-- applied with its own owner GO when the release gates in docs/decisions/D-392.md are met.
+REVOKE ALL ON FUNCTION public.get_classroom_social_cards()               FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.get_student_social_profile(UUID)           FROM PUBLIC, anon, authenticated, service_role;

@@ -23,6 +23,10 @@ import { calculateLevelFromXP } from "../../js/progression.js";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIG = (f) => readFileSync(join(ROOT, "supabase", "migrations", f), "utf8").split("\r\n").join("\n");
 const FILE = "20261203220000_social_profiles_v1_d392.sql";
+// D-395 (the administrative name rule) sorts before D-392 and is required by it.
+const D395 = "20261203200500_student_display_name_administrative_d395.sql";
+// The backend activation: the only file that lets authenticated execute the two API functions.
+const ACTIVATE = "20261203220500_social_profiles_v1_activate_d392.sql";
 
 function fnStatement(file, name) {
   const src = MIG(file);
@@ -73,7 +77,8 @@ const FIXTURE = `
   CREATE ROLE authenticator LOGIN NOINHERIT NOSUPERUSER;
   GRANT anon, authenticated, service_role TO authenticator;
   CREATE SCHEMA auth;
-  CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+  CREATE TABLE auth.users (id uuid PRIMARY KEY, email text, email_change text, email_change_sent_at timestamptz,
+    raw_user_meta_data jsonb NOT NULL DEFAULT '{}'::jsonb);
   CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
     SELECT coalesce(nullif(current_setting('request.jwt.claim.sub', true), ''),
                     (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub'))::uuid $$;
@@ -138,12 +143,21 @@ async function freshDb() {
              AND (SELECT public.auth_profile_role()) = 'teacher'));
     CREATE POLICY profiles_self_update ON public.profiles FOR UPDATE TO authenticated
       USING (id = auth.uid()) WITH CHECK (id = auth.uid() AND role = public.auth_profile_role());`);
+  await db.exec(MIG(D395));
+  // D-395 derives no name for existing pupils (they show "Elev"): each teacher registers their pupils' names through D-395's
+  // only write path, and a super_admin names the pupil without a teacher. This is the state Social Profiles is released into.
+  for (const p of pupils) {
+    const by = p[1] ?? SA;
+    const r = await api(db, user(by), `SELECT public.set_student_display_name('${p[0]}', '${p[7]}')`);
+    assert.ok(r.ok, `naming ${p[7]}: ${r.message}`);
+  }
   return db;
 }
 
 async function migrated() {
   const db = await freshDb();
   await db.exec(MIG(FILE));
+  await db.exec(MIG(ACTIVATE));
   return db;
 }
 
@@ -326,6 +340,7 @@ test("internal helpers are not callable by any API role", async () => {
   const db = await migrated();
   for (const who of [ANON, SERVICE, user(A1)]) {
     refused(await api(db, who, `SELECT public.social_profile_may_view('${A1}', '${B1}')`), "42501", /permission denied/);
+    refused(await api(db, who, `SELECT public.social_same_class('${A1}', '${A2}')`), "42501", /permission denied/);
     refused(await api(db, who, `SELECT public.social_avatar_descriptor('{}', '{}')`), "42501", /permission denied/);
     refused(await api(db, who, `SELECT public.social_northstar_known_ids()`), "42501", /permission denied/);
   }
@@ -344,10 +359,10 @@ test("opening profiles and cards changes nothing (21)", async () => {
   }
   assert.equal(await snap(), before);
   const vol = await db.query(`SELECT proname, provolatile, prosecdef, proconfig FROM pg_proc
-    WHERE proname IN ('get_student_social_profile', 'get_classroom_social_cards', 'social_profile_may_view', 'social_avatar_descriptor')
+    WHERE proname IN ('get_student_social_profile', 'get_classroom_social_cards', 'social_profile_may_view', 'social_avatar_descriptor', 'social_same_class')
       AND pronamespace = 'public'::regnamespace
     ORDER BY proname`);
-  assert.equal(vol.rows.length, 4);
+  assert.equal(vol.rows.length, 5);
   for (const f of vol.rows) {
     assert.equal(f.provolatile, "s", `${f.proname} is STABLE`);
     assert.equal(f.prosecdef, true);
@@ -360,8 +375,11 @@ test("D-391: the migration contains no data-modifying statement and its API func
   const sql = MIG(FILE).replace(/--[^\n]*/g, "");
   assert.ok(!/\b(INSERT\s+INTO|UPDATE\s+public\.|DELETE\s+FROM|ALTER\s+TABLE|CREATE\s+POLICY|ALTER\s+POLICY|GRANT\s+(SELECT|INSERT|UPDATE|DELETE))/i.test(sql),
     "no table write, policy or table grant");
-  const granted = [...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.(\w+)\(([^)]*)\)\s+TO\s+authenticated/gi)];
+  assert.ok(!/\bGRANT\b/i.test(sql), "the base migration grants nothing: the functions are dark until the activation file");
+  const act = MIG(ACTIVATE).replace(/--[^\n]*/g, "").trim();
+  const granted = [...act.matchAll(/GRANT EXECUTE ON FUNCTION public\.(\w+)\(([^)]*)\)\s+TO\s+authenticated/gi)];
   assert.deepEqual(granted.map((m) => m[1]).sort(), ["get_classroom_social_cards", "get_student_social_profile"]);
+  assert.equal(act.split(";").filter((x) => x.trim()).length, 2, "the activation file holds exactly the two grants");
   for (const m of granted) assert.ok(!/text|varchar|char|json/i.test(m[2]), `${m[1]} takes no free-text/JSON argument`);
 });
 
@@ -370,4 +388,58 @@ test("a manipulated call with extra or non-uuid input is refused (14, 15, 16)", 
   refused(await api(db, user(A1), `SELECT public.get_student_social_profile('Hej, skriv til mig')`), "22P02");
   refused(await api(db, user(A1), `SELECT public.get_student_social_profile('${A2}', 'bio')`), "42883");
   refused(await api(db, user(A1), `SELECT public.get_classroom_social_cards('fri tekst')`), "42883");
+});
+
+// ── D-391 F3 / D-395: the profile's name is the administrative one, never the login e-mail or metadata ──────────────
+test("F3: a changed login e-mail or metadata does not change the name classmates see; a teacher's name change does", async () => {
+  const db = await migrated();
+  await db.exec(`UPDATE auth.users SET email = 'hej-skriv-til-mig@skole.example',
+    raw_user_meta_data = '{"name":"fri tekst","full_name":"fri tekst","display_name":"fri tekst"}'::jsonb WHERE id = '${A1}'`);
+  let r = await profile(db, A2, A1);
+  assert.ok(r.ok, r.message);
+  assert.equal(r.p.display_name, "navn-a1", "the name stays the administrative value");
+  const set = await api(db, user(TA), `SELECT public.set_student_display_name('${A1}', 'Alma') AS r`);
+  assert.ok(set.ok, set.message);
+  r = await profile(db, A2, A1);
+  assert.equal(r.p.display_name, "Alma", "the profile reads the same rule the leaderboards read");
+  await db.exec(`UPDATE public.profiles SET display_name = NULL WHERE id = '${A1}'`);
+  r = await profile(db, A2, A1);
+  assert.equal(r.p.display_name, "Elev", "the system fallback");
+  const body = MIG(FILE).replace(/--[^\n]*/g, "");
+  assert.ok(!/split_part|raw_user_meta_data|user_metadata|full_name|auth.users/i.test(body), "D-392 reads no e-mail, metadata or full_name");
+  await db.close();
+});
+
+// ── Backend activation is its own step: the base migration alone exposes nothing (D-392 G9) ─────────────────────
+test("G9: after the base migration alone, no signed-in user can call the API functions; the activation file is what opens them", async () => {
+  const db = await freshDb();
+  await db.exec(MIG(FILE));
+  refused(await api(db, user(A2), PROFILE(A1)), "42501", /permission denied/);
+  refused(await api(db, user(A2), CARDS), "42501", /permission denied/);
+  refused(await api(db, user(TA), PROFILE(A1)), "42501", /permission denied/);
+  await db.exec(MIG(ACTIVATE));
+  const r = await profile(db, A2, A1);
+  assert.ok(r.ok, r.message);
+  await db.close();
+});
+
+// ── G8 seam: every class-scoped part asks ONE rule, so teacher-controlled groups replace one function ─────────────
+test("G8 seam: replacing social_same_class alone changes who sees whom, which cards are sent and the class rank", async () => {
+  const db = await migrated();
+  // a stricter class rule (what G8's group track installs): only A1 and A2 form a class; A3 is alone
+  await db.exec(`CREATE OR REPLACE FUNCTION public.social_same_class(p_a uuid, p_b uuid) RETURNS boolean LANGUAGE sql STABLE
+    SECURITY DEFINER SET search_path = '' AS $$ SELECT (p_a = p_b AND p_a IN ('${A1}', '${A2}'))
+      OR (p_a IN ('${A1}', '${A2}') AND p_b IN ('${A1}', '${A2}')) $$;`);
+  assert.ok((await profile(db, A2, A1)).ok, "same group: visible");
+  refused(await profile(db, A3, A1), "42501", /profile_not_available/);
+  refused(await profile(db, A1, A3), "42501", /profile_not_available/);
+  assert.ok((await profile(db, A3, A3)).ok, "a pupil without a class still sees themself");
+  const refs = (c) => c.map((x) => x.profile_ref).sort();
+  const c3 = await cards(db, A3);
+  assert.deepEqual(refs(c3), [A3], "cards follow the rule: only themself");
+  const c1 = await cards(db, A1);
+  assert.deepEqual(refs(c1), [A1, A2].sort());
+  assert.equal((await profile(db, A3, A3)).p.class_rank, null, "no class, no rank");
+  assert.equal((await profile(db, TA, A3)).ok, true, "the teacher still sees every own pupil");
+  await db.close();
 });

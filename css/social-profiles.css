@@ -109,7 +109,18 @@
   background: radial-gradient(circle at 50% 30%, var(--bg-panel), var(--border));
   border: 3px solid var(--accent);
 }
-.sp-avatar-stage { position: absolute; inset: 6px 4px 0; isolation: isolate; }
+/* The stage has the renderer's own 2:3 canvas (as hub's 110×165 box and Northstar's 1024×1536), so every layer — tall hair,
+   hats, crowns, auras, back items — is laid out exactly as on the other surfaces, never stretched. It sits on the frame's floor
+   with fixed headroom above, so a layer that reaches the canvas top (a crown) no longer meets the frame's edge. No per-item rule. */
+.sp-avatar-stage {
+  position: absolute;
+  top: 16px;
+  bottom: 6px;
+  left: 50%;
+  aspect-ratio: 2 / 3;
+  transform: translateX(-50%);
+  isolation: isolate;
+}
 .sp-name { font-size: 22px; margin: 4px 0 6px; overflow-wrap: anywhere; }
 .sp-name .you-badge { margin-left: 8px; font-size: 12px; vertical-align: middle; }
 .sp-sub { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-bottom: 12px; }
