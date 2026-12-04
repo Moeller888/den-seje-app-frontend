@@ -122,6 +122,10 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql":
+    "D-394 (D-391 F4), not applied in production: it re-creates get_classroom_leaderboard so spotlight_message is returned only on the caller's own row; production still returns every classmate's message; applying it needs its own owner GO",
+  "20261203200000_northstar_catalogue_write_validation_d393.sql":
+    "D-393 (D-391 F2), not applied in production: it adds northstar_catalogue() and re-creates validate_avatar_identity so every avatar_identity.northstar value must be an id of its key's catalogue; production's trigger is still D-388's (shape check + hand-kept hair list); applying it needs its own owner GO",
   "20261124160000_course_round_parking.sql":
     "D-384 (F8), not applied in production: an open course round can be parked (parked_at/parked_objective, idx_one_open_question becomes one ACTIVE open round, park/resume RPCs) and D-383's three repeat functions and release_open_question_outside learn the parked state; it requires 20261120150000 (not applied either); applying it needs its own owner GO",
   "20261123100000_course_scope_before_candidate_limit.sql":
