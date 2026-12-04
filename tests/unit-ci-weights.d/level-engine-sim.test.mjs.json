@@ -1,0 +1,1 @@
+{ "seconds": 12.0, "source": "ESTIMATE: local run 12.4 s (Node 24, 13 tests incl. PGlite + 4 negative-control runs) on branch tools/level-engine-v1-sim; replace with the CI measurement of the first PR run" }
