@@ -169,4 +169,9 @@ test("icon fix: each icon is the approved layer itself, only cropped and scaled 
   assert.match(av, /const nsIcon   = onNew && isNorthstarBackArtOn\(\) \? northstarItemIconFor\(item\.id\) : null;/);
   assert.match(shop, /const icon = northstarItemIconFor\(item\.id\);/);
   assert.doesNotMatch(shop, /northstarItemArtFor\(item\.id\)\.preview/, "Butik no longer shows the fixed figure picture for the three");
+  // Samling (collection.html) uses the same icon function on the new figure; it learns the figure from the profile row it already reads
+  const coll = readFileSync(join(ROOT, "collection.html"), "utf8");
+  assert.match(coll, /select\("equipped_slots, active_title, avatar_identity"\)/);
+  assert.match(coll, /const onNewFigure    = usesNorthstarFigure\(profileResult\.data\?\.avatar_identity \?\? null\);/);
+  assert.match(coll, /const nsIcon = onNewFigure && isNorthstarBackArtOn\(\) \? northstarItemIconFor\(item\.id\) : null;/);
 });

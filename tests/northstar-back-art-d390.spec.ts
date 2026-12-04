@@ -5,7 +5,7 @@
 //     drawn behind the Northstar figure, the outfit and hairstyle unchanged; Fjern takes it off.
 //   - Today's figure: unchanged — the old picture, never the new drawing. An owner already wearing an item on the new figure sees the new
 //     drawing with no action at all; ?northstarryg=0 cannot turn it off.
-//   - Butik and Avatar cards (icon fix 2026-12-04): on the new figure the card shows the item itself, cropped from the approved layer the
+//   - Butik, Avatar and Samling cards (icon fix 2026-12-04): on the new figure the card shows the item itself, cropped from the approved layer the
 //     figure wears (the whole drawing inside the square, checked pixel by pixel here); on today's figure the old picture; price and Køb
 //     unchanged.
 //   - Missing files: new file missing → the old picture with its tested placement (the wings as two clipped halves); both missing → only
@@ -298,6 +298,49 @@ test("D-390 Butik: on the new figure the three cards show the new picture with p
     await openShop(page, "?northstarryg=0");
     for (const it of ITEMS) await expect(card(page, it.id).locator(".ns-item-icon img")).toHaveAttribute("src", it.layer);
     expect(pupil.calls).toEqual([]);
+    expect(errs).toEqual([]);
+    await ctx.close();
+  }
+});
+
+test("D-390 Samling: on the new figure the three show the item itself from the approved layer, owned and not owned, small and large screens; today's figure keeps the old paper doll", async ({ browser, browserName }) => {
+  test.skip(browserName !== "chromium", "UI dedup");
+  test.setTimeout(240000);
+  // owns Rød Kappe (worn) and Dragevinger; does not own Galakskappe
+  for (const fig of ["new", "old"] as const) {
+    const pupil: Pupil = { northstar: fig === "new" ? { ...START } : null, coins: 0, owned: ["cape-red", "wings-dragon"], equipped: { back: "cape-red" }, calls: [] };
+    const { ctx, page, errs } = await openPage(browser, pupil);
+    const asked: string[] = [];
+    page.on("request", (q) => { const p = new URL(q.url()).pathname; if (p.startsWith("/assets/avatar-northstar-back/")) asked.push(p); });
+    for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
+      await page.setViewportSize(vp);
+      await load(page, `${baseUrl}/collection.html`);
+      const cell = (id: string) => page.locator("#cosmeticsBody .coll-item").filter({ has: page.locator(`[data-northstar-icon='${id}'], img[src='${SHOP.find((i) => i.id === id)!.image_url}']`) });
+      for (const it of ITEMS) {
+        const owned = pupil.owned.includes(it.id), where = `${fig} ${vp.width}px ${it.id}`;
+        if (fig === "new") {
+          const ic = await iconOn(page, `#cosmeticsBody .ns-item-icon[data-northstar-icon='${it.id}']`);
+          expect(ic, where).toMatchObject({ src: it.layer, square: true, inside: true, aspect: 1 });
+          expect(ic.fill, where + " fills the card").toBeGreaterThan(0.9);
+          await expect(cell(it.id).locator("img.coll-preview-layer"), where + ": no paper doll").toHaveCount(0);
+        } else {
+          await expect(cell(it.id).locator(".ns-item-icon"), where).toHaveCount(0);
+          const srcs = await cell(it.id).locator("img.coll-preview-layer").evaluateAll((a) => a.map((i) => new URL((i as HTMLImageElement).src).pathname));
+          expect(srcs[1], where + ": the old picture on the paper doll").toBe(it.legacy);
+        }
+        // ownership is shown as before: the name for an owned item, the locked silhouette for one not owned
+        await expect(cell(it.id), where).toHaveClass(owned ? /^coll-item$/ : /coll-item--locked/);
+        await expect(cell(it.id).locator(".coll-item-name"), where).toHaveText(owned ? it.name : "???");
+      }
+      if (fig === "new") {
+        const op = await page.locator("#cosmeticsBody .ns-item-icon[data-northstar-icon='galaxy-cape']").evaluate((e) => getComputedStyle(e).opacity);
+        expect(+op, "not owned: the faint locked silhouette").toBeLessThan(0.2);
+      }
+      await expect(page.locator("#cosmeticsBody .ns-item-icon"), "only the three").toHaveCount(fig === "new" ? 3 : 0);
+    }
+    if (fig === "old") expect(asked, "today's figure never loads the new drawing").toEqual([]);
+    expect(pupil.calls, "Samling only reads").toEqual([]);
+    expect(pupil.owned).toEqual(["cape-red", "wings-dragon"]);
     expect(errs).toEqual([]);
     await ctx.close();
   }
