@@ -409,6 +409,7 @@ import { loadTheme }  from "./js/themeManager.js";
 import {
   baseLayersFor, SLOT_Z, RARITY_COLORS, RARITY_LABELS, RARITY_SORT_ORDER, ITEM_CATEGORIES, itemCategoryForSlot, isAvatarV2, shopPreviewModeFor,
   NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, shopItemsShown, applyNorthstarCapeUrlOptIn, usesNorthstarFigure,
+  northstarItemArtFor, isNorthstarBackArtOn, applyNorthstarBackArtUrlOptIn,
 } from "./js/avatar-layers.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
@@ -429,6 +430,8 @@ const userId = sessionData.session?.user?.id ?? null;
 
 // D-389: ?northstarkappe=1 / =0 — this browser's opt-in to the Nattekappe card while it is hidden by default
 applyNorthstarCapeUrlOptIn(location.search);
+// D-390: ?northstarryg=1 / =0 — this browser's opt-in to the new back drawings while they are off by default
+applyNorthstarBackArtUrlOptIn(location.search);
 
 loadTheme().catch(() => {});
 
@@ -628,6 +631,16 @@ async function loadShop() {
       img.className = "ns-only-preview";
       img.src = NORTHSTAR_ONLY_ITEMS[item.id].preview;
       img.alt = `${item.name} på den nye figur`;
+      previewEl.prepend(img);
+    } else if (usesNewFigure && isNorthstarBackArtOn() && northstarItemArtFor(item.id)) {
+      // D-390: a pupil on the new figure sees Rød Kappe, Galakskappe and Dragevinger as their fixed picture on the new figure (the new
+      // drawing); a pupil on today's figure keeps today's paper doll with the old picture. Price, buy button and ownership are unchanged.
+      previewEl = createMiniPaperDoll(null, null, isNew);
+      const img = document.createElement("img");
+      img.className = "ns-only-preview";
+      img.src = northstarItemArtFor(item.id).preview;
+      img.alt = `${item.name} på den nye figur`;
+      img.dataset.northstarArt = "preview";
       previewEl.prepend(img);
     } else {
       previewEl = createMiniPaperDoll(

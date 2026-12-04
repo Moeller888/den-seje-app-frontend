@@ -898,6 +898,69 @@ export function applyNorthstarCapeUrlOptIn(search) {
   } catch (_e) { /* storage blocked: no opt-in */ }
   return v;
 }
+// D-390: new drawings of three existing back items for the new figure (Northstar) — Rød Kappe, Galakskappe and Dragevinger — the
+// owner-approved variant A of each (Rød Kappe without clasps), byte for byte, bound by sha256 in
+// tools/avatar/fixtures/northstar-back-art-d390/approval-back-art-v1.json. One back layer per item. Nothing in the database changes:
+// the item ids, prices, ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's
+// figure (C2/R2) keeps drawing the old pictures unchanged. Only the Northstar path swaps the src, matched on that old image_url.
+// ON for every pupil since the D-390 opening PR (NORTHSTAR_BACK_ART = true; merged off in b21aa80b): every owner on the new figure gets
+// the new drawing without buying again. The browser opt-in (localStorage avatar_northstar_back_art = "1", or ?northstarryg=1; =0 removes
+// it) is kept but has no effect while the flag is on. On: the new layer; if it fails to load, the old picture with its individually
+// tested placement (reserve, D-390); if that fails too, only this item is left out for this render (the figure, clothes and hairstyle
+// stay; ownership and equipment are untouched; logged), and the next render tries again. Rollback: false (the Northstar path then draws
+// exactly what it drew before D-390; no data to change).
+export const NORTHSTAR_BACK_ART = true;
+export const NORTHSTAR_BACK_ART_OPT_IN_KEY = "avatar_northstar_back_art";
+export const NORTHSTAR_BACK_ART_BASE_PATH = "/assets/avatar-northstar-back";
+const _NBA = (id, legacy, reserve) => Object.freeze({
+  id, legacy,
+  layer: NORTHSTAR_BACK_ART_BASE_PATH + "/" + id + "-back-v1.png",
+  preview: NORTHSTAR_BACK_ART_BASE_PATH + "/" + id + "-preview-v1.png",
+  reserve: Object.freeze(reserve.map((r) => Object.freeze(r))),
+});
+// reserve: the old picture as one or more layers on the figure's 1024×1536 frame, each with the placement from the private fit trial
+// (2026-12-03): translate = box x/y as a share of the frame, scale = box size / picture size, origin top-left; the wings are two
+// halves of the same picture, each clipped to its half (clip-path), placed one by one.
+export const NORTHSTAR_ITEM_ART = Object.freeze({
+  "cape-red": _NBA("cape-red", "/assets/avatar/shirt/cape-red.svg", [
+    { transform: "translate(21.2891%, 0.9766%) scale(0.57520, 0.77148)", origin: "0 0", clipPath: null },
+  ]),
+  "galaxy-cape": _NBA("galaxy-cape", "/assets/avatar/shirt/galaxy-cape.svg", [
+    { transform: "translate(21.2891%, 4.6875%) scale(0.57813, 0.66406)", origin: "0 0", clipPath: null },
+  ]),
+  "wings-dragon": _NBA("wings-dragon", "/assets/avatar/body/wings-dragon.svg", [
+    { transform: "translate(20.8984%, 1.9531%) scale(0.62500, 0.62500)", origin: "0 0", clipPath: "inset(0 50% 0 0)" },
+    { transform: "translate(16.6016%, 1.9531%) scale(0.62500, 0.62500)", origin: "0 0", clipPath: "inset(0 0 0 50%)" },
+  ]),
+});
+// The new drawings: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarBackArtOn() {
+  if (NORTHSTAR_BACK_ART) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_BACK_ART_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// ?northstarryg=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarBackArtUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstarryg"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_BACK_ART_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_BACK_ART_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
+// The entry for a shop item id with a new drawing, or null.
+export function northstarItemArtFor(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ART, id) ? NORTHSTAR_ITEM_ART[id] : null;
+}
+// The entry whose old picture is this layer src (as the surfaces resolve it from shop_items.image_url, with or without an origin), or null.
+export function northstarItemArtForSrc(src) {
+  if (typeof src !== "string" || src.length === 0) return null;
+  let p = src;
+  try { p = new URL(src, "http://x").pathname; } catch (_e) { p = src; }
+  for (const id of Object.keys(NORTHSTAR_ITEM_ART)) if (NORTHSTAR_ITEM_ART[id].legacy === p) return NORTHSTAR_ITEM_ART[id];
+  return null;
+}
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
 // D-274/D-275: the 16 owner-approved print tees (D-274's approval file; TP-FOX-COR and TP-FOX-MUS are not approved). Each is the
@@ -1575,6 +1638,14 @@ export function northstarPieceLayers(item) {
 // What mountC2Avatar shows on the Northstar path, or null for today's path: the flag/opt-in is off,
 // the surface is not one of NORTHSTAR_SURFACES, no valid K outfit is stored, or an equipped cosmetic
 // sits in a slot the figure does not support. Supported cosmetics keep their src and C2 z.
+// A supported cosmetic as a Northstar layer (its src and C2 z). D-390: with the new drawings on, a back item that has one also carries
+// art = { id, layer, legacy, reserve } — the render tries the new layer, then the old picture placed (reserve), then leaves only it out.
+function _nsCosmetic(c) {
+  const out = { src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" };
+  const art = c.slot === "back" && isNorthstarBackArtOn() ? northstarItemArtForSrc(c.src) : null;
+  if (art) out.art = art;
+  return out;
+}
 export function northstarRenderFor(surface, cosmetics) {
   if (!isNorthstarWardrobeOn()) return null;
   if (_nsAccount === undefined && _nsStorage(NORTHSTAR_OPT_IN_KEY) !== "1") return null;   // D-357: no account named → a browser's choice still needs its opt-in
@@ -1587,7 +1658,7 @@ export function northstarRenderFor(surface, cosmetics) {
     for (const c of Array.isArray(cosmetics) ? cosmetics : []) {
       if (!c || !c.src || typeof c.z !== "number") continue;
       if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-      out.push({ src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" });
+      out.push(_nsCosmetic(c));
     }
     return { key: NORTHSTAR_FREE + "+" + free.top + "+" + free.bottom + "+" + free.shoes + hairKey, outfit: NORTHSTAR_FREE, tee: null, pants: null, shoe: null, sweater: null, hair, plan, cosmetics: out };
   }
@@ -1606,7 +1677,7 @@ export function northstarRenderFor(surface, cosmetics) {
   for (const c of list) {
     if (!c || !c.src || typeof c.z !== "number") continue;   // renders on no path → ignored, as on R2
     if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-    out.push({ src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" });
+    out.push(_nsCosmetic(c));
   }
   return { key, outfit: outfitKey, tee, pants, shoe, sweater, hair, plan, cosmetics: out };
 }

@@ -1,0 +1,296 @@
+{
+ "candidate": "R2: D R1 g30 fold ≤ 2 + gentagelser foldes",
+ "passed": false,
+ "failed": [
+  {
+   "k": "K4",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "C 1, D 0.03, G 0, H 0.03"
+  },
+  {
+   "k": "K5",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "slut median 1, > 1.000 0, maks. efter 20 % p90 1071 (baseline 1 / 0 / 405)"
+  },
+  {
+   "k": "K10",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "middel 0.19 vs baseline 0.71; > 0,25: B 0.33"
+  },
+  {
+   "k": "K4",
+   "scenario": "H2",
+   "ok": false,
+   "detail": "C 1, D 0, G 0, H 0"
+  },
+  {
+   "k": "K9",
+   "scenario": "H2",
+   "ok": false,
+   "detail": "F lavt 0.23 højt 0 (baseline 1/0)"
+  },
+  {
+   "k": "K5",
+   "scenario": "H3",
+   "ok": false,
+   "detail": "slut median 16, > 1.000 0.40, maks. efter 20 % p90 5431 (baseline 1 / 0 / 493)"
+  },
+  {
+   "k": "K9",
+   "scenario": "H3",
+   "ok": false,
+   "detail": "B lavt 0 højt 0.40 (baseline 0.77/0); F lavt 0.30 højt 0.30 (baseline 0.80/0); G lavt 0.03 højt 0.50 (baseline 0.20/0.27)"
+  },
+  {
+   "k": "K4",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "C 1, D 0.07, G 0.07, H 0.13"
+  },
+  {
+   "k": "K5",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "slut median 1, > 1.000 0, maks. efter 20 % p90 1191 (baseline 1 / 0 / 405)"
+  },
+  {
+   "k": "K9",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "H lavt 0.13 højt 0 (baseline 1/0)"
+  },
+  {
+   "k": "K10",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "middel 0.23 vs baseline 0.72; > 0,25: B 0.37, C 0.26, G 0.29"
+  }
+ ],
+ "checks": [
+  {
+   "k": "K1",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "middel 0 (baseline 0.84)"
+  },
+  {
+   "k": "K2",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "middel 0.42 (baseline 12.69)"
+  },
+  {
+   "k": "K3",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "A abs(e) 0.21, fast lavt 0"
+  },
+  {
+   "k": "K4",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "C 1, D 0.03, G 0, H 0.03"
+  },
+  {
+   "k": "K5",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "slut median 1, > 1.000 0, maks. efter 20 % p90 1071 (baseline 1 / 0 / 405)"
+  },
+  {
+   "k": "K6",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "nye opgaver 0.43"
+  },
+  {
+   "k": "K7",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "maks. visninger: A 15/34, B 32/34, C 10/12, D 16/19, E 33/34, F 28/33, G 23/27, H 20/22"
+  },
+  {
+   "k": "K8",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30"
+  },
+  {
+   "k": "K9",
+   "scenario": "H1",
+   "ok": true,
+   "detail": "ingen over grænsen"
+  },
+  {
+   "k": "K10",
+   "scenario": "H1",
+   "ok": false,
+   "detail": "middel 0.19 vs baseline 0.71; > 0,25: B 0.33"
+  },
+  {
+   "k": "K1",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "middel 0 (baseline 0.16)"
+  },
+  {
+   "k": "K2",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "middel 0.66 (baseline 3.73)"
+  },
+  {
+   "k": "K3",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "A abs(e) 0.43, fast lavt 0"
+  },
+  {
+   "k": "K4",
+   "scenario": "H2",
+   "ok": false,
+   "detail": "C 1, D 0, G 0, H 0"
+  },
+  {
+   "k": "K5",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "slut median 1, > 1.000 0, maks. efter 20 % p90 493 (baseline 1 / 0 / 493)"
+  },
+  {
+   "k": "K6",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "nye opgaver 0.42"
+  },
+  {
+   "k": "K7",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "maks. visninger: A 13/23, B 19/23, C 5/6, D 9/12, E 33/34, F 11/20, G 14/17, H 11/16"
+  },
+  {
+   "k": "K8",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30"
+  },
+  {
+   "k": "K9",
+   "scenario": "H2",
+   "ok": false,
+   "detail": "F lavt 0.23 højt 0 (baseline 1/0)"
+  },
+  {
+   "k": "K10",
+   "scenario": "H2",
+   "ok": true,
+   "detail": "middel 0.02 vs baseline 0.14"
+  },
+  {
+   "k": "K1",
+   "scenario": "H3",
+   "ok": true,
+   "detail": "middel 0 (baseline 0.14)"
+  },
+  {
+   "k": "K2",
+   "scenario": "H3",
+   "ok": true,
+   "detail": "middel 3.86 vs baseline 4.10"
+  },
+  {
+   "k": "K3",
+   "scenario": "H3",
+   "ok": true,
+   "detail": "A fast lavt 0.60 vs baseline 0.77"
+  },
+  {
+   "k": "K5",
+   "scenario": "H3",
+   "ok": false,
+   "detail": "slut median 16, > 1.000 0.40, maks. efter 20 % p90 5431 (baseline 1 / 0 / 493)"
+  },
+  {
+   "k": "K7",
+   "scenario": "H3",
+   "ok": true,
+   "detail": "maks. visninger: A 2/21, B 15/26, C 4/8, D 1/9, E 33/34, F 3/20, G 1/15, H 2/13"
+  },
+  {
+   "k": "K8",
+   "scenario": "H3",
+   "ok": true,
+   "detail": "min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30"
+  },
+  {
+   "k": "K9",
+   "scenario": "H3",
+   "ok": false,
+   "detail": "B lavt 0 højt 0.40 (baseline 0.77/0); F lavt 0.30 højt 0.30 (baseline 0.80/0); G lavt 0.03 højt 0.50 (baseline 0.20/0.27)"
+  },
+  {
+   "k": "K1",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "middel 0 (baseline 0.85)"
+  },
+  {
+   "k": "K2",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "middel 0.63 (baseline 12.60)"
+  },
+  {
+   "k": "K3",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "A abs(e) 0.48, fast lavt 0"
+  },
+  {
+   "k": "K4",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "C 1, D 0.07, G 0.07, H 0.13"
+  },
+  {
+   "k": "K5",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "slut median 1, > 1.000 0, maks. efter 20 % p90 1191 (baseline 1 / 0 / 405)"
+  },
+  {
+   "k": "K6",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "nye opgaver 0.45"
+  },
+  {
+   "k": "K7",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "maks. visninger: A 11/34, B 30/34, C 10/12, D 14/17, E 33/34, F 26/34, G 21/26, H 19/23"
+  },
+  {
+   "k": "K8",
+   "scenario": "H4",
+   "ok": true,
+   "detail": "min. afstand: A 30, B 30, C 30, D 30, E 30, F 30, G 30, H 30"
+  },
+  {
+   "k": "K9",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "H lavt 0.13 højt 0 (baseline 1/0)"
+  },
+  {
+   "k": "K10",
+   "scenario": "H4",
+   "ok": false,
+   "detail": "middel 0.23 vs baseline 0.72; > 0,25: B 0.37, C 0.26, G 0.29"
+  }
+ ]
+}
