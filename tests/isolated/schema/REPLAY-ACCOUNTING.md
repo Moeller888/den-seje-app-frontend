@@ -189,3 +189,7 @@ anvendt i produktionen 2026-11-30 som `20261130080040`. Den står nu i `APPLIED_
 
 `20261201113847_shop_nattekappe_d389` (D-389) stod i `REPO_AHEAD_OF_PRODUCTION`, indtil den blev
 anvendt i produktionen 2026-12-01 som `20261201154422`. Den står nu i `APPLIED_IN_PRODUCTION`.
+
+`20261203220000_social_profiles_v1_d392` (D-392, Social Profiles v1) står i `NOT_IN_PRODUCTION`: den er
+ikke anvendt i produktionen (ejerbeslutning 2026-12-03: ingen produktionsmigrationer foreløbig). Den tilføjer kun
+læse-RPC'er og interne hjælpefunktioner; ingen tabel, ingen policy og ingen ændret rettighed på eksisterende objekter.

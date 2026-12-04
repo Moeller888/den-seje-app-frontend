@@ -122,6 +122,8 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261203220000_social_profiles_v1_d392.sql":
+    "D-392 Social Profiles v1, not applied in production: it adds the read-only RPCs get_classroom_social_cards and get_student_social_profile (classmate scope, allowlisted profile, D-391) and three internal helpers; the leaderboard stays behind ENABLE_SOCIAL_PROFILES = false; owner decision 2026-12-03: no production migrations at present, applying it needs its own owner GO",
   "20261124160000_course_round_parking.sql":
     "D-384 (F8), not applied in production: an open course round can be parked (parked_at/parked_objective, idx_one_open_question becomes one ACTIVE open round, park/resume RPCs) and D-383's three repeat functions and release_open_question_outside learn the parked state; it requires 20261120150000 (not applied either); applying it needs its own owner GO",
   "20261123100000_course_scope_before_candidate_limit.sql":
