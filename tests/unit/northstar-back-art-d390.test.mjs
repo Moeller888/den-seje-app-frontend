@@ -1,4 +1,5 @@
-// D-390 — new drawings of Rød Kappe, Galakskappe and Dragevinger for the new figure (Northstar), behind NORTHSTAR_BACK_ART (off).
+// D-390 — new drawings of Rød Kappe, Galakskappe and Dragevinger for the new figure (Northstar), behind NORTHSTAR_BACK_ART (on since the
+// opening PR; merged off in b21aa80b).
 // The approved variant A layers and their shop previews are served byte for byte and bound by sha256 in the fixture. The items keep
 // their ids, prices, ownership and equipped choices: no migration, shop_items.image_url still names the old SVG, and today's figure
 // keeps drawing it. On the Northstar path, with the drawings on, each item follows its own chain: the new layer → the old picture with
@@ -65,13 +66,14 @@ test("the table matches the fixture: one back layer per item, keyed by item id a
   for (const s of ["/assets/avatar-northstar-cape/nattekappe-back-v1.png", "/assets/avatar/aura/aura-sky.svg", "", null, "/assets/avatar/shirt/cape-red.svg.png"]) assert.equal(L.northstarItemArtForSrc(s), null, String(s));
 });
 
-test("off by default; ?northstarryg=1 / =0 is parsed (no localStorage here, so no opt-in can be stored)", () => {
-  assert.equal(L.NORTHSTAR_BACK_ART, false, "the integration is off by default (D-390)");
+test("on for every pupil (the opening PR): no opt-in needed; ?northstarryg=1 / =0 is still parsed but cannot turn it off", () => {
+  assert.equal(L.NORTHSTAR_BACK_ART, true, "the drawings are open to every pupil on the new figure (D-390 opening)");
   assert.equal(L.NORTHSTAR_BACK_ART_OPT_IN_KEY, "avatar_northstar_back_art");
-  assert.equal(L.isNorthstarBackArtOn(), false);
+  assert.equal(L.isNorthstarBackArtOn(), true, "on without any stored opt-in (no localStorage here)");
   assert.equal(L.applyNorthstarBackArtUrlOptIn("?northstarryg=1"), "1");
+  assert.equal(L.applyNorthstarBackArtUrlOptIn("?northstarryg=0"), "0");
   assert.equal(L.applyNorthstarBackArtUrlOptIn("?x=1"), null);
-  assert.equal(L.isNorthstarBackArtOn(), false);
+  assert.equal(L.isNorthstarBackArtOn(), true, "=0 removes only a stored opt-in; the flag still decides");
   const src = readFileSync(join(ROOT, "js/avatar-layers.js"), "utf8");
   assert.match(src, /export function isNorthstarBackArtOn\(\) \{\n  if \(NORTHSTAR_BACK_ART\) return true;\n  try \{ return typeof localStorage !== "undefined" && localStorage\.getItem\(NORTHSTAR_BACK_ART_OPT_IN_KEY\) === "1"; \} catch \(_e\) \{ return false; \}\n\}/);
   // only the Northstar path reads the table: a back cosmetic gets art only with the drawings on; today's paths never see it
