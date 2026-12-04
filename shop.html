@@ -291,6 +291,9 @@
 
     /* D-389: an item for the new figure only (Nattekappe) — its fixed preview, its badge, and the note on today's figure */
     .shop-preview .ns-only-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* D-390 icon fix: the item cropped from its approved layer (js/avatar-layers.js northstarItemIconFor), in a square box centred on the stage */
+    .shop-preview .ns-item-icon { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); aspect-ratio: 1 / 1; overflow: hidden; }
+    .shop-preview .ns-item-icon img { position: absolute; max-width: none; height: auto; pointer-events: none; }
     .ns-only-badge {
       font-size: 11px;
       font-style: normal;
@@ -409,7 +412,7 @@ import { loadTheme }  from "./js/themeManager.js";
 import {
   baseLayersFor, SLOT_Z, RARITY_COLORS, RARITY_LABELS, RARITY_SORT_ORDER, ITEM_CATEGORIES, itemCategoryForSlot, isAvatarV2, shopPreviewModeFor,
   NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, shopItemsShown, applyNorthstarCapeUrlOptIn, usesNorthstarFigure,
-  northstarItemArtFor, isNorthstarBackArtOn, applyNorthstarBackArtUrlOptIn,
+  northstarItemArtFor, isNorthstarBackArtOn, applyNorthstarBackArtUrlOptIn, northstarItemIconFor,
 } from "./js/avatar-layers.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
@@ -633,15 +636,22 @@ async function loadShop() {
       img.alt = `${item.name} på den nye figur`;
       previewEl.prepend(img);
     } else if (usesNewFigure && isNorthstarBackArtOn() && northstarItemArtFor(item.id)) {
-      // D-390: a pupil on the new figure sees Rød Kappe, Galakskappe and Dragevinger as their fixed picture on the new figure (the new
-      // drawing); a pupil on today's figure keeps today's paper doll with the old picture. Price, buy button and ownership are unchanged.
+      // D-390: a pupil on the new figure sees Rød Kappe, Galakskappe and Dragevinger as the item itself (icon fix 2026-12-04): the
+      // approved back layer the figure wears, only cropped and scaled to the card; a pupil on today's figure keeps today's paper doll
+      // with the old picture. Price, buy button and ownership are unchanged.
       previewEl = createMiniPaperDoll(null, null, isNew);
+      const icon = northstarItemIconFor(item.id);
+      const box = document.createElement("div");
+      box.className = "ns-item-icon";
+      box.dataset.northstarIcon = item.id;
+      box.setAttribute("role", "img");
+      box.setAttribute("aria-label", item.name ?? "");
       const img = document.createElement("img");
-      img.className = "ns-only-preview";
-      img.src = northstarItemArtFor(item.id).preview;
-      img.alt = `${item.name} på den nye figur`;
-      img.dataset.northstarArt = "preview";
-      previewEl.prepend(img);
+      img.src = icon.src;
+      img.alt = "";
+      img.style.width = icon.width; img.style.left = icon.left; img.style.top = icon.top;
+      box.appendChild(img);
+      previewEl.prepend(box);
     } else {
       previewEl = createMiniPaperDoll(
         isAvatarItem ? (item.image_url ?? null) : null,
