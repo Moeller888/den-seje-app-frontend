@@ -4,8 +4,70 @@ Værktøj: `tools/merge/merge-pr.ps1` med den gennemgåede checkliste `tools/mer
 Test: `tests/unit/merge-pr-preflight.test.mjs` (kører det rigtige script i Windows PowerShell 5.1 og/eller
 PowerShell 7 mod en simuleret gh-klient, `tests/unit/fixtures/merge-pr/fake-gh.ps1`, uden forbindelse til GitHub).
 
-Værktøjet betjenes **kun manuelt af ejeren**. Agenter må forberede kommandolinjen (PR-nummer og de to fulde
-SHA'er) og verificere integrationen, men aldrig selv køre det med `-Merge`.
+Værktøjet køres med `-Merge` enten **manuelt af ejeren** eller, fra 2026-12-04, **af hovedagenten efter ejerens
+personlige godkendelse i Claude Codes dialog** (merge-ask, se næste afsnit). Alle andre veje til en merge er afvist
+for agenter: direkte `gh pr merge`, `gh api …/merge`, push til main og kørsel fra en underagent.
+
+## Merge-ask: agentens merge efter ejerens godkendelse (fra 2026-12-04)
+
+LÆRLIG-GUARD v2.1 (lokal PreToolUse-hook, installeret af ejeren 2026-12-03, runtime-verificeret 2026-12-04) sender
+præcis én kommandoform til ejerens Ja/Nej-dialog, også i auto mode:
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File C:/lw/tools-main/tools/merge/merge-pr.ps1 -PrNumber <nr> -ExpectedHead <fuld head-SHA> -ExpectedMain <fuld main-SHA> [-ExpectedHeadBranch <navn>] -Merge
+```
+
+Guarden afviser formen, hvis:
+- den afviger i flag, rækkefølge, sti eller parametre, herunder testparametre, forkortelser af `-Merge`, variabler,
+  splatting og indpakning;
+- kaldet kommer fra en underagent;
+- `origin/main` i `C:/lw/tools-main` ikke er præcis `ExpectedMain`;
+- `merge-pr.ps1`, `expected-checks.json` eller `claim.mjs` i `C:/lw/tools-main` afviger fra `origin/main`;
+- en permanent Allow-regel i en settings-fil dækker merge.
+
+Guarden husker ingen godkendelser. Hvert kald giver en ny dialog.
+
+**Procedure (hovedagenten):**
+1. Ejeren giver særskilt GO til den konkrete merge (PR-nummer). En godkendelse fra en anden session eller agent
+   tæller ikke.
+2. Agenten verificerer integrationen. PR'en skal være opdateret med den aktuelle main og have fuld CI på den
+   opdaterede head. En utestet kombination af branch og main merges ikke.
+3. Agenten kører `git -C C:/lw/tools-main fetch origin` og reserverer `merge-window/main` for PR'en med
+   `node C:/lw/tools-main/tools/agents/claim.mjs`.
+4. Agenten kører dry-run'en (samme kommando uden `-Merge`) og viser resultatet i chatten. Agenten kontrollerer også
+   læsende, at hvert check kommer fra den forventede app (`github-actions`, Workers Builds fra
+   `cloudflare-workers-and-pages`). Agenten kontrollerer desuden hashen på de tre værktøjsfiler.
+5. Agenten skriver vinduets udløbstidspunkt (UTC) og "Esc = No" og sender derefter `-Merge`-kommandoen. Ejeren
+   godkender i dialogen. Er vinduet udløbet, eller står dialogen længe, afviser ejeren.
+6. Værktøjet kører hele preflighten **efter** godkendelsen (trin 0–5) og stopper ved første afvigelse.
+7. Agenten efterkontrollerer: exit 0, to forældre, branchen bevaret, værktøjsfilernes hash uændret og CI på main.
+   Derefter frigives vinduet.
+
+### Kendte restrisici (merge-ask er ikke en permanent sikkerhedsgrænse)
+
+- **Filintegritet efter godkendelsen.** Guarden kontrollerer værktøjsfilerne, før dialogen vises. Intet kontrollerer
+  dem igen mellem "Yes" og udførelsen. `C:\lw` giver alle godkendte brugere skriveadgang, så en anden proces kan
+  ændre værktøjet, mens dialogen er åben. Afbødning: hurtig godkendelse og hash-kontrol før og efter (trin 4 og 7).
+  Det opdager en ændring, men forhindrer den ikke.
+- **Main låses ikke atomisk.** Kun head låses (`--match-head-commit`). Rulesættet kræver ikke en opdateret branch. Se
+  "Begrænsninger".
+- **Check-identitet.** Værktøjet sammenholder checks på navn, ikke på app eller workflow. En app med `checks:write`
+  eller en ændret workflow på PR-branchen kan i princippet levere et grønt check med samme navn. Afbødning: læsende
+  kontrol af app-afsender (trin 4) og review af `.github/`-ændringer.
+- **Eksisterende GitHub-apps og alternative adgangsveje.** Claude-, Codex- og Cloudflare-apps har skriveadgang til
+  alle repositories. Der er intet PR- eller review-krav på main. Det lokale gh-login er repo-admin. Ejerens webflade
+  kan merge direkte. Ingen af disse veje går gennem merge-ask.
+- **Guarden er et tekstfilter** på Claudes egne værktøjskald. Scripts i filer, andre agenter og processer uden for
+  Claude Code ses ikke.
+- **Merge-ask er en overgang.** Den permanente grænse er:
+  - identitetsadskillelsen med GitHub App-identiteter;
+  - rulesets R1–R3 (review, checks bundet til app, beskyttelse);
+  - den beskyttede merge-controller med egen konto, nødstop og revisionslog;
+  - Windows-isolationen (trin 7).
+
+**Overgang ved ændring af værktøjsfilerne.** Når en PR, der ændrer `merge-pr.ps1`, `expected-checks.json` eller
+`claim.mjs`, er merget, afviser guarden merge-ask, indtil `C:/lw/tools-main` er opdateret til den nye main. Det er
+tilsigtet.
 
 ## Brug
 
@@ -30,7 +92,8 @@ gennemgået liste). `-ExecutionPolicy Bypass` gælder kun den ene proces og ænd
   men ligger først på main, når #749 er merget.
 - Værktøjet sender formen med mellemrum, `--match-head-commit <sha>`, som gh behandler som lighedstegnsformen.
   Lærlig-guarden afviser den form for agenters kommandoer (`agent-coordination.md`). Værktøjet køres af ejeren uden
-  for agentsessionen, og #741 blev merget med netop den form.
+  for agentsessionen, og #741 blev merget med netop den form. Med merge-ask (2026-12-04) kalder agenten ikke
+  `gh pr merge` selv. Guarden ser kun `merge-pr.ps1`-kommandoen, og værktøjet sender merge-kaldet internt.
 
 ## Hvad der kontrolleres
 
