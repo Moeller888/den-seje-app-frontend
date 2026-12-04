@@ -79,6 +79,9 @@ students, review open answers, and shape content.
   testable and secured by RLS.
 - **Not** a data-harvesting product. It serves minors; data minimisation and privacy are
   constraints, not afterthoughts (see [AI_GUIDELINES.md](./AI_GUIDELINES.md) → Privacy).
+- **Not** a communication platform. Pupils can never send self-written free text to other pupils or
+  users — permanently, in every part of Lærlig, whatever the moderation or flag. Social features use
+  system-defined choices only (see [D-391](./decisions/D-391.md)).
 - **Not** feature-maximalist. One controlled section at a time; stability over speed
   (see [CLAUDE_WORKFLOW.md](./CLAUDE_WORKFLOW.md)).
 
