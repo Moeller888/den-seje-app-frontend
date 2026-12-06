@@ -210,6 +210,12 @@ ikke anvendt i produktionen (ejerbeslutning 2026-12-03: ingen produktionsmigrati
 læse-RPC'er og interne hjælpefunktioner; ingen tabel, ingen policy og ingen ændret rettighed på eksisterende objekter.
 Funktionerne er mørke: ingen API-rolle kan kalde dem, og navnet kommer fra D-395, som skal være anvendt først.
 
+`20261203220300_class_groups_d396` (D-396, D-392 G8) står i `NOT_IN_PRODUCTION`: den er ikke anvendt i produktionen.
+Den tilføjer tabellerne `class_groups` og `class_group_members` (RLS slået til, ingen policy og ingen rettighed for
+`anon`/`authenticated`), seks funktioner for lærer og super_admin og en ny `social_same_class`, så en social klasse er
+et hold. Ingen elev placeres automatisk, og ingen eksisterende række ændres. Den skal anvendes efter D-392's basis og før
+D-392's aktivering.
+
 `20261203220500_social_profiles_v1_activate_d392` (D-392, backend-aktivering) står i `NOT_IN_PRODUCTION`. Den giver
 kun `authenticated` EXECUTE på de to API-funktioner. At anvende den er selve aktiveringen af Social Profiles og kræver
 eget ejer-GO, når udgivelseskriterierne i D-392 er opfyldt.

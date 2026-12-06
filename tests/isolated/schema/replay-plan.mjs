@@ -128,6 +128,8 @@ export const NOT_IN_PRODUCTION = Object.freeze({
     "D-394 (D-391 F4), not applied in production: it re-creates get_classroom_leaderboard so spotlight_message is returned only on the caller's own row and the name comes from D-395's student_display_name(); production still returns every classmate's message and the e-mail name; it requires D-395; applying it needs its own owner GO",
   "20261203200000_northstar_catalogue_write_validation_d393.sql":
     "D-393 (D-391 F2), not applied in production: it adds northstar_catalogue() and re-creates validate_avatar_identity so every avatar_identity.northstar value must be an id of its key's catalogue; production's trigger is still D-388's (shape check + hand-kept hair list); applying it needs its own owner GO",
+  "20261203220300_class_groups_d396.sql":
+    "D-396 (D-392 G8) teacher-controlled class groups, not applied in production: it adds class_groups and class_group_members (RLS on, no policy, no API-role grant), six teacher/super_admin functions and re-creates social_same_class so a social class is a non-archived group of one teacher; nobody is grouped automatically and no existing row changes; it must run after 20261203220000 and before the activation 20261203220500; applying it needs its own owner GO",
   "20261203220500_social_profiles_v1_activate_d392.sql":
     "D-392 backend ACTIVATION, not applied in production: it only grants EXECUTE on get_classroom_social_cards and get_student_social_profile to authenticated (20261203220000 creates them dark); applying it is the activation of Social Profiles and needs its own owner GO when the D-392 release gates are met",
   "20261203220000_social_profiles_v1_d392.sql":
