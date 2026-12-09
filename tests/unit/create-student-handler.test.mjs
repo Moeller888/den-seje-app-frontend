@@ -82,15 +82,51 @@ async function read(res) {
 
 // ── happy path ────────────────────────────────────────────────────────────────────────────────
 
-test("a teacher creates a pupil: { success: true }, auth user first, then the profile", async () => {
+test("a teacher creates a pupil: { success: true, student_id }, auth user first, then the profile", async () => {
   const { deps, calls } = makeDeps();
   const res = await read(await createHandler(deps)(post({ email: "  elev@skole.dk ", password: PASSWORD })));
 
   assert.equal(res.status, 200);
-  assert.deepEqual(res.json, { success: true });
+  assert.deepEqual(res.json, { success: true, student_id: NEW_ID }, "the id of the account this request created (D-396 §4)");
   assert.deepEqual(calls.create, [{ email: "elev@skole.dk", password: PASSWORD }]);
   assert.deepEqual(calls.write, [{ studentId: NEW_ID, teacherId: TEACHER_ID }]);
   assert.deepEqual(calls.del, [], "nothing is rolled back on success");
+});
+
+test("two simultaneous creations: each response names the account ITS request created, never the other", async () => {
+  const A = "33333333-3333-4333-8333-333333333333", B = "44444444-4444-4444-8444-444444444444";
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { deps, calls } = makeDeps({
+    // the first request's auth user is created first but its profile write finishes LAST
+    createAuthUser: async (email) => { calls.create.push({ email }); return { id: email.startsWith("a") ? A : B, error: null }; },
+    writeStudentProfile: async (studentId, teacherId) => {
+      if (studentId === A) await gate;
+      calls.write.push({ studentId, teacherId });
+      return { error: null };
+    },
+  });
+  const handle = createHandler(deps);
+  const first = handle(post({ email: "a@skole.dk", password: PASSWORD }));
+  const second = await read(await handle(post({ email: "b@skole.dk", password: PASSWORD })));
+  release();
+  const firstRes = await read(await first);
+  assert.deepEqual(second.json, { success: true, student_id: B });
+  assert.deepEqual(firstRes.json, { success: true, student_id: A });
+  assert.deepEqual(calls.write.map((w) => w.studentId), [B, A], "B finished first; neither response took the other's id");
+});
+
+test("no failure response carries a student id", async () => {
+  for (const over of [
+    { createAuthUser: async () => ({ id: null, error: { message: "taken" } }) },
+    { writeStudentProfile: async () => ({ error: { message: "x" } }) },
+    { writeStudentProfile: async () => ({ error: { message: "x" } }), deleteAuthUser: async () => ({ error: { message: "y" } }) },
+  ]) {
+    const { deps } = makeDeps(over);
+    const res = await read(await createHandler(deps)(post({ email: "elev@skole.dk", password: PASSWORD })));
+    assert.notEqual(res.status, 200);
+    assert.equal("student_id" in res.json, false, JSON.stringify(res.json));
+  }
 });
 
 test("the pupil is owned by the CALLER — teacher_id cannot be chosen by the request body", async () => {
