@@ -128,6 +128,9 @@ ARCHITECTURE
 - `reset-student` — resets student progress
 - `question-context` — fetches question context (JWT required)
 
+This list is a selection. The full inventory, including gateway configuration and each function's own
+authorisation, is `docs/ARCHITECTURE.md` §6.
+
 All Edge Functions forward the `Authorization` header to run as the calling user (RLS is enforced server-side).
 
 **Student quiz state machine** (`app.js`):
