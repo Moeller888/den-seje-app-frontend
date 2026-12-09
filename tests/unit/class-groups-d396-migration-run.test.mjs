@@ -18,6 +18,8 @@ const FILE = "20261203220300_class_groups_d396.sql";
 const D392 = "20261203220000_social_profiles_v1_d392.sql";
 const D395 = "20261203200500_student_display_name_administrative_d395.sql";
 const ACTIVATE = "20261203220500_social_profiles_v1_activate_d392.sql";
+const LEADERBOARD = "20261203220400_classroom_leaderboard_social_class_d396.sql";
+const D394 = "20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql";
 
 function fnStatement(file, name) {
   const src = MIG(file);
@@ -43,7 +45,7 @@ async function world() {
     GRANT USAGE ON SCHEMA auth, public TO anon, authenticated, service_role;
     GRANT EXECUTE ON FUNCTION auth.uid() TO PUBLIC;
     CREATE TABLE public.profiles (id uuid PRIMARY KEY, role text NOT NULL, teacher_id uuid, selected_grade smallint,
-      current_band smallint, placement_band smallint);
+      current_band smallint, placement_band smallint, display_name text);
     ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
     CREATE POLICY profiles_self_select ON public.profiles FOR SELECT TO authenticated USING (id = auth.uid());
     CREATE POLICY profiles_self_update ON public.profiles FOR UPDATE TO authenticated USING (id = auth.uid()) WITH CHECK (id = auth.uid());
@@ -170,5 +172,91 @@ test("G8 runtime: group names are validated teacher text, never pupil text (10, 
   await pg.exec("SET ROLE service_role");
   await assert.rejects(pg.query("UPDATE public.class_groups SET name = 'https://x' WHERE id = $1", [g]), /class_groups_name_valid/, "the CHECK binds the service role too");
   await pg.exec("RESET ROLE");
+  await pg.close();
+});
+
+test("teacher surface read: own groups with counts and EVERY own pupil (name or NULL, group or NULL); nobody else (§4, §5)", async () => {
+  const { pg, as, forbidden } = await world();
+  await pg.exec(`UPDATE public.profiles SET display_name = 'Anna H' WHERE id = '${A1}'`);
+  const g1 = (await as(TA, "SELECT public.create_class_group('7.A') AS g")).rows[0].g;
+  const g2 = (await as(TA, "SELECT public.create_class_group('9.B') AS g")).rows[0].g;
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g1, [A1, A2]]);
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A3]]);
+  const r = (await as(TA, "SELECT public.get_class_group_roster() AS r")).rows[0].r;
+  assert.deepEqual(r.groups.map((g) => [g.name, Number(g.member_count)]), [["7.A", 2], ["9.B", 1]]);
+  const byId = Object.fromEntries(r.students.map((x) => [x.student_id, x]));
+  assert.deepEqual(Object.keys(byId).sort(), [A1, A2, A3, A4, NOGROUP].sort(), "every own pupil, grouped or not; no other teacher's pupil");
+  assert.equal(byId[A1].display_name, "Anna H");
+  assert.equal(byId[A2].display_name, null, "a missing administrative name is NULL — the surface marks it, it never invents one");
+  assert.equal(byId[A1].group_id, g1);
+  assert.equal(byId[NOGROUP].group_id, null);
+  // an archived group disappears from the roster and its members show as groupless
+  await as(TA, "SELECT public.archive_class_group($1)", [g2]);
+  const r2 = (await as(TA, "SELECT public.get_class_group_roster() AS r")).rows[0].r;
+  assert.deepEqual(r2.groups.map((g) => g.name), ["7.A"]);
+  assert.equal(r2.students.find((x) => x.student_id === A3).group_id, null);
+  // another teacher sees none of it; pupils, a super_admin and anon get no roster
+  const rb = (await as(TB, "SELECT public.get_class_group_roster() AS r")).rows[0].r;
+  assert.deepEqual(rb.groups, []);
+  assert.deepEqual(rb.students.map((x) => x.student_id), [B1]);
+  forbidden(await as(A1, "SELECT public.get_class_group_roster()"));
+  forbidden(await as(SA, "SELECT public.get_class_group_roster()"));
+  forbidden(await as("anon", "SELECT public.get_class_group_roster()"));
+  await pg.close();
+});
+
+test("§7.16: group administration writes ONLY the two group tables — no XP, mastery, avatar, streak or profile row changes", async () => {
+  const sql = MIG(FILE).replace(/--[^\n]*/g, "");
+  const targets = [...sql.matchAll(/\b(?:INSERT INTO|UPDATE|DELETE FROM)\s+(public\.[a-z_]+)/gi)].map((m) => m[1]);
+  assert.ok(targets.length > 0);
+  assert.deepEqual([...new Set(targets)].sort(), ["public.class_group_members", "public.class_groups"]);
+  const { pg, as } = await world();
+  const snap = async () => JSON.stringify((await pg.query("SELECT * FROM public.profiles ORDER BY id")).rows);
+  const before = await snap();
+  const g1 = (await as(TA, "SELECT public.create_class_group('7.A') AS g")).rows[0].g;
+  const g2 = (await as(TA, "SELECT public.create_class_group('7.B') AS g")).rows[0].g;
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g1, [A1, A2, A3]]);
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A2]]);
+  await as(TA, "SELECT public.remove_from_class_group($1::uuid[])", [[A3]]);
+  await as(TA, "SELECT public.rename_class_group($1, '7.C')", [g1]);
+  await as(TA, "SELECT public.archive_class_group($1)", [g2]);
+  assert.equal(await snap(), before, "profiles (teacher, grade, bands, name) are byte-identical after every operation");
+  await pg.close();
+});
+
+test("'Min klasse' (20261203220400) follows the social class: same group only, groupless = own row, teacher unchanged (§6, 11–14)", async () => {
+  const { pg, as } = await world();
+  assert.ok(Object.keys(NOT_IN_PRODUCTION).includes(LEADERBOARD), "listed in NOT_IN_PRODUCTION");
+  assert.ok(FILE < LEADERBOARD && LEADERBOARD < ACTIVATE, "after D-396, before the activation");
+  // the leaderboard's world: progress, titles, spotlights and D-395's name rule
+  await pg.exec(`
+    CREATE TABLE public.student_progress (student_id uuid PRIMARY KEY, prestige_score integer NOT NULL DEFAULT 0, xp integer NOT NULL DEFAULT 0);
+    ALTER TABLE public.profiles ADD COLUMN active_title text;
+    CREATE TABLE public.titles (id text PRIMARY KEY, name text, rarity text);
+    CREATE TABLE public.teacher_spotlights (teacher_id uuid, student_id uuid, label text, message text);
+    INSERT INTO public.student_progress (student_id, prestige_score, xp)
+      SELECT id, 10, 100 FROM public.profiles WHERE role = 'student';`);
+  await pg.exec(fnStatement(D395, "student_display_name"));
+  await pg.exec(MIG(LEADERBOARD));
+  // the only change against D-394's reviewed body is the classroom filter
+  const strip = (f) => fnStatement(f, "get_classroom_leaderboard").replace(/\s+/g, " ");
+  assert.equal(strip(LEADERBOARD).replace(" AND (v_role = 'teacher' OR id = v_uid OR public.social_same_class(v_uid, id))", ""), strip(D394));
+  await pg.exec("GRANT EXECUTE ON FUNCTION public.get_classroom_leaderboard() TO authenticated");
+  const board = async (uid) => (await as(uid, "SELECT user_id FROM public.get_classroom_leaderboard()")).rows.map((x) => x.user_id).sort();
+  const g1 = (await as(TA, "SELECT public.create_class_group('7.A') AS g")).rows[0].g;
+  const g2 = (await as(TA, "SELECT public.create_class_group('9.B') AS g")).rows[0].g;
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g1, [A1, A2]]);
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A3, A4]]);
+  assert.deepEqual(await board(A1), [A1, A2].sort(), "11: the other group of the same teacher is not in 'Min klasse'");
+  assert.deepEqual(await board(NOGROUP), [NOGROUP], "12: a pupil without a group sees only their own row");
+  assert.deepEqual(await board(TA), [A1, A2, A3, A4, NOGROUP].sort(), "the teacher still ranks every own pupil");
+  await pg.exec(`UPDATE public.profiles SET selected_grade = 7 WHERE id = '${A3}'`);
+  assert.deepEqual(await board(A1), [A1, A2].sort(), "10: the pupil-chosen grade widens nothing");
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A2]]);
+  assert.deepEqual(await board(A1), [A1], "13: moving B to another group removes B at the next request");
+  assert.deepEqual(await board(A2), [A2, A3, A4].sort());
+  await as(TA, "SELECT public.remove_from_class_group($1::uuid[])", [[A3]]);
+  assert.deepEqual(await board(A2), [A2, A4].sort(), "14: removing from a group revokes at once");
+  assert.deepEqual(await board(A3), [A3]);
   await pg.close();
 });

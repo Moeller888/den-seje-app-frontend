@@ -212,9 +212,14 @@ Funktionerne er mørke: ingen API-rolle kan kalde dem, og navnet kommer fra D-39
 
 `20261203220300_class_groups_d396` (D-396, D-392 G8) står i `NOT_IN_PRODUCTION`: den er ikke anvendt i produktionen.
 Den tilføjer tabellerne `class_groups` og `class_group_members` (RLS slået til, ingen policy og ingen rettighed for
-`anon`/`authenticated`), seks funktioner for lærer og super_admin og en ny `social_same_class`, så en social klasse er
+`anon`/`authenticated`), syv funktioner for lærer og super_admin (inkl. lærerfladens læsning `get_class_group_roster`) og en ny `social_same_class`, så en social klasse er
 et hold. Ingen elev placeres automatisk, og ingen eksisterende række ændres. Den skal anvendes efter D-392's basis og før
 D-392's aktivering.
+
+`20261203220400_classroom_leaderboard_social_class_d396` (D-396, D-392 G8) står i `NOT_IN_PRODUCTION`. Den genskaber
+`get_classroom_leaderboard`, så en elevs "Min klasse" er eleven selv plus de elever, `social_same_class` placerer i samme
+klasse. Lærerens gren er uændret. Ændringen er brugerrettet og anvendes derfor først i aktiveringsvinduet for Social
+Profiles, når lærerne har placeret eleverne. Den kræver eget ejer-GO.
 
 `20261203220500_social_profiles_v1_activate_d392` (D-392, backend-aktivering) står i `NOT_IN_PRODUCTION`. Den giver
 kun `authenticated` EXECUTE på de to API-funktioner. At anvende den er selve aktiveringen af Social Profiles og kræver

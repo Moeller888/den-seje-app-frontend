@@ -49,7 +49,9 @@ export function socialNameHtml(entry, cards, escapeHtml, nameHtml, { size = "row
  * Draws every thumbnail under `root` lazily and opens the profile on click (one delegated listener per root).
  */
 export function wireSocialLeaderboard(root, cards, rpc) {
-  if (!root || !cards) return;
+  if (!root) return;
+  root.__spCards = cards || null;   // the CURRENT cards; a reload replaces them, a refusal removes one
+  if (!cards) return;
   for (const btn of root.querySelectorAll("button.sp-open[data-profile-ref]")) {
     const ref = btn.getAttribute("data-profile-ref");
     const stage = btn.querySelector(".sp-thumb-stage");
@@ -60,6 +62,24 @@ export function wireSocialLeaderboard(root, cards, rpc) {
   root.addEventListener("click", (e) => {
     const btn = e.target && e.target.closest ? e.target.closest("button.sp-open[data-profile-ref]") : null;
     if (!btn || !root.contains(btn)) return;
-    openSocialProfile(btn.getAttribute("data-profile-ref"), { rpc, opener: btn, doc: root.ownerDocument });
+    openSocialProfile(btn.getAttribute("data-profile-ref"), {
+      rpc, opener: btn, doc: root.ownerDocument, onUnavailable: (ref) => forgetSocialCard(root, ref),
+    });
   });
+}
+
+/**
+ * The server refused `ref` (access withdrawn since the cards were loaded): drop its card and turn every button for it back
+ * into the plain name, so the stale avatar is neither shown nor clickable. The next load asks the server again anyway.
+ */
+export function forgetSocialCard(root, ref) {
+  if (!root) return;
+  if (root.__spCards && typeof root.__spCards.delete === "function") root.__spCards.delete(ref);
+  for (const btn of root.querySelectorAll("button.sp-open[data-profile-ref]")) {
+    if (btn.getAttribute("data-profile-ref") !== ref) continue;
+    const name = btn.querySelector(".sp-open-name");
+    const frag = root.ownerDocument.createDocumentFragment();
+    if (name) while (name.firstChild) frag.appendChild(name.firstChild);
+    btn.replaceWith(frag);
+  }
 }

@@ -286,6 +286,95 @@ test("D/G: a profile the server refuses (relation revoked after the list loaded)
   expect(errors).toEqual([]);
 });
 
+// ── G8 test requirement 7 (D-396): a group change reaches the client without stale profiles ───────────
+// The server model's `revoked` set stands for "the teacher moved B to another group": the real rule (social_same_class,
+// get_classroom_leaderboard of 20261203220400) is proven against PostgreSQL in tests/unit/class-groups-d396-migration-run.
+
+// Every thumbnail in the viewport has finished drawing (the renderer sets data-social-avatar when done). Navigating away
+// while one is still fetching makes WebKit report the cancelled fetch as a page error, which is not what G8-7 tests.
+async function thumbnailsSettled(page: Page) {
+  await expect.poll(() => page.evaluate(() => [...document.querySelectorAll(".sp-thumb-stage")].filter((s) => {
+    const r = s.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight && !s.hasAttribute("data-social-avatar");
+  }).length), { timeout: 20000 }).toBe(0);
+}
+
+test("G8-7: after the teacher moves B, A's next open is refused, nothing of B's profile stays in the page, and reload / back / repeat never restore it", async ({ page }) => {
+  test.setTimeout(60_000);
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  await openClassTab(page);
+
+  // 1–2: same group — A opens B
+  await openBtn(page, PLAIN).click();
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-plain");
+  // the profile is still open when the teacher moves B: what is on screen is the snapshot of that open (no live push)
+  srv.revoked.add(PLAIN);
+  await dialog(page).locator("#spClose").click();
+  await expect(dialog(page)).toBeHidden();
+
+  // 3–6: A tries again — the server refuses, the client shows no earlier data and drops B's card
+  await openBtn(page, PLAIN).click();
+  await expect(dialog(page).locator("#spState")).toHaveText("Profilen er ikke tilgængelig.");
+  await expect(dialog(page).locator("#spBody")).toBeHidden();
+  await expect(dialog(page).locator("#spBody")).toBeEmpty();
+  await expect(dialog(page)).not.toContainText("navn-plain");
+  await expect(dialog(page).locator("#spRetry")).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(openBtn(page, PLAIN)).toHaveCount(0);                       // no stale avatar, nothing to click
+  await expect(openBtn(page, NS)).toHaveCount(1);                          // the rest of the class is untouched
+  const asked = srv.calls.filter((c) => c.fn === "get_student_social_profile" && c.args.p_profile_ref === PLAIN).length;
+  expect(asked).toBe(2);                                                   // every open asked the server; no client cache
+
+  // 7: the next relevant update (switching tabs re-reads the class) no longer lists B at all
+  await page.locator("#modeGlobal").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Rangliste");
+  await page.locator("#modeClass").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Klassens rangliste");
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await expect(page.locator("#mainContent")).not.toContainText("navn-plain");
+  await expect(openBtn(page, NS)).toHaveCount(1);
+
+  // 8: refresh, back navigation and a repeated request do not restore it
+  await thumbnailsSettled(page);
+  await page.reload();
+  await expect(page.locator("#mainContent")).toBeVisible({ timeout: 15000 });
+  await page.locator("#modeClass").click();
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await expect(page.locator("#mainContent")).not.toContainText("navn-plain");
+  const cardsBefore = srv.calls.filter((c) => c.fn === "get_classroom_social_cards").length;
+  await thumbnailsSettled(page);
+  await page.goto(baseUrl + "/__away-from-the-leaderboard");   // a local page without requests
+  await page.goBack();
+  await expect(page.locator("#mainContent")).toBeVisible({ timeout: 15000 });
+  if ((await page.locator("#modeClass").getAttribute("aria-selected")) !== "true") await page.locator("#modeClass").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Klassens rangliste");
+  await expect(page.locator("#loadingState")).toBeHidden();
+  expect(srv.calls.filter((c) => c.fn === "get_classroom_social_cards").length).toBeGreaterThan(cardsBefore); // re-read, not restored
+  await expect(page.locator("#mainContent")).not.toContainText("navn-plain");
+  await expect(openBtn(page, PLAIN)).toHaveCount(0);
+  await thumbnailsSettled(page);
+  const repeat = await page.evaluate(async (ref) => (window as any).__srv("get_student_social_profile", { p_profile_ref: ref }), PLAIN);
+  expect(repeat.error?.message).toBe("profile_not_available");
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("G8: a pupil alone in 'Min klasse' (no group yet) gets a neutral note, not an error", async ({ page }) => {
+  const srv = new Server();
+  srv.student = B1;                                                         // TB has only B1
+  const { offHost, errors } = await setup(page, srv);
+  await openClassTab(page);
+  await expect(page.locator("#classSoloNote")).toBeVisible();
+  await expect(page.locator("#classSoloNote")).toHaveText("Her ser du dine klassekammerater, når din lærer har sat klassen op.");
+  await expect(page.locator("#errorState")).toBeHidden();
+  await page.locator("#modeGlobal").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Rangliste");
+  await expect(page.locator("#classSoloNote")).toBeHidden();
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 // ── Scenarie E: broken avatar and failing calls ─────────────────────────────────────────────────────
 
 test("E: a missing avatar asset falls back for that pupil only; the rest of the leaderboard works", async ({ page }) => {

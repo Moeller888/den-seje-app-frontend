@@ -11,7 +11,7 @@
 --      means dropping the UNIQUE, nothing else. A co-teacher table can be added later without touching these.
 --      Both tables: RLS on, NO policy, no grant to anon/authenticated — only the functions below read or write them.
 --   3. Teacher functions (SECURITY DEFINER, search_path ''): create, rename, archive, set members (one call, a list of the
---      teacher's own pupils), remove members, list own groups. super_admin may manage any group but not create one for a teacher.
+--      teacher's own pupils), remove members, list own groups, and the roster read for the teacher surface. super_admin may manage any group but not create one for a teacher.
 --      A teacher can only place pupils whose teacher_id is that teacher. Every refusal is the same 'forbidden' (no oracle).
 --   4. public.social_same_class(a, b) — D-392's ONE social class rule — now: both pupils are members of the same non-archived
 --      group, and that group's teacher is still each pupil's teacher. A pupil without a group is in no class (sees only
@@ -21,7 +21,7 @@
 -- NOT APPLIED. Apply ONLY via apply_migration with the owner's separate authorisation (D-110), after D-392's base migration and
 -- BEFORE its activation (20261203220500). Never with the CLI's push.
 -- ROLLBACK (separate owner authorisation): re-run social_same_class from 20261203220000_social_profiles_v1_d392.sql; then DROP the
---   six functions and the two tables (no pupil data besides the teacher's own grouping).
+--   seven functions and the two tables (no pupil data besides the teacher's own grouping).
 
 CREATE TABLE IF NOT EXISTS public.class_groups (
   id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -190,6 +190,37 @@ BEGIN
 END;
 $function$;
 
+-- The teacher surface's one read (js/class-groups/): the caller's own non-archived groups with member counts, and EVERY own
+-- pupil with the administrative name (D-395; NULL = not registered yet) and group (NULL = groupless). Teacher only. The login
+-- identity the teacher already sees comes from get_teacher_visibility; nothing here is new to the teacher.
+CREATE OR REPLACE FUNCTION public.get_class_group_roster()
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $function$
+BEGIN
+  IF auth.uid() IS NULL THEN RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '42501'; END IF;
+  IF public.class_group_caller_role() IS DISTINCT FROM 'teacher' THEN RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501'; END IF;
+  RETURN jsonb_build_object(
+    'groups', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name,
+               'member_count', (SELECT count(*) FROM public.class_group_members m
+                                JOIN public.profiles p ON p.id = m.student_id AND p.teacher_id = g.teacher_id AND p.role = 'student'
+                                WHERE m.group_id = g.id))
+             ORDER BY g.created_at, g.id)
+      FROM public.class_groups g WHERE g.teacher_id = auth.uid() AND g.archived_at IS NULL), '[]'::jsonb),
+    'students', coalesce((
+      SELECT jsonb_agg(jsonb_build_object('student_id', p.id, 'display_name', p.display_name,
+               'group_id', (SELECT m.group_id FROM public.class_group_members m
+                            JOIN public.class_groups g ON g.id = m.group_id AND g.archived_at IS NULL AND g.teacher_id = auth.uid()
+                            WHERE m.student_id = p.id))
+             ORDER BY p.id)
+      FROM public.profiles p WHERE p.teacher_id = auth.uid() AND p.role = 'student'), '[]'::jsonb));
+END;
+$function$;
+
 -- D-392's ONE social class rule, now group-based.
 CREATE OR REPLACE FUNCTION public.social_same_class(p_a uuid, p_b uuid)
 RETURNS boolean
@@ -217,3 +248,5 @@ REVOKE ALL ON FUNCTION public.create_class_group(text), public.rename_class_grou
   public.set_class_group_members(uuid, uuid[]), public.remove_from_class_group(uuid[]), public.get_my_class_groups() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.create_class_group(text), public.rename_class_group(uuid, text), public.archive_class_group(uuid),
   public.set_class_group_members(uuid, uuid[]), public.remove_from_class_group(uuid[]), public.get_my_class_groups() TO authenticated;
+REVOKE ALL ON FUNCTION public.get_class_group_roster() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.get_class_group_roster() TO authenticated;
