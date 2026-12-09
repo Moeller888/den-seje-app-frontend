@@ -186,6 +186,19 @@ this format. Scale the effort to risk (§9; level from `tools/agents/risk-level.
   6. Any REJECTED claim, or an UNRESOLVED high-risk claim, blocks a positive recommendation (GO, "done", "safe").
   7. Claim review never replaces or overrides CI, `risk-level.mjs`, LÆRLIG-GUARD, the owner's GO or §10.
 
+At both tiers (added after Agency Agents pilot 05, 2026-12-04):
+
+- **Evidence validity.** Evidence holds for the version, SHA, configuration and time it was taken on. When HEAD,
+  main or another relevant premise changes, re-assess the affected evidence and approvals. Keep apart: CI evidence
+  (one HEAD), integration evidence (HEAD + main), an SHA-locked owner GO, and a time-limited merge window. A new
+  main does not by itself void HEAD-specific test results, but it can make the integration evidence and the merge
+  approval insufficient.
+- **Verification level.** State the highest level actually documented: source review, local test, CI or
+  production. Never claim a higher level from lower-level evidence alone.
+- **Hand-overs between sessions** are also checked for omissions: current SHAs, unfinished tests, active claims
+  and locks, uncommitted local changes, known defects and limits, unanswered owner questions, and the next
+  concrete action with the session responsible for it.
+
 Cost: the light tier is a few lines. A full review of a small hand-off cost about 34k tokens and one minute in
 pilot 03 (review and probes included; the format's own share was not measured separately) — use it where the
 risk warrants it, not by default.
