@@ -4,7 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { generateModule, drift, OUTPUTS } from "../../tools/laerligverse/generate-host-bridge.mjs";
+import { stripTypeScriptTypes } from "node:module";
+import { generateModule, canonicalStrip, drift, OUTPUTS } from "../../tools/laerligverse/generate-host-bridge.mjs";
 import { renderHostPage, hostCsp, hostHandler, HOST_FILES, DEV_FILES } from "../../tools/laerligverse/host-page.mjs";
 import { assertOrigin, createEdgeCaller, createLaerligverseHost, passwordSessionProvider, supabaseSessionProvider } from "../../laerligverse/host/host-core.js";
 import { RUNTIME_HTML, ROOT_FILES, ASSET_DIRS, MANDATORY } from "../../tools/cloudflare-build-static.mjs";
@@ -25,6 +26,40 @@ test("the generator refuses bare imports, surviving .ts specifiers and (outside 
   assert.throws(() => generateModule('import { x } from "./test-service.ts";\nexport const y = x;', "b.ts"), /test adapter/);
   assert.match(generateModule('import { x } from "./service.ts";\nexport const y: number = x;', "c.ts"), /from "\.\/service\.js"/);
   assert.ok(OUTPUTS.filter((o) => o.dev).every((o) => o.to.startsWith("bridge/test-service") || o.to.startsWith("dev/")));
+});
+
+// The blank Node's type stripper writes for a non-ASCII character inside a removed type depends on the Node version (amaro 1.1.11
+// in Node 26.13.1: U+2002 / U+00A0 / U+FEFF, keeping the UTF-8 length; amaro 1.3.0 in Node 26.14.0: a plain space). The two
+// stripper outputs below are the ones each version gave for these sources (reproduced 2026-12-10); both must become the same file.
+test("the generated module does not depend on the Node version: both strippers' blanks become plain spaces, nothing else changes", () => {
+  const src = 'interface A {\n  /** a — b 🎉 æ */\n  x: number;\n}\nexport const s: string = "a — b"; // æ — kept\n';
+  const blank = (s) => s.replace(/[^\n]/g, " ");
+  const head = src.slice(0, src.indexOf("export"));
+  const kept = 'export const s         = "a — b"; // æ — kept\n';
+  const amaro13 = blank(head) + kept;
+  const amaro11 = head.replace(/[^\n]/g, (c) => (c === "\u2014" ? "\u2002" : c === "\u00e6" ? "\u00a0" : c === "\udf89" ? "\ufeff" : " ")) + kept;
+  assert.notEqual(amaro11, amaro13);
+  assert.equal(canonicalStrip(src, amaro11), amaro13);
+  assert.equal(canonicalStrip(src, amaro13), amaro13);
+  // the real stripper of THIS Node gives the same, and the module keeps its line breaks (\n and \r\n) where they were
+  assert.equal(canonicalStrip(src, stripTypeScriptTypes(src, { mode: "strip" })), amaro13);
+  const crlf = src.split("\n").join("\r\n");
+  const out = canonicalStrip(crlf, stripTypeScriptTypes(crlf, { mode: "strip" }));
+  assert.deepEqual([...out.matchAll(/\r\n/g)].map((m) => m.index), [...crlf.matchAll(/\r\n/g)].map((m) => m.index));
+  assert.ok(!/[\u00a0\u2002\ufeff]/.test(generateModule(src, "d.ts")));
+  // never a silent rewrite: another length, a changed kept character or a moved line break fails loudly
+  assert.throws(() => canonicalStrip(src, amaro13 + " "), /changed the length/);
+  assert.throws(() => canonicalStrip(src, amaro13.replace("a — b", "a - b")), /not a blank in place/);
+  assert.throws(() => canonicalStrip(src, amaro13.replace("\n", " ")), /not a blank in place/);
+  assert.throws(() => canonicalStrip(src, " " + amaro13.slice(1).replace(" ", "\n")), /not a blank in place/);
+});
+
+test("the committed host bridge holds no version-dependent blank (U+00A0, U+2002, U+FEFF) its source does not have", () => {
+  for (const o of OUTPUTS) {
+    const committed = readFileSync(new URL(`../../laerligverse/host/${o.to}`, import.meta.url), "utf8");
+    const source = readFileSync(new URL(`../../${o.from.join("/")}`, import.meta.url), "utf8");
+    for (const c of ["\u00a0", "\u2002", "\ufeff"]) assert.equal(committed.split(c).length, source.split(c).length, `${o.to} ${JSON.stringify(c)}`);
+  }
 });
 
 // ── Deploy isolation ─────────────────────────────────────────────────────────────────────────────
