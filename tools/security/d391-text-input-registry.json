@@ -42,7 +42,7 @@
       "class": "internal",
       "review": "audited",
       "note": "D-395: pure validator of an administrative display name (length, no edge or double spaces, a closed name alphabet without @, ':' or '/'); returns a boolean and stores nothing. EXECUTE to authenticated only reveals the published name rule. Not in production (migration not applied).",
-      "source": "20261203200500_student_display_name_administrative_d395.sql",
+      "source": "20261203200400_student_display_name_foundation_d395.sql",
       "sha256": "0d512afd1d0982ae",
       "privileges": [
         "REVOKE ALL ON FUNCTION public.display_name_is_valid(text) FROM PUBLIC, anon",
@@ -434,7 +434,7 @@
       "class": "teacher-text",
       "review": "audited",
       "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Not in production (migration not applied).",
-      "source": "20261203200500_student_display_name_administrative_d395.sql",
+      "source": "20261203200400_student_display_name_foundation_d395.sql",
       "sha256": "b7b602c2fd83b900",
       "privileges": [
         "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon",
