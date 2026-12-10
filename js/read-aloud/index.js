@@ -73,6 +73,8 @@ export function createReadAloud(config) {
       onState: typeof o.onState === "function" ? o.onState : undefined,
     };
     if (segments.length > 0) req.segments = segments;
+    // Pause profile of the Danish speech layer (speech-profiles.js); absent = "standard".
+    if (typeof o.speechProfile === "string") req.speechProfile = o.speechProfile;
     return req;
   }
 
@@ -120,7 +122,7 @@ export function createReadAloud(config) {
      * if any provider produced audio. No-op (false) when disabled. Never throws.
      * @param {string} text
      * @param {{clipKey?:string, lang?:string, segments?:{text:string, lang:string}[],
-     *          rate?:number, voiceURI?:string,
+     *          rate?:number, voiceURI?:string, speechProfile?:string,
      *          onBoundary?:(boundary:{charIndex:number,charLength:number})=>void,
      *          onState?:(state:"speaking"|"paused"|"ended"|"error")=>void}} [opts]
      *        `segments` — read the text as language runs, each with its own voice

@@ -7,6 +7,17 @@
 // The key covers: normalised text per language run, the run languages, the voice names,
 // the audio format and TTS_CACHE_VERSION. Changing any of them yields a new key (= a new
 // file); a shipped clip is never overwritten. Bump TTS_CACHE_VERSION to re-voice everything.
+//
+// Danish speech layer (D-362 / #736, js/read-aloud/da-speech.js): a da-DK run whose speech plan
+// changes how it is said (pronunciation, pauses) carries two extra fields:
+//   source  the run text with its line breaks kept (what the plan is computed from)
+//   speech  "da-1|<SSML fragment>" — part of the key, so a changed rule yields a new clip
+//   profile the pause profile the plan was made with (da-speech.js DA_SPEECH_PROFILES). It is not
+//           hashed on its own: it only matters through the fragment, which it shapes.
+// A run whose plan changes nothing has neither field: its request, key and cached clip are exactly
+// as before. The displayed text (`text`) is never changed.
+
+import { DA_DEFAULT_PROFILE, DA_SPEECH_ENABLED, isSpeechProfile, runSpeechPart, speechSourceText } from "./da-speech.js";
 
 export const TTS_CACHE_VERSION = 1;
 
@@ -37,18 +48,29 @@ export function normalizeTtsText(value) {
   return value.normalize("NFC").replace(/_{2,}/gu, " " + TTS_BLANK + " ").replace(/\s+/gu, " ").trim();
 }
 
+/** Like normalizeTtsText, but line breaks are kept (the speech layer reads list and paragraph structure). */
+function speechSource(value) {
+  if (typeof value !== "string") return "";
+  return speechSourceText(value.normalize("NFC").replace(/_{2,}/gu, " " + TTS_BLANK + " "));
+}
+
 /**
  * Build the canonical synthesis request. Adjacent runs of the same language are merged so
  * the voice only switches where the language does.
  * @param {string} text
  * @param {{text:string, lang:string}[]} [segments]
- * @returns {{ok:true, value:{v:number, format:string, segments:{lang:string, voice:string, text:string}[]}}
+ * @param {{speech?:boolean, profile?:string}} [options]  speech: the Danish speech layer (default
+ *        DA_SPEECH_ENABLED); profile: the pause profile (default "standard" = no added pauses)
+ * @returns {{ok:true, value:{v:number, format:string,
+ *            segments:{lang:string, voice:string, text:string, source?:string, speech?:string, profile?:string}[]}}
  *          | {ok:false, error:string}}
  */
-export function canonicalTtsRequest(text, segments) {
+export function canonicalTtsRequest(text, segments, options) {
   try {
     if (typeof text !== "string" && !Array.isArray(segments)) return { ok: false, error: "missing_text" };
     if (typeof text === "string" && CONTROL_CHARS.test(text)) return { ok: false, error: "invalid_text" };
+    const profile = options && options.profile !== undefined ? options.profile : DA_DEFAULT_PROFILE;
+    if (!isSpeechProfile(profile)) return { ok: false, error: "invalid_profile" };
     const source = Array.isArray(segments) && segments.length > 0
       ? segments
       : [{ text, lang: "da-DK" }];
@@ -62,14 +84,22 @@ export function canonicalTtsRequest(text, segments) {
       if (!Object.prototype.hasOwnProperty.call(TTS_VOICES, lang)) return { ok: false, error: "unsupported_language" };
       const runText = normalizeTtsText(segment.text);
       if (!runText) continue;
+      const runSource = speechSource(segment.text);
       const last = runs.length > 0 ? runs[runs.length - 1] : null;
-      if (last && last.lang === lang) last.text = last.text + " " + runText;
-      else runs.push({ lang, voice: TTS_VOICES[lang], text: runText });
+      if (last && last.lang === lang) { last.text = last.text + " " + runText; last.source = last.source + " " + runSource; }
+      else runs.push({ lang, voice: TTS_VOICES[lang], text: runText, source: runSource });
     }
     if (runs.length === 0) return { ok: false, error: "empty_text" };
     const chars = runs.reduce((sum, run) => sum + run.text.length, 0);
     if (chars > TTS_LIMITS.maxChars) return { ok: false, error: "text_too_long" };
-    return { ok: true, value: { v: TTS_CACHE_VERSION, format: TTS_FORMAT, segments: runs } };
+    const enabled = options && typeof options.speech === "boolean" ? options.speech : DA_SPEECH_ENABLED;
+    const out = runs.map((run) => {
+      const speech = runSpeechPart(run.lang, run.source, { enabled, profile });
+      return speech === null
+        ? { lang: run.lang, voice: run.voice, text: run.text }
+        : { lang: run.lang, voice: run.voice, text: run.text, source: run.source, speech, profile };
+    });
+    return { ok: true, value: { v: TTS_CACHE_VERSION, format: TTS_FORMAT, segments: out } };
   } catch (_e) {
     return { ok: false, error: "invalid_request" };
   }
@@ -82,14 +112,32 @@ export function canonicalText(canonical) {
 }
 
 /**
+ * The request body that recreates exactly this canonical request in the Worker (POST /api/tts).
+ * A run with a speech part sends its speech text (line breaks kept); every other run sends its
+ * normalised text, as it always has. A pause profile other than "standard" is sent as `profile`;
+ * without it the Worker uses "standard", so a body from before the profiles means what it meant.
+ */
+export function ttsRequestBody(canonical) {
+  const runs = canonical && Array.isArray(canonical.segments) ? canonical.segments : [];
+  const segments = runs.map((run) => ({ text: typeof run.speech === "string" ? run.source : run.text, lang: run.lang }));
+  const profiled = runs.find((run) => typeof run.speech === "string" && run.profile !== undefined && run.profile !== DA_DEFAULT_PROFILE);
+  return profiled ? { segments, profile: profiled.profile } : { segments };
+}
+
+/**
  * SHA-256 (hex) of the canonical request. Field order is fixed here, not taken from the input.
+ * Without a speech part the hashed value is exactly the one used since 157P (same keys, same
+ * cached clips); with one, the per-run speech parts are added (the formula of Azure trial B).
  * @returns {Promise<string>}
  */
 export async function ttsKey(canonical) {
+  const runs = canonical.segments;
+  const withSpeech = runs.some((run) => typeof run.speech === "string");
   const stable = JSON.stringify({
     v: canonical.v,
     format: canonical.format,
-    segments: canonical.segments.map((run) => [run.lang, run.voice, run.text]),
+    segments: runs.map((run) => [run.lang, run.voice, run.text]),
+    ...(withSpeech ? { speech: runs.map((run) => (typeof run.speech === "string" ? run.speech : null)) } : {}),
   });
   const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(stable));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
