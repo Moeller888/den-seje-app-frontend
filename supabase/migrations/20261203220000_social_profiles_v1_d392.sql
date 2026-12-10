@@ -50,7 +50,7 @@
 --
 -- SECURITY DEFINER is required for the same reason as D-209: classmates' rows in profiles and
 -- student_progress are not readable under RLS (own row only), and the name rule is service-only (D-395). REQUIRES
--- D-395 (20261203200500), which sorts before this file. Every function
+-- D-395 part 1 (20261203200400: the name rule), which sorts before this file. Every function
 -- has search_path = '' with every object qualified. NO API role may execute anything after this file (the functions are
 -- dark); EXECUTE for authenticated on the two API functions is the separate activation migration 20261203220500.
 --

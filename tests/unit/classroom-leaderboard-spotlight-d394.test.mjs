@@ -32,6 +32,7 @@ const NEW = "CASE WHEN v.student_id = v_uid THEN ts.message END AS spotlight_mes
 const OLD_NAME = "split_part(u.email, '@', 1) AS display_name";
 const NEW_NAME = "public.student_display_name(v.student_id) AS display_name";
 const D395 = read("20261203200500_student_display_name_administrative_d395.sql");
+const D395_FOUNDATION = read("20261203200400_student_display_name_foundation_d395.sql");
 
 test("D-394 migration: the original body with only the spotlight_message and display_name expressions changed; same result shape; not applied", () => {
   const was = fnBody(SOCIAL), now = fnBody(MIGRATION);
@@ -85,6 +86,7 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   assert.equal(rows[A2].spotlight_message, "Personlig note til Bo", "the leak D-394 closes (production today)");
   const before = await as(A1);
 
+  await pg.exec(D395_FOUNDATION); // D-395 part 1: the column and the name rule
   await pg.exec(D395);   // the administrative name D-394 reads (no backfill: until the teacher registers it, 'Elev')
   await pg.exec(MIGRATION);
   rows = byId(await as(A1));

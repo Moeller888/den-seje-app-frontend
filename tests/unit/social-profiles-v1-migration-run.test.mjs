@@ -24,6 +24,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const MIG = (f) => readFileSync(join(ROOT, "supabase", "migrations", f), "utf8").split("\r\n").join("\n");
 const FILE = "20261203220000_social_profiles_v1_d392.sql";
 // D-395 (the administrative name rule) sorts before D-392 and is required by it.
+const D395_FOUNDATION = "20261203200400_student_display_name_foundation_d395.sql"; // D-395 part 1: the name rule and setter
 const D395 = "20261203200500_student_display_name_administrative_d395.sql";
 // The backend activation: the only file that lets authenticated execute the two API functions.
 const ACTIVATE = "20261203220500_social_profiles_v1_activate_d392.sql";
@@ -143,6 +144,7 @@ async function freshDb() {
              AND (SELECT public.auth_profile_role()) = 'teacher'));
     CREATE POLICY profiles_self_update ON public.profiles FOR UPDATE TO authenticated
       USING (id = auth.uid()) WITH CHECK (id = auth.uid() AND role = public.auth_profile_role());`);
+  await db.exec(MIG(D395_FOUNDATION));
   await db.exec(MIG(D395));
   // D-395 derives no name for existing pupils (they show "Elev"): each teacher registers their pupils' names through D-395's
   // only write path, and a super_admin names the pupil without a teacher. This is the state Social Profiles is released into.

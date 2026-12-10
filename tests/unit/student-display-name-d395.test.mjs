@@ -15,6 +15,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (name) => readFileSync(join(ROOT, "supabase", "migrations", name), "utf8");
 const NAME = "20261203200500_student_display_name_administrative_d395.sql";
 const D395 = read(NAME);
+// D-395 part 1 (release phase A): the column, the name rule and the setter; no leaderboard. NAME above is part 2 (phase C).
+const FOUNDATION_NAME = "20261203200400_student_display_name_foundation_d395.sql";
+const FOUNDATION = read(FOUNDATION_NAME);
 const D394 = read("20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql");
 const SCOPE = read("20261026120000_leaderboard_identity_scope.sql");
 const SOCIAL = read("20260519000400_social.sql");
@@ -36,14 +39,26 @@ test("D-395 migration: get_leaderboard is production's body with only the name c
     assert.doesNotMatch(exec, /split_part\(u\.email/, `${label} no longer names pupils by e-mail`);
     assert.doesNotMatch(exec, /meta_data|user_metadata|full_name/, `${label} reads no metadata or self-describing field`);
   }
-  assert.doesNotMatch(D395, /CREATE POLICY|GRANT (UPDATE|INSERT)/i, "no write path is opened");
+  for (const sql of [FOUNDATION, D395]) assert.doesNotMatch(sql, /CREATE POLICY|GRANT (UPDATE|INSERT)/i, "no write path is opened");
+});
+
+test("D-395 is split in two: part 1 (phase A) changes no leaderboard; part 2 (phase C) only re-creates get_leaderboard", () => {
+  const code = (sql) => sql.split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+  assert.ok(FOUNDATION_NAME < NAME, "part 1 sorts before part 2");
+  assert.ok(FOUNDATION_NAME in NOT_IN_PRODUCTION && !(FOUNDATION_NAME in APPLIED_IN_PRODUCTION) && !(FOUNDATION_NAME in REPO_AHEAD_OF_PRODUCTION));
+  assert.doesNotMatch(code(FOUNDATION), /get_leaderboard|get_classroom_leaderboard/, "part 1 touches no leaderboard");
+  assert.doesNotMatch(code(FOUNDATION), /teacher_spotlights/, "part 1 names no spotlight table (the D-394 ordering guard stays as it is)");
+  assert.deepEqual(code(FOUNDATION).match(/CREATE OR REPLACE FUNCTION public\.\w+/g).map((x) => x.split(".")[1]),
+    ["display_name_is_valid", "student_display_name", "profiles_set_initial_display_name", "set_student_display_name"]);
+  assert.deepEqual(code(D395).match(/CREATE OR REPLACE FUNCTION public\.\w+/g), ["CREATE OR REPLACE FUNCTION public.get_leaderboard"]);
+  assert.doesNotMatch(code(D395), /\b(ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|POLICY|TRIGGER)\b/, "part 2 is the function only");
 });
 
 const T = "00000000-0000-4000-8000-0000000000a0", U = "00000000-0000-4000-8000-0000000000b0", S = "00000000-0000-4000-8000-0000000000c0";
 const A1 = "00000000-0000-4000-8000-0000000000a1", A2 = "00000000-0000-4000-8000-0000000000a2", A3 = "00000000-0000-4000-8000-0000000000a3";
 const B1 = "00000000-0000-4000-8000-0000000000b1", NEW1 = "00000000-0000-4000-8000-0000000000a9", UNKNOWN = "00000000-0000-4000-8000-0000000000ff";
 
-async function world() {
+async function world({ phase = "C" } = {}) {
   const pg = new PGlite();
   await pg.exec(`
     CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -82,8 +97,8 @@ async function world() {
       ('${A1}','student','${T}'),('${A2}','student','${T}'),('${A3}','student','${T}'),('${B1}','student','${U}');
     INSERT INTO public.student_progress VALUES ('${A1}',100,500),('${A2}',90,400),('${A3}',80,300),('${B1}',300,900);
   `);
-  await pg.exec(D395);
-  await pg.exec(D394);
+  await pg.exec(FOUNDATION);
+  if (phase === "C") { await pg.exec(D395); await pg.exec(D394); }
   const as = async (uid, sql, params = []) => {
     await pg.exec(`SET ROLE ${uid === "anon" ? "anon" : "authenticated"}; SELECT set_config('request.jwt.claim.sub', '${uid && uid !== "anon" ? uid : ""}', false);`);
     try { return (await pg.query(sql, params)).rows; } finally { await pg.exec("RESET ROLE"); }
@@ -96,6 +111,30 @@ async function world() {
   const stored = async (id) => (await pg.query("SELECT display_name FROM public.profiles WHERE id = $1", [id])).rows[0]?.display_name ?? null;
   return { pg, as, service, names, stored };
 }
+
+test("D-395 phase A (part 1 only): the leaderboards are production's; names registered now appear exactly when part 2 is applied", async () => {
+  const { pg, as, names, stored } = await world({ phase: "A" });
+  // phase A changes nothing a pupil sees: both leaderboards still run production's definitions
+  let n = await names(A1);
+  assert.equal(n[A1], "anna"); assert.equal(n[A2], "bo.b");
+  assert.equal((await names(A1, "get_leaderboard"))[A1], "anna");
+  // phase B: the teacher registers names; still nothing pupil-facing reads them
+  await as(T, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]);
+  await as(T, "SELECT public.set_student_display_name($1, 'Bo')", [A2]);
+  assert.equal(await stored(A1), "Anna K.");
+  n = await names(A1);
+  assert.equal(n[A1], "anna", "phase B: the classroom leaderboard is unchanged");
+  assert.equal((await names(A1, "get_leaderboard"))[A1], "anna", "phase B: the global leaderboard is unchanged");
+  // the readiness count the owner reads before phase C: pupils without a registered name
+  const missing = (await pg.query("SELECT count(*)::int AS c FROM public.profiles WHERE role = 'student' AND display_name IS NULL")).rows[0].c;
+  assert.equal(missing, 2, "A3 and B1 are not registered yet");
+  // phase C: the switch shows the registered names at once; only the unregistered fall back to 'Elev'
+  await pg.exec(D395); await pg.exec(D394);
+  n = await names(A1);
+  assert.equal(n[A1], "Anna K."); assert.equal(n[A2], "Bo"); assert.equal(n[A3], "Elev");
+  assert.equal((await names(A1, "get_leaderboard"))[A1], "Anna K.");
+  await pg.close();
+});
 
 test("D-395 runtime: no name from today's e-mail, write protection, e-mail and metadata independence, administrative changes", async () => {
   const { pg, as, service, names, stored } = await world();

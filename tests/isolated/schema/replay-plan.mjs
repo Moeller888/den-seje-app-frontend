@@ -122,8 +122,10 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261203200400_student_display_name_foundation_d395.sql":
+    "D-395 part 1 (D-391 F3, release phase A), not applied in production: it adds the administrative profiles.display_name (set once at account creation from the teacher-entered address, no backfill of existing pupils; set by the pupil's teacher or a super_admin), the name rule student_display_name() and the setter; it changes no leaderboard, so production's names are unchanged until part 2; applying it needs its own owner GO",
   "20261203200500_student_display_name_administrative_d395.sql":
-    "D-395 (D-391 F3), not applied in production: it adds the administrative profiles.display_name (set once at account creation from the teacher-entered address, no backfill of existing pupils — they show 'Elev' until their teacher registers the name; set by the pupil's teacher or a super_admin), the name rule student_display_name() and re-creates get_leaderboard to use it; production still names pupils by their login e-mail; D-394 requires it; applying it needs its own owner GO",
+    "D-395 part 2 (D-391 F3, release phase C), not applied in production: it re-creates get_leaderboard to name pupils by student_display_name() (part 1) instead of the login e-mail — pupils whose name is not registered then show 'Elev'; production still names pupils by their login e-mail; D-394 requires it; applying it needs its own owner GO",
   "20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql":
     "D-394 (D-391 F4), not applied in production: it re-creates get_classroom_leaderboard so spotlight_message is returned only on the caller's own row and the name comes from D-395's student_display_name(); production still returns every classmate's message and the e-mail name; it requires D-395; applying it needs its own owner GO",
   "20261203200000_northstar_catalogue_write_validation_d393.sql":
