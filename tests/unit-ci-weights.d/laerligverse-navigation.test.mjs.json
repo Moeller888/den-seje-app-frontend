@@ -1,0 +1,1 @@
+{ "seconds": 0.5, "source": "ESTIMATE: pure modules and file reads, no database (local run under 1 s incl. node start); replace with the measured CI time of this PR's first run" }

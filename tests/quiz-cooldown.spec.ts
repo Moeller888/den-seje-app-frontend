@@ -397,8 +397,13 @@ test("D-347: genindlæses siden midt i pausen, går tilbuddet ikke tabt — serv
   await page.clock.runFor(2_500);
   await expect(breakDialog(page)).toBeVisible();          // det samme, stadig åbne tilbud
   await expect(breakDialog(page).getByRole("heading")).toContainText("Har du lyst til et spil Brud?");
+  const servedBeforeDecline = s.served;
   await page.getByRole("button", { name: "Nej, ellers tak" }).click();
   await expect.poll(() => s.responds).toEqual([false]);
+  // Afslaget henter næste spørgsmål; vent på det, så ingen forespørgsel er undervejs, når konteksten lukkes
+  // (tripwire-fundet i #742: en WebKit-forbindelse uden route-håndtering lige efter ctx.close()).
+  await expect.poll(() => s.served).toBe(servedBeforeDecline + 1);
+  await expect(page.locator("#question")).toContainText(`Spørgsmål nummer ${servedBeforeDecline + 1}?`);
   await ctx.close();
 });
 

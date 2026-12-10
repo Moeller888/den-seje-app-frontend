@@ -240,6 +240,18 @@ for CORS. Shared helpers live in `_shared/foundation.ts` (`getOne`, `assertExist
 lives in `_shared/monitoring.ts` — the single boundary every function inherits via
 `withObservability(name, handler)` (Section 157C; see §13.2), default-off and behaviour-preserving.
 
+The table below is the **repository inventory**: one row per folder in `supabase/functions/` that has an
+`index.ts` (`_shared` and `_domain` are shared modules, not functions). Keep it apart from three other facts:
+
+- **Explicit gateway configuration** — `[functions.<name>] verify_jwt` in `supabase/config.toml`. 18 of the
+  19 functions have a block; `grade-answer` has none, so the repository does not state its gateway setting.
+- **Internal authorisation** — where `verify_jwt = false`, the function checks the caller itself
+  (`auth.getUser()` on the forwarded `Authorization` header → 401) or follows the contract named in its row.
+  The "Auth" column describes who may call the function and where that is checked.
+- **Production status** — which functions are deployed, and with which settings, is not recorded here and
+  must be verified against the hosted project. A function that has not been verified in production is
+  *unknown*, not absent.
+
 | Function | Auth | Purpose |
 |---|---|---|
 | `get-next-question` | no JWT | Returns the next question instance for a student. |
@@ -253,6 +265,9 @@ lives in `_shared/monitoring.ts` — the single boundary every function inherits
 | `review-answer` | teacher JWT → service role | Teacher scores an open answer; awards XP by score. |
 | `get-reviewed-answers` | JWT | Returns reviewed answers for display. |
 | `grade-answer` | JWT | **Advisory-only** AI grade suggestion (157K). Default-off; never writes DB/awards; not called by `process-event`. See §13.4. |
+| `request-hint` | user JWT, verified in the function (`verify_jwt = false`) | Lærligverse L3: the pupil asks for the next hint of their open round; the server logs it via `request_question_hint` (service role, student id = the verified user) and returns the text. Off unless the Edge secret `LAERLIGVERSE_HINTS` is exactly `"on"`. Contract: `request-hint/hint-request.ts`. |
+| `introduction-progress` | user JWT, verified in the function (`verify_jwt = false`) | Lærligverse LP-13/K9 prototype: records an introduction's explicit "completed" (or optional "presented") signal for the verified pupil. Off unless `LAERLIGVERSE_INTRODUCTION` / `LAERLIGVERSE_PRESENTED` is exactly `"on"`. Contract: `introduction-progress/progress.ts`. |
+| `request-password-help` | caller is not signed in (`verify_jwt = true` in `config.toml`) | Section 173: teacher-mediated password help from `login.html`. Same response for every syntactically valid address (no account enumeration); issues no token and grants no authority; uses the service role internally. Contract: `request-password-help/handler.ts`. |
 | `avatar-asset-onboarding` / `avatar-asset-validator` / `avatar-ingestion` / `avatar-generation` | privileged | Avatar asset pipeline (§9). |
 
 ### `process-event` answer routing (the grading boundary)

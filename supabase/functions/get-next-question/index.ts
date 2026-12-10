@@ -3,11 +3,11 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.118.0";
 import { publishableKey, serviceKey } from "../_shared/supabase-keys.ts";
 import { toPublicQuestion } from "../_shared/question-dto.ts";
 import { ADMIN_CLIENT_OPTIONS, insertQuestionInstance } from "./instance-insert.ts";
-import { deriveQuestionScope } from "./scope.ts";
+import { courseScopeOf, deriveQuestionScope, isCourseItem, isMissingCourseScope } from "./scope.ts";
 import { openInstanceMatches, resolveObjectiveTargeting } from "./objective-target.ts";
 import { checkRequestedStep, historyFromRows, nextStep, stepDef, stepOf, type SequenceDecision } from "../_shared/learning-sequence.ts";
 import { hintsAvailable } from "../_shared/hints.ts";
-import { INTRODUCTION_ENV, decideIntroduction, on as introOn } from "../_shared/introduction.ts";
+import { INTRODUCTION_ENV, decideIntroduction, introductionCapabilityOf, introductionRequired, on as introOn } from "../_shared/introduction.ts";
 import { sortByWave } from "./wave-order.ts";
 import { resolveMixEngine } from "./format-mix.ts";
 import { loadFormatMixPlan, type MixReadClient } from "./mix-flow.ts";
@@ -27,6 +27,7 @@ import {
   type LevelReadClient,
 } from "./level-flow.ts";
 import { SERVED_SNAPSHOT_ENV, deliveredQuestion, deliveryProposal, servedSnapshotEnabled } from "./served-snapshot.ts";
+import { COURSE_PARKING_ENV, activationOf, courseParkingEnabled, parkResultOf, resumeOutcomeOf } from "./course-parking.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -146,6 +147,16 @@ serve(async (req) => {
     const admin = () => (adminClient ??= makeAdminClient());
 
     const body = await req.json().catch(() => ({}));
+    // F12-B (../_shared/introduction.ts): the host's introduction capability, validated before anything is read. Only a
+    // request that SENDS the field can be refused here; every request without it (every client before F12-B, the
+    // ordinary quiz) runs exactly as before.
+    const introductionCapability = introductionCapabilityOf(body);
+    if (introductionCapability === "invalid") {
+      return new Response(JSON.stringify({ error: "invalid_introduction_capability" }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 400,
+      });
+    }
     const sessionContext        = body?.session_context ?? null;
     const wavePhase             = (sessionContext?.wave_phase as string) ?? "challenge";
     const lastMisconceptionType = (sessionContext?.last_misconception_type as string | null) ?? null;
@@ -189,34 +200,73 @@ serve(async (req) => {
     // expects (a stale or manipulated one is refused). Off: no read, no change — the calls are as before.
     let sequence: Extract<SequenceDecision, { state: "step" }> | null = null;
     if (targeting.mode === "on" && Deno.env.get("LAERLIGVERSE_SEQUENCE") === "on" && body?.sequence === true) {
-      // LP-13 / K9 prototype (Edge secret LAERLIGVERSE_INTRODUCTION, ../_shared/introduction.ts, migration
-      // 20261110043500): before the first step, the objective's introduction — a separate server round without an
-      // answer key, so it never blocks the quiz (idx_one_open_question) and no grading path can see it. A refresh
-      // resumes the same round; only the explicit "completed" action (introduction-progress) moves on. Off: no call.
-      if (introOn(Deno.env.get(INTRODUCTION_ENV))) {
-        const { data: introData, error: introError } = await admin().rpc("serve_introduction", {
-          p_student_id: student_id, p_learning_objective: targeting.objective,
-        });
-        if (introError) throw introError;
-        const intro = decideIntroduction(introData);
-        if (intro.kind === "error") throw new Error(`introduction: ${intro.problem}`);
-        if (intro.kind === "show") {
-          console.log("LEARNING_SEQUENCE:", { step: "introduction" });
-          return new Response(JSON.stringify({
-            step: "introduction", learning_objective: targeting.objective, learning_step: "introduction",
-            introduction_round_id: intro.roundId, content_sha256: intro.contentSha256, content: { cards: intro.cards },
-          }), {
-            headers: { ...corsHeaders, "Content-Type": "application/json" },
-            status: 200,
-          });
-        }
-      }
+      // The pupil's own history in the objective: the sequence step is derived from it, and (F12-B) it tells whether a
+      // task round of this objective is still open. Read once, on the backend client, scoped to the verified pupil.
       const { data: historyRows, error: historyError } = await admin()
         .from("question_instances")
         .select("answered, was_correct, answered_at, questions!inner(learning_objective, metadata)")
         .eq("student_id", student_id)
         .eq("questions.learning_objective", targeting.objective);
       if (historyError) throw historyError;
+      // LP-13 / K9 prototype (Edge secret LAERLIGVERSE_INTRODUCTION, ../_shared/introduction.ts, migration
+      // 20261110043500): before the first step, the objective's introduction — a separate server round without an
+      // answer key, so it never blocks the quiz (idx_one_open_question) and no grading path can see it. A refresh
+      // resumes the same round; only the explicit "completed" action (introduction-progress) moves on. Off: no call.
+      // F12-B: an OPEN task round of this objective is finished first — the pupil is never pulled back into the
+      // introduction in the middle of a task the server already served (the round is resumed below, unchanged, and
+      // nothing new is created); the next request decides again. An open round is no exemption: once it is answered,
+      // the introduction is required as before.
+      const openTaskInObjective = Array.isArray(historyRows) && historyRows.some((r: { answered?: unknown }) => r?.answered === false);
+      if (introOn(Deno.env.get(INTRODUCTION_ENV)) && !openTaskInObjective) {
+        if (introductionCapability !== "supported") {
+          // F12-B: this host or game cannot show the introduction. Decide WITHOUT writing whether one is required: no
+          // round is created for an introduction that cannot be shown, no task is served instead of it, nothing is
+          // registered or paid. A required introduction is never skipped by leaving the capability out.
+          const [{ data: roundRows, error: roundError }, { data: activeRows, error: activeError }] = await Promise.all([
+            admin()
+              .from("introduction_rounds")
+              .select("completed_at, learning_introductions!inner(learning_objective)")
+              .eq("student_id", student_id)
+              .eq("learning_introductions.learning_objective", targeting.objective)
+              .order("served_at", { ascending: true })
+              .limit(1),
+            admin()
+              .from("learning_introductions")
+              .select("id")
+              .eq("learning_objective", targeting.objective)
+              .eq("is_active", true)
+              .limit(1),
+          ]);
+          if (roundError) throw roundError;
+          if (activeError) throw activeError;
+          const required = introductionRequired(roundRows, activeRows);
+          if (required.kind === "error") throw new Error(`introduction: ${required.problem}`);
+          if (required.kind === "required") {
+            console.log("LEARNING_SEQUENCE:", { step: "introduction_required" });
+            return new Response(JSON.stringify({ step: "introduction_required", learning_objective: targeting.objective }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+              status: 200,
+            });
+          }
+        } else {
+          const { data: introData, error: introError } = await admin().rpc("serve_introduction", {
+            p_student_id: student_id, p_learning_objective: targeting.objective,
+          });
+          if (introError) throw introError;
+          const intro = decideIntroduction(introData);
+          if (intro.kind === "error") throw new Error(`introduction: ${intro.problem}`);
+          if (intro.kind === "show") {
+            console.log("LEARNING_SEQUENCE:", { step: "introduction" });
+            return new Response(JSON.stringify({
+              step: "introduction", learning_objective: targeting.objective, learning_step: "introduction",
+              introduction_round_id: intro.roundId, content_sha256: intro.contentSha256, content: { cards: intro.cards },
+            }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+              status: 200,
+            });
+          }
+        }
+      }
       const decision = nextStep(historyFromRows(historyRows), Date.now());
       const requested = checkRequestedStep(body?.learning_step, decision);
       if (!requested.ok) {
@@ -282,11 +332,17 @@ serve(async (req) => {
     // call. It therefore always takes the classic route on the narrowed scope. Untargeted requests: unchanged.
     if (targeting.mode === "on") levelEngine = "off";
     const route = chooseSelectionRoute(mixEngine, levelEngine);
+    // D-383 follow-up: the shared candidate RPCs return only what this request may be served — the server's step inside
+    // the sequence, no course item anywhere else (./scope.ts courseScopeOf).
+    const courseScope = courseScopeOf(sequence !== null ? sequence.step : null);
     // L1 K1 (Edge secret K1_SERVED_SNAPSHOT, ./served-snapshot.ts): unset = everything below runs exactly
     // as before; "on" (only after migration 20261103110000) makes every response and the recorded delivered
     // version the same: new instances propose the row they are built from, open and repeated rounds are
     // served from their snapshot.
     const servedSnapshot = servedSnapshotEnabled(Deno.env.get(SERVED_SNAPSHOT_ENV));
+    // D-384 (./course-parking.ts, Edge secret LAERLIGVERSE_COURSE_PARKING, only after migration 20261124160000): an open
+    // course round is parked when the pupil leaves the course and resumed inside it. Off: no new call, no new column.
+    const courseParking = courseParkingEnabled(Deno.env.get(COURSE_PARKING_ENV));
     // Lærligverse L5 (Edge secret LAERLIGVERSE_SERVED_MODE, only after migration 20261108043500): when the
     // server-directed sequence chose a step for THIS request, the new instance records that step's activity mode
     // (served_mode), which process-event later sends as question_attempts.mode. Anything but "on", or no
@@ -333,6 +389,23 @@ serve(async (req) => {
       return deliveredQuestion(row ? (row as { served_snapshot?: unknown }).served_snapshot : null);
     };
 
+    // D-384: inside the server sequence the pupil returns to THIS course: an active course round of another course is
+    // parked, and this course's parked round is resumed — the same instance, in the server's step — so the due loop
+    // below serves it. 'none' and 'other_active' change nothing here (an active ordinary round is handled below exactly
+    // as before); 'wrong_step' answers as an active round in another step does (the round stays parked, nothing lost).
+    if (courseParking && sequence !== null && targeting.mode === "on") {
+      const resumed = resumeOutcomeOf(await admin().rpc("resume_parked_course_round", {
+        p_student_id: student_id, p_objective: targeting.objective, p_step: sequence.step,
+      }));
+      console.log("COURSE_ROUND_PARKING:", { action: "resume", outcome: resumed });
+      if (resumed === "wrong_step") {
+        return new Response(JSON.stringify({ error: "open_question_other_step" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 409,
+        });
+      }
+    }
+
     // 🔥 1. DUE QUESTIONS (spaced repetition — wave awareness applied to ordering)
     // Due instances are served regardless of grade filter (backwards compatible).
     // Read through the backend client, scoped to the verified student: the embedded question carries
@@ -341,7 +414,7 @@ serve(async (req) => {
       .from("question_instances")
       .select(`
         id,
-        repeat_count,
+        repeat_count,${courseParking ? "\n        activation_no," : ""}
         next_review_at,
         questions (${targeting.mode === "on" ? "\n          learning_objective," : ""}
           content,
@@ -383,6 +456,29 @@ serve(async (req) => {
           status: 409,
         });
       }
+      // D-383: an open COURSE round (the tag is the question row's, like the objective) is resumed ONLY inside the
+      // server-directed sequence, where its step is checked below. Outside it, it is neither served nor released (the
+      // database keeps course rounds since 20261120150000): the ordinary quiz says so in a state the pupil can act
+      // on; a targeted request without the sequence gets an explicit conflict, as D-329 rule 3.
+      if (sequence === null && isCourseItem(instance.questions.metadata)) {
+        // D-384: the pupil left the course. Park the round (same row, nothing answered, nothing lost) and go on with
+        // the ordinary quiz; the course resumes it. Only when parking is off or impossible (another round of the same
+        // course is already parked) does D-383's answer below stay.
+        if (courseParking) {
+          const parked = parkResultOf(await admin().rpc("park_open_course_round", { p_student_id: student_id }));
+          console.log("COURSE_ROUND_PARKING:", { action: "park", outcome: parked.kind });
+          if (parked.kind === "parked" && parked.instanceId === instance.id) continue;
+        }
+        return targeting.mode === "off"
+          ? new Response(JSON.stringify({ step: "no_questions", reason: "course_round_open" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 200,
+          })
+          : new Response(JSON.stringify({ error: "open_question_course" }), {
+            headers: { ...corsHeaders, "Content-Type": "application/json" },
+            status: 409,
+          });
+      }
       // D-338: in a sequence, an open round is resumed only in the step the server decided (the step tag is the
       // question row's, like the objective; K1 may deliver an earlier version of the content).
       if (sequence !== null && stepOf(instance.questions.metadata) !== sequence.step) {
@@ -394,6 +490,8 @@ serve(async (req) => {
       // Outside the try: an invalid round, or a malformed delivered version, fails loud instead of being
       // skipped like bad content.
       const roundNo = roundNoOf(instance);
+      // D-384: the round's activation (bumped by every resume), so process-event can refuse an older tab's answer.
+      const activation = courseParking ? activationOf(instance) : {};
       // K1: an open round with a delivered version is served FROM it (a reload never shows a later edit);
       // without one it is served from the question row as before (version unknown).
       const delivered = servedSnapshot ? await deliveredFor(instance.id) : null;
@@ -411,6 +509,7 @@ serve(async (req) => {
           JSON.stringify({
             question_instance_id: instance.id,
             round_no: roundNo,
+            ...activation,
             content: pub.content,
             answer_format: format,
             answer_type: q.answer_type || "short",
@@ -471,6 +570,7 @@ serve(async (req) => {
         domains: subjectDomains,
         wavePhase,
         lastMisconceptionType,
+        courseScope,
       });
       // pupil = a one-way pseudonym (./log-pseudonym.ts), so the evaluation can exclude test accounts.
       const pupil = await pupilLogHash(student_id);
@@ -482,14 +582,30 @@ serve(async (req) => {
       // get_unserved_questions_for_student excludes questions already instanced for the student
       // via a server-side NOT EXISTS subquery. It returns full content (the key included), so it is
       // EXECUTE for the backend only and called with the verified student_id.
-      const { data: questions, error: questionError } = await admin().rpc(
+      // D-383 follow-up: p_course_scope filters course items BEFORE the LIMIT (20261123100000). On a database without
+      // the parameter (PostgREST PGRST202) the call is made once more with today's arguments, logged; the candidate loop
+      // below withholds course items in both cases.
+      let unserved = await admin().rpc(
         "get_unserved_questions_for_student",
         {
           p_student_id: student_id,
           p_grade:      selectedGrade,
           p_domains:    subjectDomains,
+          p_course_scope: courseScope,
         }
       );
+      if (isMissingCourseScope(unserved.error)) {
+        console.error("COURSE_SCOPE_FALLBACK:", { rpc: "get_unserved_questions_for_student" });
+        unserved = await admin().rpc(
+          "get_unserved_questions_for_student",
+          {
+            p_student_id: student_id,
+            p_grade:      selectedGrade,
+            p_domains:    subjectDomains,
+          }
+        );
+      }
+      const { data: questions, error: questionError } = unserved;
 
       if (questionError) throw questionError;
 
@@ -510,6 +626,7 @@ serve(async (req) => {
             domains: subjectDomains,
             wavePhase,
             lastMisconceptionType,
+            courseScope,
           });
           // pupil = a one-way pseudonym (./log-pseudonym.ts), so the evaluation can exclude test accounts.
           const pupil = await pupilLogHash(student_id);
@@ -525,11 +642,22 @@ serve(async (req) => {
     }
 
     let inserted = null;
+    // D-383: a course item was a candidate but withheld because this request is not inside the server sequence.
+    let courseItemWithheld = false;
 
     for (const q of sortedQuestions) {
       if (!q.content) continue;
       // D-338: in a sequence, only the questions tagged with the server's current step are candidates.
       if (sequence !== null && stepOf(q.metadata) !== sequence.step) continue;
+      // D-383: a course item (./scope.ts isCourseItem) is served ONLY inside the server-directed sequence — the only
+      // place where the server has decided the introduction, the step and that this item belongs to it. Never to the
+      // ordinary quiz, and never to a targeted request without the sequence (a client cannot skip the sequence by
+      // leaving `sequence` out). The candidate RPCs on the classic route are shared, so the rule is applied here; the
+      // level candidates and the repeat RPCs (ordinary quiz only) apply it in the database (20261120150000).
+      if (sequence === null && isCourseItem(q.metadata)) {
+        courseItemWithheld = true;
+        continue;
+      }
 
       let format: string;
       let normalized: any;
@@ -593,17 +721,50 @@ serve(async (req) => {
     if (!inserted && targeting.mode === "on") {
       // A concurrent request may have won idx_one_open_question (one open instance per pupil): then the
       // objective is NOT exhausted. Say so explicitly; the caller's retry gets that instance as due.
-      const { data: openRows, error: openError } = await admin()
-        .from("question_instances")
-        .select("id")
-        .eq("student_id", student_id)
-        .eq("answered", false)
-        .limit(1);
+      // D-384: a parked course round is not the pupil's ACTIVE open round; parked_at is only read with parking on (then
+      // the column exists). Off: exactly the read before.
+      const { data: openRows, error: openError } = courseParking
+        ? await admin()
+          .from("question_instances")
+          .select("id")
+          .eq("student_id", student_id)
+          .eq("answered", false)
+          .is("parked_at", null)
+          .limit(1)
+        : await admin()
+          .from("question_instances")
+          .select("id")
+          .eq("student_id", student_id)
+          .eq("answered", false)
+          .limit(1);
       if (openError) throw openError;
       if (Array.isArray(openRows) && openRows.length > 0) {
         return new Response(JSON.stringify({ error: "open_question_exists" }), {
           headers: { ...corsHeaders, "Content-Type": "application/json" },
           status: 409,
+        });
+      }
+      // D-383: the objective still has course items, but only the server sequence may serve them. Say so — never
+      // "exhausted" — so a caller that left `sequence` out learns why; nothing was created.
+      // With p_course_scope (20261123100000) the database no longer returns course items here, so the loop cannot see
+      // them; one id-only read of the validated objective tells (only on this path: targeted, outside the sequence,
+      // nothing served). A JSON null tag ({"learning_step": null}) counts as a tag here, as in isCourseItem and
+      // question_is_course_item: `->` yields the jsonb value null, which IS NOT NULL in SQL, so the answer is 403.
+      if (sequence === null && !courseItemWithheld) {
+        const { data: courseRows, error: courseError } = await admin()
+          .from("questions")
+          .select("id")
+          .eq("learning_objective", targeting.objective)
+          .eq("is_active", true)
+          .not("metadata->learning_step", "is", null)
+          .limit(1);
+        if (courseError) throw courseError;
+        courseItemWithheld = Array.isArray(courseRows) && courseRows.length > 0;
+      }
+      if (sequence === null && courseItemWithheld) {
+        return new Response(JSON.stringify({ error: "course_requires_sequence" }), {
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+          status: 403,
         });
       }
       return new Response(JSON.stringify(sequence !== null
@@ -637,11 +798,11 @@ serve(async (req) => {
       if (repeatError) throw repeatError;
 
       if (repeatId) {
-        const { data: repeatRows, error: repeatFetchError } = await admin()
-          .from("question_instances")
-          .select(`
+        // A plain string (D-384's optional column makes it one of two): supabase-js's type-level select parser cannot
+        // read a union of literals, and the due read above is a string for the same reason. Runtime is unchanged.
+        const repeatColumns: string = `
             id,
-            repeat_count,
+            repeat_count,${courseParking ? "\n            activation_no," : ""}
             questions (
               content,
               answer_format,
@@ -649,16 +810,20 @@ serve(async (req) => {
               metadata,
               is_active
             )
-          `)
+          `;
+        const { data: repeatRows, error: repeatFetchError } = await admin()
+          .from("question_instances")
+          .select(repeatColumns)
           .eq("id", repeatId)
           .eq("student_id", student_id)
           .limit(1);
 
         if (repeatFetchError) throw repeatFetchError;
 
-        const repeatRow = Array.isArray(repeatRows) && repeatRows.length > 0
+        // The selected columns, typed by hand (the select string is a plain string, see repeatColumns).
+        const repeatRow = (Array.isArray(repeatRows) && repeatRows.length > 0
           ? repeatRows[0]
-          : null;
+          : null) as unknown as { id: string; repeat_count?: unknown; activation_no?: unknown; questions?: unknown } | null;
 
         if (repeatRow) {
           // PostgREST returns a to-one embed as an object, but supabase-js types it as an array.
@@ -672,9 +837,22 @@ serve(async (req) => {
             is_active: boolean | null;
           } | null | undefined;
 
+          // D-383: the repeat RPCs never reopen a course round (20261120150000). Only a database WITHOUT that migration
+          // can hand one back: then it is not served to the ordinary quiz either — it stays open and is resumed inside
+          // its course. This is why the migration must be applied BEFORE this function is deployed (D-383).
+          if (rq && isCourseItem(rq.metadata)) {
+            console.error("D383_REPEAT_RETURNED_COURSE_ROUND:", { question_instance_id: repeatId });
+            return new Response(JSON.stringify({ step: "no_questions", reason: "course_round_open" }), {
+              headers: { ...corsHeaders, "Content-Type": "application/json" },
+              status: 200,
+            });
+          }
+
           if (rq && rq.is_active !== false) {
             // The reopened round, read back after the reopen (outside the try, so it fails loud).
             const roundNo = roundNoOf(repeatRow);
+            // D-384: a reopened round keeps its activation (a once-resumed round is > 0); served so its answer passes.
+            const activation = courseParking ? activationOf(repeatRow) : {};
             // K1: the reopen took the round's snapshot in the same statement; serve FROM it.
             const delivered = servedSnapshot ? await deliveredFor(repeatRow.id) : null;
             const src = delivered ?? rq;
@@ -690,6 +868,7 @@ serve(async (req) => {
                 JSON.stringify({
                   question_instance_id: repeatRow.id,
                   round_no: roundNo,
+                  ...activation,
                   content: pub.content,
                   answer_format: format,
                   answer_type: src.answer_type || "short",

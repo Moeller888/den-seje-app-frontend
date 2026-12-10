@@ -1115,6 +1115,8 @@
 
     <nav class="menu">
       <button id="playBtn">🎮 Spil</button>
+      <!-- Lærligvers: hidden unless js/laerligverse-entry.js ENABLE_LAERLIGVERSE_ENTRY is on (default OFF). Not access control. -->
+      <button id="laerligverseBtn" style="display:none">🗄️ Lærligvers</button>
       <button id="shopBtn">🛒 Butik</button>
       <button id="avatarBtn">👤 Avatar</button>
       <button id="themesBtn">🎨 Temaer</button>
@@ -1242,10 +1244,11 @@
 <script type="module">
   import { supabase }  from "./supabaseClient.js";
   import { loadTheme } from "./js/themeManager.js";
+  import { mountLaerligverseEntry } from "./js/laerligverse-entry.js";
   import { getXPProgressInLevel } from "./js/progression.js";
   import { showToast } from "./js/toast.js";
   import { playSound } from "./js/audio.js";
-  import { ALL_SLOTS, SLOT_Z, baseLayersFor, RARITY_ORDER, RARITY_ICONS, isAvatarV2, r2ExpressionOverlayAllowedFor, blinkConfigFor } from "./js/avatar-layers.js";
+  import { ALL_SLOTS, SLOT_Z, baseLayersFor, RARITY_ORDER, RARITY_ICONS, isAvatarV2, r2ExpressionOverlayAllowedFor, blinkConfigFor, shopItemsShown } from "./js/avatar-layers.js";
   // D-195: the framing flag through a NAMESPACE import — a missing export in an older cached
   // avatar-layers.js is then undefined (framing off), never a module SyntaxError that stops the hub.
   import * as avatarLayersModule from "./js/avatar-layers.js";
@@ -1388,6 +1391,11 @@
     if (docsBtn) docsBtn.style.display = "";
   }
 
+  // Lærligvers (default OFF): only for pupils, only when the flag is on. Fail-soft: never throws.
+  if ((profileResult.data?.role ?? null) === "student") {
+    try { mountLaerligverseEntry(document); } catch (_e) { /* fail-soft: the button stays hidden */ }
+  }
+
   // ── Parse progression ─────────────────────────────────────────────────────────
 
   const xp            = progressResult.data?.[0]?.xp             ?? 0;
@@ -1405,7 +1413,7 @@
 
   const allShopItems    = shopItemsResult.data ?? [];
   const ownedItemIds    = new Set((userItemsResult.data ?? []).map(r => r.item_id));
-  const equipableItems  = allShopItems.filter(i => !!i.slot_type);
+  const equipableItems  = shopItemsShown(allShopItems, ownedItemIds).filter(i => !!i.slot_type);   // D-389: a hidden item is not counted
   const totalItems      = equipableItems.length;
   const ownedItems      = equipableItems.filter(i => ownedItemIds.has(i.id));
   const ownedItemsCount = ownedItems.length;
@@ -1615,6 +1623,7 @@
       if (!itemId) return;
       const item = allShopItems.find(i => i.id === itemId);
       if (!item || !item.image_url) return;
+      if (avatarLayersModule.isNorthstarOnlyItem?.(itemId)) return;   // D-389: drawn for the new figure only, never on this path
       layers.push({ src: item.image_url, z: SLOT_Z[slot] ?? 1 });
     });
 

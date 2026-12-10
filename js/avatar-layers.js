@@ -841,6 +841,142 @@ export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar"]);
 // aura and back paint behind the figure; every other equipped slot makes the WHOLE avatar keep
 // today's path (no silent item loss, as D-082).
 export const NORTHSTAR_SUPPORTED_COSMETIC_SLOTS = Object.freeze(["aura", "back"]);
+// D-389: Nattekappe — the shop's first paid special garment, drawn for the new figure (Northstar) only: one back layer behind the figure,
+// the owner-approved variant B byte for byte (bound by sha256 in tools/avatar/fixtures/northstar-cape-d389/approval-nattekappe-v1.json).
+// Bought, owned, equipped and removed through the shop's existing purchase_item / equip_item / unequip_item and the "back" slot; the
+// database lets only a pupil who uses the new figure buy or equip it (D-389's migration, applied in production 2026-12-01 as
+// 20261201154422). SHOWN by default since the production trial passed (NORTHSTAR_CAPE = true). OFF (false): the shop shows its card only
+// in a browser that opts in (localStorage avatar_northstar_cape = "1", or shop.html?northstarkappe=1; =0 removes it). An owned cape is
+// always listed in Avatar, and an equipped cape is drawn on the Northstar figure whatever the flag. Today's figure (C2/R2) never draws it
+// (withoutNorthstarOnly).
+export const NORTHSTAR_CAPE = true;
+export const NORTHSTAR_CAPE_OPT_IN_KEY = "avatar_northstar_cape";
+export const NORTHSTAR_ONLY_BASE_PATH = "/assets/avatar-northstar-cape";
+export const NORTHSTAR_ONLY_ITEMS = Object.freeze({
+  "cape-nattekappe": Object.freeze({ layer: NORTHSTAR_ONLY_BASE_PATH + "/nattekappe-back-v1.png", preview: NORTHSTAR_ONLY_BASE_PATH + "/nattekappe-preview-v1.png" }),
+});
+// True for a shop item id that is drawn for the new figure only.
+export function isNorthstarOnlyItem(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_ONLY_ITEMS, id);
+}
+// True for a layer src of such an item (as the surfaces resolve it from shop_items.image_url, with or without an origin).
+export function isNorthstarOnlySrc(src) {
+  return typeof src === "string" && src.indexOf(NORTHSTAR_ONLY_BASE_PATH + "/") !== -1;
+}
+// The cosmetics today's figure (C2/R2) may draw: every layer except those drawn for the new figure only. Never throws.
+export function withoutNorthstarOnly(cosmetics) {
+  return (Array.isArray(cosmetics) ? cosmetics : []).filter((c) => !(c && isNorthstarOnlySrc(c.src)));
+}
+// Does this stored identity use the new figure? (a stored Northstar choice; "Brug min nuværende avatar" removes it). The database's check
+// in purchase_item / equip_item is the same: avatar_identity->'northstar' is a JSON object.
+export function usesNorthstarFigure(identity) {
+  const c = identity && typeof identity === "object" ? identity.northstar : null;
+  return !!c && typeof c === "object" && !Array.isArray(c);
+}
+// The cape's shop card: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarCapeOn() {
+  if (NORTHSTAR_CAPE) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_CAPE_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// The shop items a page may list or count (Butik, Hub's and Samling's collection totals): an item for the new figure only is left out
+// while its card is hidden (flag off, no opt-in), unless the pupil owns it. ownedIds: a Set of owned item ids (or nothing). Never throws.
+export function shopItemsShown(items, ownedIds) {
+  const owned = ownedIds instanceof Set ? ownedIds : new Set();
+  const on = isNorthstarCapeOn();
+  return (Array.isArray(items) ? items : []).filter((i) => !i || !isNorthstarOnlyItem(i.id) || on || owned.has(i.id));
+}
+// ?northstarkappe=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarCapeUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstarkappe"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_CAPE_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_CAPE_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
+// D-390: new drawings of three existing back items for the new figure (Northstar) — Rød Kappe, Galakskappe and Dragevinger — the
+// owner-approved variant A of each (Rød Kappe without clasps), byte for byte, bound by sha256 in
+// tools/avatar/fixtures/northstar-back-art-d390/approval-back-art-v1.json. One back layer per item. Nothing in the database changes:
+// the item ids, prices, ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's
+// figure (C2/R2) keeps drawing the old pictures unchanged. Only the Northstar path swaps the src, matched on that old image_url.
+// ON for every pupil since the D-390 opening PR (NORTHSTAR_BACK_ART = true; merged off in b21aa80b): every owner on the new figure gets
+// the new drawing without buying again. The browser opt-in (localStorage avatar_northstar_back_art = "1", or ?northstarryg=1; =0 removes
+// it) is kept but has no effect while the flag is on. On: the new layer; if it fails to load, the old picture with its individually
+// tested placement (reserve, D-390); if that fails too, only this item is left out for this render (the figure, clothes and hairstyle
+// stay; ownership and equipment are untouched; logged), and the next render tries again. Rollback: false (the Northstar path then draws
+// exactly what it drew before D-390; no data to change).
+export const NORTHSTAR_BACK_ART = true;
+export const NORTHSTAR_BACK_ART_OPT_IN_KEY = "avatar_northstar_back_art";
+export const NORTHSTAR_BACK_ART_BASE_PATH = "/assets/avatar-northstar-back";
+const _NBA = (id, legacy, reserve) => Object.freeze({
+  id, legacy,
+  layer: NORTHSTAR_BACK_ART_BASE_PATH + "/" + id + "-back-v1.png",
+  preview: NORTHSTAR_BACK_ART_BASE_PATH + "/" + id + "-preview-v1.png",
+  reserve: Object.freeze(reserve.map((r) => Object.freeze(r))),
+});
+// reserve: the old picture as one or more layers on the figure's 1024×1536 frame, each with the placement from the private fit trial
+// (2026-12-03): translate = box x/y as a share of the frame, scale = box size / picture size, origin top-left; the wings are two
+// halves of the same picture, each clipped to its half (clip-path), placed one by one.
+export const NORTHSTAR_ITEM_ART = Object.freeze({
+  "cape-red": _NBA("cape-red", "/assets/avatar/shirt/cape-red.svg", [
+    { transform: "translate(21.2891%, 0.9766%) scale(0.57520, 0.77148)", origin: "0 0", clipPath: null },
+  ]),
+  "galaxy-cape": _NBA("galaxy-cape", "/assets/avatar/shirt/galaxy-cape.svg", [
+    { transform: "translate(21.2891%, 4.6875%) scale(0.57813, 0.66406)", origin: "0 0", clipPath: null },
+  ]),
+  "wings-dragon": _NBA("wings-dragon", "/assets/avatar/body/wings-dragon.svg", [
+    { transform: "translate(20.8984%, 1.9531%) scale(0.62500, 0.62500)", origin: "0 0", clipPath: "inset(0 50% 0 0)" },
+    { transform: "translate(16.6016%, 1.9531%) scale(0.62500, 0.62500)", origin: "0 0", clipPath: "inset(0 0 0 50%)" },
+  ]),
+});
+// The new drawings: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarBackArtOn() {
+  if (NORTHSTAR_BACK_ART) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_BACK_ART_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// ?northstarryg=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarBackArtUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstarryg"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_BACK_ART_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_BACK_ART_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
+// The entry for a shop item id with a new drawing, or null.
+export function northstarItemArtFor(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ART, id) ? NORTHSTAR_ITEM_ART[id] : null;
+}
+// The entry whose old picture is this layer src (as the surfaces resolve it from shop_items.image_url, with or without an origin), or null.
+export function northstarItemArtForSrc(src) {
+  if (typeof src !== "string" || src.length === 0) return null;
+  let p = src;
+  try { p = new URL(src, "http://x").pathname; } catch (_e) { p = src; }
+  for (const id of Object.keys(NORTHSTAR_ITEM_ART)) if (NORTHSTAR_ITEM_ART[id].legacy === p) return NORTHSTAR_ITEM_ART[id];
+  return null;
+}
+// D-390 icon fix (2026-12-04): on the new figure the item card (Avatar and Butik) shows the item itself, drawn from its approved back
+// layer — the very file the figure wears — only cropped and scaled: a square around the drawing (centre x/y and side in the layer's
+// 1024×1536 frame; the drawing's measured bounding box plus 8 % air). No new picture, no other shape or colour. Today's figure keeps
+// its cards (the old picture). Measured bounding boxes (alpha ≥ 1): cape-red x 289–734 y 444–1132; galaxy-cape x 227–795 y 385–1096;
+// wings-dragon x 181–842 y 220–716.
+export const NORTHSTAR_ITEM_ICON_CROP = Object.freeze({
+  "cape-red":     Object.freeze({ x: 512, y: 788, side: 748 }),
+  "galaxy-cape":  Object.freeze({ x: 512, y: 741, side: 772 }),
+  "wings-dragon": Object.freeze({ x: 512, y: 468, side: 716 }),
+});
+// The icon for a shop item id on the new figure: the approved layer and its placement in a SQUARE box, as percentages of the box
+// (so one rule fits the 88 px Avatar card and the Butik card on small and large screens). Null for any other id.
+export function northstarItemIconFor(id) {
+  const art = northstarItemArtFor(id);
+  if (!art || !Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ICON_CROP, id)) return null;
+  const c = NORTHSTAR_ITEM_ICON_CROP[id], pct = (v) => +(v * 100).toFixed(4) + "%";
+  return Object.freeze({ id, src: art.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) });
+}
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
 // D-274/D-275: the 16 owner-approved print tees (D-274's approval file; TP-FOX-COR and TP-FOX-MUS are not approved). Each is the
@@ -1376,6 +1512,64 @@ export const NORTHSTAR_HAIRS_NH5C = Object.freeze({
   "nh5c-grey": Object.freeze({ file: "head-nh5c-grey-v1.webp", label: "Nakkelokker · gråt" }),
   "nh5c-brown": Object.freeze({ file: "head-nh5c-brown-v1.webp", label: "Nakkelokker · brunt" }),
 });
+// D-386: HAIR-25 group 1 — six hairstyles approved by the owner 2026-11-24 in neutral grey and Northstar's brown, exactly as shown on the
+// private assessment page; twelve more heads on the same shared base (lossless WebP of the approved head PNGs, bound by sha256 in
+// tools/avatar/fixtures/northstar-hair-d386/approval-h25g1-v1.json). Their twelve cards are SHOWN by default since the production trial
+// passed (D-386, NORTHSTAR_HAIR_H25G1 = true), last under Hoved after the nape locks, free like every other hairstyle. OFF (false): the
+// cards are hidden, and only a browser that opts in shows them: localStorage avatar_northstar_hair_h25g1 = "1" (or
+// avatar.html?northstarh25=1; =0 removes it). A stored group-1 head is drawn on every surface whatever the flag (Avatar, Hub, quiz). The
+// database accepts the twelve values through D-386's migration (applied in production 2026-11-24, 20261124160706).
+export const NORTHSTAR_HAIR_H25G1 = true;
+export const NORTHSTAR_HAIR_H25G1_OPT_IN_KEY = "avatar_northstar_hair_h25g1";
+export const NORTHSTAR_HAIRS_H25G1 = Object.freeze({
+  "h25n2-grey": Object.freeze({ file: "head-h25n2-grey-v1.webp", label: "Page med pandehår · gråt" }),
+  "h25n2-brown": Object.freeze({ file: "head-h25n2-brown-v1.webp", label: "Page med pandehår · brunt" }),
+  "h25n3-grey": Object.freeze({ file: "head-h25n3-grey-v1.webp", label: "Bølget skulderhår · gråt" }),
+  "h25n3-brown": Object.freeze({ file: "head-h25n3-brown-v1.webp", label: "Bølget skulderhår · brunt" }),
+  "h25n6-grey": Object.freeze({ file: "head-h25n6-grey-v1.webp", label: "Lav hestehale · gråt" }),
+  "h25n6-brown": Object.freeze({ file: "head-h25n6-brown-v1.webp", label: "Lav hestehale · brunt" }),
+  "h25n7-grey": Object.freeze({ file: "head-h25n7-grey-v1.webp", label: "Stor afro · gråt" }),
+  "h25n7-brown": Object.freeze({ file: "head-h25n7-brown-v1.webp", label: "Stor afro · brunt" }),
+  "h25v2-grey": Object.freeze({ file: "head-h25v2-grey-v1.webp", label: "Tætte krøller · gråt" }),
+  "h25v2-brown": Object.freeze({ file: "head-h25v2-brown-v1.webp", label: "Tætte krøller · brunt" }),
+  "h25n5-grey": Object.freeze({ file: "head-h25n5-grey-v1.webp", label: "To fletninger · gråt" }),
+  "h25n5-brown": Object.freeze({ file: "head-h25n5-brown-v1.webp", label: "To fletninger · brunt" }),
+});
+// D-387: HAIR-25 group 2 — three hairstyles approved by the owner 2026-11-25 in neutral grey and Northstar's brown, exactly as shown on
+// the private assessment page (vurdering-v2.html); six more heads on the same shared base (lossless WebP of the approved head PNGs,
+// bound by sha256 in tools/avatar/fixtures/northstar-hair-d387/approval-h25g2-v1.json). Their six cards are SHOWN by default since the
+// production trial passed (D-387, NORTHSTAR_HAIR_H25G2 = true), last under Hoved after group 1, free like every other hairstyle. OFF
+// (false): the cards are hidden, and only a browser that opts in shows them: localStorage avatar_northstar_hair_h25g2 = "1" (or
+// avatar.html?northstarh25g2=1; =0 removes it). A stored group-2 head is drawn on every surface whatever the flag (Avatar, Hub, quiz).
+// The database accepts the six values through D-387's migration (applied in production 2026-11-25, 20261125194022).
+export const NORTHSTAR_HAIR_H25G2 = true;
+export const NORTHSTAR_HAIR_H25G2_OPT_IN_KEY = "avatar_northstar_hair_h25g2";
+export const NORTHSTAR_HAIRS_H25G2 = Object.freeze({
+  "h25d1-grey": Object.freeze({ file: "head-h25d1-grey-v1.webp", label: "Korte krøller · gråt" }),
+  "h25d1-brown": Object.freeze({ file: "head-h25d1-brown-v1.webp", label: "Korte krøller · brunt" }),
+  "h25v1-grey": Object.freeze({ file: "head-h25v1-grey-v1.webp", label: "Glat sideskilning · gråt" }),
+  "h25v1-brown": Object.freeze({ file: "head-h25v1-brown-v1.webp", label: "Glat sideskilning · brunt" }),
+  "h25n9-grey": Object.freeze({ file: "head-h25n9-grey-v1.webp", label: "Langt glat hår · gråt" }),
+  "h25n9-brown": Object.freeze({ file: "head-h25n9-brown-v1.webp", label: "Langt glat hår · brunt" }),
+});
+// D-388: HAIR-25 trial G4 — three hairstyles (V5H-2, D5-2, D4-1) approved by the owner 2026-11-26 in neutral grey and Northstar's brown,
+// exactly as shown on the private G4 assessment page (vurdering.html); six more heads on the same shared base (lossless WebP of the
+// approved head PNGs, bound by sha256 in tools/avatar/fixtures/northstar-hair-d388/approval-h25g4-v1.json). V5H is a separate private
+// recipe variant of V5 (documented in the fixture). Their six cards are SHOWN by default since the production trial passed (D-388,
+// NORTHSTAR_HAIR_H25G4 = true), last under Hoved after group 2, free like every other hairstyle. OFF (false): the cards are hidden, and
+// only a browser that opts in shows them: localStorage avatar_northstar_hair_h25g4 = "1" (or avatar.html?northstarh25g4=1; =0 removes
+// it). A stored G4 head is drawn on every surface whatever the flag (Avatar, Hub, quiz). The database accepts the six values through
+// D-388's migration (applied in production 2026-11-30, 20261130080040).
+export const NORTHSTAR_HAIR_H25G4 = true;
+export const NORTHSTAR_HAIR_H25G4_OPT_IN_KEY = "avatar_northstar_hair_h25g4";
+export const NORTHSTAR_HAIRS_H25G4 = Object.freeze({
+  "h25v5-grey": Object.freeze({ file: "head-h25v5-grey-v1.webp", label: "Sidefletning · gråt" }),
+  "h25v5-brown": Object.freeze({ file: "head-h25v5-brown-v1.webp", label: "Sidefletning · brunt" }),
+  "h25d5-grey": Object.freeze({ file: "head-h25d5-grey-v1.webp", label: "Lange fletninger · gråt" }),
+  "h25d5-brown": Object.freeze({ file: "head-h25d5-brown-v1.webp", label: "Lange fletninger · brunt" }),
+  "h25d4-grey": Object.freeze({ file: "head-h25d4-grey-v1.webp", label: "Høj hestehale · gråt" }),
+  "h25d4-brown": Object.freeze({ file: "head-h25d4-brown-v1.webp", label: "Høj hestehale · brunt" }),
+});
 // The item category (ITEM_CATEGORIES) the hairstyles are shown under.
 export const NORTHSTAR_HAIR_ITEM_CATEGORY = "hoved";
 // The flag, or this browser's explicit opt-in. Never throws.
@@ -1395,15 +1589,35 @@ export function isNorthstarHairNh5cOn() {
   if (NORTHSTAR_HAIR_NH5C) return true;
   try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_HAIR_NH5C_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
 }
+// D-386: group 1's cards — with the hair choice on, their flag or this browser's explicit opt-in. Never throws.
+export function isNorthstarHairH25g1On() {
+  if (!isNorthstarHairOn()) return false;
+  if (NORTHSTAR_HAIR_H25G1) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_HAIR_H25G1_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// D-387: group 2's cards — with the hair choice on, their flag or this browser's explicit opt-in. Never throws.
+export function isNorthstarHairH25g2On() {
+  if (!isNorthstarHairOn()) return false;
+  if (NORTHSTAR_HAIR_H25G2) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_HAIR_H25G2_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// D-388: G4's cards — with the hair choice on, their flag or this browser's explicit opt-in. Never throws.
+export function isNorthstarHairH25g4On() {
+  if (!isNorthstarHairOn()) return false;
+  if (NORTHSTAR_HAIR_H25G4) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_HAIR_H25G4_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
 const _nsOwn = (o, h) => typeof h === "string" && Object.prototype.hasOwnProperty.call(o, h);
-// A known hairstyle's entry (D-373's three, D-377's top knot, then D-381's nape locks), or null.
-const _nsHairEntry = (h) => (_nsOwn(NORTHSTAR_HAIRS, h) ? NORTHSTAR_HAIRS[h] : _nsOwn(NORTHSTAR_HAIRS_NH5B, h) ? NORTHSTAR_HAIRS_NH5B[h] : _nsOwn(NORTHSTAR_HAIRS_NH5C, h) ? NORTHSTAR_HAIRS_NH5C[h] : null);
+// A known hairstyle's entry (D-373's three, D-377's top knot, D-381's nape locks, D-386's group 1, D-387's group 2, then D-388's G4), or
+// null.
+const _nsHairEntry = (h) => (_nsOwn(NORTHSTAR_HAIRS, h) ? NORTHSTAR_HAIRS[h] : _nsOwn(NORTHSTAR_HAIRS_NH5B, h) ? NORTHSTAR_HAIRS_NH5B[h] : _nsOwn(NORTHSTAR_HAIRS_NH5C, h) ? NORTHSTAR_HAIRS_NH5C[h] : _nsOwn(NORTHSTAR_HAIRS_H25G1, h) ? NORTHSTAR_HAIRS_H25G1[h] : _nsOwn(NORTHSTAR_HAIRS_H25G2, h) ? NORTHSTAR_HAIRS_H25G2[h] : _nsOwn(NORTHSTAR_HAIRS_H25G4, h) ? NORTHSTAR_HAIRS_H25G4[h] : null);
 const _nsIsHair = (h) => _nsHairEntry(h) !== null;
-// The hairstyles the wardrobe offers now: D-373's three, the top knot while its cards are on, and the nape locks (last) while theirs are.
+// The hairstyles the wardrobe offers now: D-373's three, the top knot while its cards are on, the nape locks while theirs are,
+// D-386's group 1 while theirs are, D-387's group 2 while theirs are, and D-388's G4 (last) while theirs are.
 export function northstarSelectableHairs() {
-  const nh5b = isNorthstarHairNh5bOn(), nh5c = isNorthstarHairNh5cOn();
-  if (!nh5b && !nh5c) return NORTHSTAR_HAIRS;
-  return Object.freeze({ ...NORTHSTAR_HAIRS, ...(nh5b ? NORTHSTAR_HAIRS_NH5B : {}), ...(nh5c ? NORTHSTAR_HAIRS_NH5C : {}) });
+  const nh5b = isNorthstarHairNh5bOn(), nh5c = isNorthstarHairNh5cOn(), g1 = isNorthstarHairH25g1On(), g2 = isNorthstarHairH25g2On(), g4 = isNorthstarHairH25g4On();
+  if (!nh5b && !nh5c && !g1 && !g2 && !g4) return NORTHSTAR_HAIRS;
+  return Object.freeze({ ...NORTHSTAR_HAIRS, ...(nh5b ? NORTHSTAR_HAIRS_NH5B : {}), ...(nh5c ? NORTHSTAR_HAIRS_NH5C : {}), ...(g1 ? NORTHSTAR_HAIRS_H25G1 : {}), ...(g2 ? NORTHSTAR_HAIRS_H25G2 : {}), ...(g4 ? NORTHSTAR_HAIRS_H25G4 : {}) });
 }
 // The hairstyle the named account has explicitly chosen, or null (also while the hair choice is off).
 function _nsChosenHair() {
@@ -1419,7 +1633,8 @@ export function northstarHeadSrc(hair) {
   return _nsIsHair(hair) ? NORTHSTAR_HAIR_BASE_PATH + "/" + _nsHairEntry(hair).file : _nsSrc(NORTHSTAR_FIGURE.head);
 }
 // Puts a hairstyle on: the outfit worn now (on today's avatar, the start outfit) stays, saved as the three parts with the hairstyle.
-// Null while the hair choice is off, for an unknown hairstyle, or for the top knot or the nape locks while their cards are off (D-377, D-381).
+// Null while the hair choice is off, for an unknown hairstyle, or for the top knot, the nape locks, group 1, group 2 or G4 while their
+// cards are off (D-377, D-381, D-386, D-387, D-388).
 export function northstarFitHair(hair) {
   if (!isNorthstarHairOn() || !_nsOwn(northstarSelectableHairs(), hair)) return null;
   const o = northstarOutfitNow() || NORTHSTAR_OUTFITS[NORTHSTAR_START_OUTFIT];
@@ -1439,6 +1654,14 @@ export function northstarPieceLayers(item) {
 // What mountC2Avatar shows on the Northstar path, or null for today's path: the flag/opt-in is off,
 // the surface is not one of NORTHSTAR_SURFACES, no valid K outfit is stored, or an equipped cosmetic
 // sits in a slot the figure does not support. Supported cosmetics keep their src and C2 z.
+// A supported cosmetic as a Northstar layer (its src and C2 z). D-390: with the new drawings on, a back item that has one also carries
+// art = { id, layer, legacy, reserve } — the render tries the new layer, then the old picture placed (reserve), then leaves only it out.
+function _nsCosmetic(c) {
+  const out = { src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" };
+  const art = c.slot === "back" && isNorthstarBackArtOn() ? northstarItemArtForSrc(c.src) : null;
+  if (art) out.art = art;
+  return out;
+}
 export function northstarRenderFor(surface, cosmetics) {
   if (!isNorthstarWardrobeOn()) return null;
   if (_nsAccount === undefined && _nsStorage(NORTHSTAR_OPT_IN_KEY) !== "1") return null;   // D-357: no account named → a browser's choice still needs its opt-in
@@ -1451,7 +1674,7 @@ export function northstarRenderFor(surface, cosmetics) {
     for (const c of Array.isArray(cosmetics) ? cosmetics : []) {
       if (!c || !c.src || typeof c.z !== "number") continue;
       if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-      out.push({ src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" });
+      out.push(_nsCosmetic(c));
     }
     return { key: NORTHSTAR_FREE + "+" + free.top + "+" + free.bottom + "+" + free.shoes + hairKey, outfit: NORTHSTAR_FREE, tee: null, pants: null, shoe: null, sweater: null, hair, plan, cosmetics: out };
   }
@@ -1470,7 +1693,7 @@ export function northstarRenderFor(surface, cosmetics) {
   for (const c of list) {
     if (!c || !c.src || typeof c.z !== "number") continue;   // renders on no path → ignored, as on R2
     if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-    out.push({ src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" });
+    out.push(_nsCosmetic(c));
   }
   return { key, outfit: outfitKey, tee, pants, shoe, sweater, hair, plan, cosmetics: out };
 }

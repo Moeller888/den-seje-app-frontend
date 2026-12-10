@@ -1,0 +1,48 @@
+{
+ "suites": {
+  "baseline": {
+   "configs": 2,
+   "pupils": 1800,
+   "answers": 900000,
+   "simVersion": "1.0.0"
+  },
+  "models": {
+   "configs": 8,
+   "pupils": 5600,
+   "answers": 2800000,
+   "simVersion": "1.0.0"
+  },
+  "banks": {
+   "configs": 7,
+   "pupils": 4900,
+   "answers": 2100000,
+   "simVersion": "1.0.0"
+  },
+  "sensitivity": {
+   "configs": 45,
+   "pupils": 10800,
+   "answers": 5400000,
+   "simVersion": "1.0.0"
+  },
+  "f1": {
+   "configs": 54,
+   "pupils": 12960,
+   "answers": 12960000,
+   "simVersion": "1.0.0"
+  },
+  "banksize": {
+   "configs": 15,
+   "pupils": 3600,
+   "answers": 3600000,
+   "simVersion": "1.1.0"
+  },
+  "holdout": {
+   "configs": 48,
+   "pupils": 11520,
+   "answers": 11520000,
+   "simVersion": "1.1.0"
+  }
+ },
+ "totalPupils": 51180,
+ "totalAnswers": 39280000
+}

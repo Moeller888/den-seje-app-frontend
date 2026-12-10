@@ -444,6 +444,9 @@
 
     .unequip-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+    /* D-389: the note on an item for the new figure only, worn or offered on today's figure */
+    .ns-only-note { display: block; font-size: 11px; line-height: 1.35; margin: 2px 0 6px; color: var(--text-muted, #8a8fa3); }
+
     .equipped-label {
       display: block;
       font-size: 11px;
@@ -678,6 +681,9 @@
     .inventory-panel .category-tabs { margin-top: 12px; }
     .northstar-wardrobe .northstar-subtitle { font-size: 14px; margin: 16px 0 8px; }
     .northstar-wardrobe .northstar-outfit { margin-top: 8px; }
+    /* D-390 icon fix: the item cropped from its approved layer (js/avatar-layers.js northstarItemIconFor); the box is the 88 px thumb */
+    .ns-item-icon { position: relative; overflow: hidden; }
+    .ns-item-icon img { position: absolute; max-width: none; height: auto; pointer-events: none; }
     .northstar-thumb { position: relative; width: 88px; height: 88px; margin: 0 auto 8px; overflow: hidden; border-radius: 8px; background: #c9d2e3; }
     .northstar-thumb img { position: absolute; max-width: none; height: auto; }
     .northstar-outfits { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -804,12 +810,15 @@ import {
   ALL_SLOTS, SLOT_Z, SLOT_LABELS, SLOT_EMOJIS, baseLayersFor,
   RARITY_COLORS, RARITY_LABELS, RARITY_ICONS, RARITY_ORDER, isAvatarV2, isAvatarR2ActiveFor, r2ExpressionOverlayAllowedFor, blinkConfigFor,
   HAIR_COLORS, HAIR_COLOR_TOKENS, hairColorFor, ITEM_CATEGORIES, itemCategoryForSlot,
+  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, applyNorthstarBackArtUrlOptIn, isNorthstarBackArtOn, northstarItemIconFor,
 } from "./js/avatar-layers.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
 import { ExpressionEngine } from "./js/avatar-expression-engine.js";
 import { PresenceEngine }   from "./js/avatar-presence-engine.js";
 import { BlinkEngine }      from "./js/avatar-blink-engine.js";
+// D-390: ?northstarryg=1 / =0 — this browser's opt-in to the new back drawings while they are off by default (before the first render)
+applyNorthstarBackArtUrlOptIn(location.search);
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -1001,6 +1010,7 @@ function renderAvatar(animate = false, c2Options = {}) {
     if (!itemId) return;
     const item = ownedItems.find(i => i.id === itemId);
     if (!item || !item.image_url) return;
+    if (isNorthstarOnlyItem(itemId)) return;   // D-389: drawn for the new figure only, never on this path
     layers.push({ src: item.image_url, z: SLOT_Z[slot] ?? 1, alt: item.name ?? "", anim: animate, isBase: false });
   });
 
@@ -1164,13 +1174,33 @@ function renderInventory() {
       ? `<div class="synergy-hint">&#9836; ${theme}</div>`
       : "";
 
-    const thumbHtml = item.image_url
-      ? `<img class="item-thumb" src="${item.image_url}" alt="${item.name ?? ""}">`
+    // D-389: an item for the new figure only (Nattekappe) shows its picture on the new figure, and on today's figure it cannot be put
+    // on ("Skift til den nye figur …"); worn before a switch back, it stays on and can be removed, but is not drawn there.
+    const nsOnly   = isNorthstarOnlyItem(item.id);
+    const onNew    = usesNorthstarFigure(avatarIdentity);
+    const thumbSrc = nsOnly ? NORTHSTAR_ONLY_ITEMS[item.id].preview : item.image_url;
+    // D-390 icon fix: on the new figure Rød Kappe, Galakskappe and Dragevinger show the item itself, cropped from the approved layer
+    // the figure wears; today's figure keeps the old picture.
+    const nsIcon   = onNew && isNorthstarBackArtOn() ? northstarItemIconFor(item.id) : null;
+    const thumbHtml = nsIcon
+      ? `<div class="item-thumb ns-item-icon" data-northstar-icon="${nsIcon.id}" role="img" aria-label="${item.name ?? ""}"><img src="${nsIcon.src}" alt="" style="width:${nsIcon.width};left:${nsIcon.left};top:${nsIcon.top}"></div>`
+      : thumbSrc
+      ? `<img class="item-thumb" src="${thumbSrc}" alt="${item.name ?? ""}">`
       : `<div class="item-thumb-placeholder">${slotEmoji || "?"}</div>`;
 
     let actionHtml;
     if (!hasSlot) {
       actionHtml = `<span style="font-size:11px;color:#444">Kan ikke udstyre</span>`;
+    } else if (nsOnly && isEquipped && !onNew) {
+      actionHtml = `
+        <span class="equipped-label">&#10003; B&#229;ret &#8211; vises kun p&#229; den nye figur</span>
+        <button class="unequip-btn" data-slot="${item.slot_type}">Fjern</button>
+      `;
+    } else if (nsOnly && !onNew) {
+      actionHtml = `
+        <span class="ns-only-note">Skift til den nye figur for at b&#230;re ${item.name}.</span>
+        <button class="equip-btn" data-item-id="${item.id}" disabled>Udstyr</button>
+      `;
     } else if (isEquipped) {
       actionHtml = `
         <span class="equipped-label">&#10003; Udstyret</span>
@@ -1755,6 +1785,7 @@ try {
           avatarIdentity = { v: 1, body_type: "neutral", northstar: choice };   // the shape set_avatar_northstar writes for an empty identity
         }
         renderAvatar(false, { keepFigure: true });   // no fade, and the current figure stays until the new one is mounted: no blank moment
+        renderInventory();   // D-389: an item for the new figure only follows the figure (offered, or "Skift til den nye figur …")
       },
     });
     applyItemCategory();

@@ -122,6 +122,12 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261124160000_course_round_parking.sql":
+    "D-384 (F8), not applied in production: an open course round can be parked (parked_at/parked_objective, idx_one_open_question becomes one ACTIVE open round, park/resume RPCs) and D-383's three repeat functions and release_open_question_outside learn the parked state; it requires 20261120150000 (not applied either); applying it needs its own owner GO",
+  "20261123100000_course_scope_before_candidate_limit.sql":
+    "D-383 follow-up, not applied in production: it re-creates get_unserved_questions_for_student and get_question_candidates_for_student with p_course_scope (course items filtered before the limit); it requires 20261120150000 (not applied either); applying it needs its own owner GO",
+  "20261120150000_course_items_out_of_ordinary_quiz.sql":
+    "D-383, not applied in production: it adds question_is_course_item and keeps course items (metadata.learning_step) out of the level candidates and the three repeat RPCs, whose production bodies are still those of 20261029120000 and 20261031194600; applying it needs its own owner GO",
   "20261109120000_laerligverse_course_progress_read.sql":
     "Lærligverse F10-B2 course-progress view, not applied in production: it adds the read RPC get_course_progress for the teacher's \"Kursusforløb\" section, which stays behind ENABLE_COURSE_PROGRESS_VIEW = false; applying it needs its own owner GO",
   "20261107090000_minigame_break_interval_10min.sql":
@@ -264,6 +270,10 @@ export const APPLIED_IN_PRODUCTION = Object.freeze({
   "20261114203117_english_activate_2a_batch3.sql": "20261116163535",
   "20261115090000_avatar_northstar_hair_nh5b_d377.sql": "20261115131725",
   "20261118090000_avatar_northstar_hair_nh5c_d381.sql": "20261118135103",
+  "20261124120000_avatar_northstar_hair_h25g1_d386.sql": "20261124160706",
+  "20261125113412_avatar_northstar_hair_h25g2_d387.sql": "20261125194022",
+  "20261126154317_avatar_northstar_hair_h25g4_d388.sql": "20261130080040",
+  "20261201113847_shop_nattekappe_d389.sql": "20261201154422",
 });
 
 // Non-timestamped files the Supabase CLI never replays, but which production has (applied by hand),
@@ -332,6 +342,12 @@ export const TEST_PROFILES = Object.freeze({
       "TEST PROFILE introduction: Lærligverse K9 (NOT applied in production) — question_instances.presented_at and mark_presented",
     "20261110043500_laerligverse_introductions.sql":
       "TEST PROFILE introduction: Lærligverse LP-13/K9 introductions (NOT applied in production) — learning_introductions, introduction_rounds and the serve/mark/complete functions",
+    "20261120150000_course_items_out_of_ordinary_quiz.sql":
+      "TEST PROFILE introduction: D-383 (NOT applied in production) — course items out of the ordinary quiz's level candidates and repeats; the lane where course items and ordinary requests meet",
+    "20261123100000_course_scope_before_candidate_limit.sql":
+      "TEST PROFILE introduction: D-383 follow-up (NOT applied in production) — the shared candidate RPCs filter course items before their limit (p_course_scope)",
+    "20261124160000_course_round_parking.sql":
+      "TEST PROFILE introduction: D-384 (NOT applied in production) — an open course round is parked when the pupil leaves the course and resumed inside it; the lane where course rounds and ordinary requests meet",
   }),
 });
 
