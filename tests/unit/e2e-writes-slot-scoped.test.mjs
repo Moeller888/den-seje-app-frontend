@@ -196,8 +196,10 @@ test("C. literal e-mail addresses in specs are mocks only", () => {
 
 // ── D. Endpoints ──────────────────────────────────────────────────────────────────────────────
 // Each acts on the caller's own account (JWT) or on an account id it is given; set_student_domains
-// and reset-student-password additionally require the teacher to own the pupil.
+// and reset-student-password additionally require the teacher to own the pupil. D-389: buy-item forwards
+// the caller's JWT to purchase_item, which buys for auth.uid() only (its own coins and user_items rows).
 const USER_SCOPED_ENDPOINTS = Object.freeze([
+  "fn:buy-item", "rpc:purchase_item",
   "fn:get-next-question", "fn:process-event", "fn:request-password-help", "fn:reset-student-password",
   "rpc:equip_item", "rpc:set_avatar_identity", "rpc:set_avatar_northstar", "rpc:set_student_domains",
 ]);

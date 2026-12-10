@@ -84,6 +84,12 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   A new spec joins that list only if it meets the admission rules pinned by
   `tests/unit/offline-e2e-config.test.mjs`.
 - **Always run tests BEFORE and AFTER a change.** Never assume a fix works; re-run.
+- **New unit test file → weight fragment in the same commit.** Every new `tests/unit/*.test.mjs` needs
+  `tests/unit-ci-weights.d/<file>.test.mjs.json` (`seconds` > 0 and `source`; rules in
+  `tests/unit-ci-weights.d/README.md`). Until the PR's first CI run, `seconds` is an estimate and `source` says so;
+  afterwards replace it with the measured time from that run (run id + shard). New weights go only in fragments,
+  never into the shared `tests/unit-ci-weights.json`. Run `node --test tests/unit/ci-timing-metrics.test.mjs`
+  before every push: a missing fragment fails the required `unit` check (PR #769, 2026-12-01).
 - **Never weaken a test to make it pass:** do not raise timeouts without a root cause, do not remove
   assertions, do not switch to weaker selectors, do not bypass failing conditions. **Fix the
   implementation, not the test.** A test only changes if it is _objectively_ incorrect.
@@ -156,6 +162,46 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
 - [ ] Two clones in sync; correct deploy path (Cloudflare / functions deploy / migration).
 - [ ] Decisions recorded (`docs/decisions/D-NNN.md` via `tools/decisions/reserve.mjs`; status in [ROADMAP.md](./ROADMAP.md)); docs
       point to a single source of truth (no duplication/contradiction).
+- [ ] Claim review (§7a) done at the tier the change's risk requires.
+
+### 7a. Claim review (risk-based)
+
+A hand-off ("done", "fixed", "tests pass", "safe", "GO") is a set of claims; review them against evidence.
+Basis: Agency Agents pilot 03 (2026-12-01) — a reviewer persona added nothing measurable, the gain came from
+this format. Scale the effort to risk (§9; level from `tools/agents/risk-level.mjs`):
+
+- **Light** (level 1 — cosmetic, additive, docs): one line per claim: the claim and the file or command that
+  shows it. No separate report.
+- **Full** (level 2–3, or §9 high risk: migrations, rewards/grading/progression and the level engine,
+  auth/RLS/secrets, isolation or security claims, production-critical paths):
+  1. Split the hand-off into numbered claims; check each acceptance criterion separately.
+  2. Verdict per claim: **CONFIRMED** (evidence proves it), **REJECTED** (evidence disproves it) or
+     **UNRESOLVED** (evidence does not prove it — including missing documentation or an incomplete diff).
+  3. Evidence is `file:line` or a command plus its result. A self-reported number (test counts, tokens,
+     timings) stays UNRESOLVED until reproduced.
+  4. A test counts only for the code path production uses: name the entry point the test calls (the real
+     handler, not a sibling or legacy function).
+  5. A passed security or isolation check proves only what it tested — never report it as "secure" or
+     "fully isolated"; name what was not tested.
+  6. Any REJECTED claim, or an UNRESOLVED high-risk claim, blocks a positive recommendation (GO, "done", "safe").
+  7. Claim review never replaces or overrides CI, `risk-level.mjs`, LÆRLIG-GUARD, the owner's GO or §10.
+
+At both tiers (added after Agency Agents pilot 05, 2026-12-04):
+
+- **Evidence validity.** Evidence holds for the version, SHA, configuration and time it was taken on. When HEAD,
+  main or another relevant premise changes, re-assess the affected evidence and approvals. Keep apart: CI evidence
+  (one HEAD), integration evidence (HEAD + main), an SHA-locked owner GO, and a time-limited merge window. A new
+  main does not by itself void HEAD-specific test results, but it can make the integration evidence and the merge
+  approval insufficient.
+- **Verification level.** State the highest level actually documented: source review, local test, CI or
+  production. Never claim a higher level from lower-level evidence alone.
+- **Hand-overs between sessions** are also checked for omissions: current SHAs, unfinished tests, active claims
+  and locks, uncommitted local changes, known defects and limits, unanswered owner questions, and the next
+  concrete action with the session responsible for it.
+
+Cost: the light tier is a few lines. A full review of a small hand-off cost about 34k tokens and one minute in
+pilot 03 (review and probes included; the format's own share was not measured separately) — use it where the
+risk warrants it, not by default.
 
 ## 8. Prompt conventions (working with Claude on this repo)
 
@@ -180,11 +226,17 @@ For any non-trivial change, before implementing:
 5. **Record** medium/high risks in the risk register (`docs/project-state.md` R-x) and mention them
    in the section summary.
 
+**Autonomy level (AURA T1).** The blast radius also sets how much an agent may do without a new GO. The level is
+computed, never chosen: `node tools/agents/risk-level.mjs` (exit code 11, 12 or 13 for level 1, 2 or 3; any other
+exit code counts as level 3). Only level 1 is covered by the
+standing authorisation; level 2 and 3 stop for the owner. See
+[operations/autonomy-levels.md](./operations/autonomy-levels.md) and `CLAUDE.md` rule 50.
+
 ## 10. Definition of Done
 
 A section is **done** only when:
 - The completion criterion stated for the section is met (for test-driven work: **all tests pass**).
-- The review checklist (§7) passes.
+- The review checklist (§7) passes, including the claim review (§7a) at the tier the risk requires.
 - Tests are green (full suite for anything touching production behaviour).
 - Changes are committed on green, deployed via the correct path, and both clones are in sync.
 - Risk and decisions are recorded; relevant docs updated to keep a single source of truth.

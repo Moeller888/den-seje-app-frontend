@@ -1,0 +1,1688 @@
+{
+ "suite": "r3screen",
+ "parts": 42,
+ "simVersion": [
+  "1.2.0"
+ ],
+ "verdict": {
+  "R3-A adaptiv fold": {
+   "scenarios": 12,
+   "checks": 130,
+   "passed": 79,
+   "pass": false,
+   "fails": [
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 2,55"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,3; F for lavt 0,23; H for lavt 0,13"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,44; C ekstremt svære 0,33; D ekstremt svære 0,18; F ekstremt svære 0,23; G ekstremt svære 0,18; H ekstremt svære 0,27"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,37"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 1026"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,45; C ekstremt svære 0,34; D ekstremt svære 0,18; F ekstremt svære 0,21; G ekstremt svære 0,26; H ekstremt svære 0,26"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,13"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,43; C frosset 0,67; D frosset 0,67; F frosset 0,4; G frosset 0,4; H frosset 0,87"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "A",
+      "D"
+     ],
+     "detail": "A abs(e) 6,35; D abs(e) 4,38"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 2096"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,57, bias 3,49; G for højt 0,17, bias 1,02"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A for lavt 0,57; C for lavt 1; F for lavt 0,37; H for lavt 0,97"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "C",
+      "D"
+     ],
+     "detail": "C ekstremt svære 0,26; D ekstremt svære 0,27"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,6; G aldrig genfundet 0,3; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T10",
+     "profiles": [
+      "B",
+      "E"
+     ],
+     "detail": "B nye 0,22; E nye 0,13"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C frosset 0,37; D frosset 0,13; F frosset 0,07; H frosset 0,27"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "H"
+     ],
+     "detail": "C for lavt 0,7; H for lavt 0,43"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,57"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T10",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E nye 0,12"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "B"
+     ],
+     "detail": "B frosset 0,07"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "H"
+     ],
+     "detail": "C abs(e) 4,53; H abs(e) 5,92"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 3056"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A for lavt 0,4; C for lavt 1; F for lavt 0,77; H for lavt 1"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,7; C ekstremt svære 0,52; D ekstremt svære 0,5; F ekstremt svære 0,48; G ekstremt svære 0,54; H ekstremt svære 0,51"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 4,05, forsinkelse 431; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 2,57"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 1164"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,2; F for lavt 0,17; H for lavt 0,2"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,4; C ekstremt svære 0,32; D ekstremt svære 0,22; F ekstremt svære 0,2; G ekstremt svære 0,22; H ekstremt svære 0,24"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,43"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 3, > 1.000 0, maks. p90 1196"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T6",
+     "profiles": [
+      "C"
+     ],
+     "detail": "C for lavt 0,2"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,4; C ekstremt svære 0,32; D ekstremt svære 0,22; F ekstremt svære 0,21; G ekstremt svære 0,25; H ekstremt svære 0,22"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,37; C frosset 0,6; D frosset 0,7; F frosset 0,57; G frosset 0,57; H frosset 0,97"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "D",
+      "H"
+     ],
+     "detail": "D abs(e) 4,83; H abs(e) 3,97"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 2856"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,57, bias 3,88; G for højt 0,3, bias 1,2"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A for lavt 0,47; C for lavt 0,93; F for lavt 0,47; H for lavt 1"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D ekstremt svære 0,3; G ekstremt svære 0,27"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,6; G aldrig genfundet 0,53; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T10",
+     "profiles": [
+      "B",
+      "E"
+     ],
+     "detail": "B nye 0,23; E nye 0,14"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C frosset 0,47; D frosset 0,07; F frosset 0,23; H frosset 0,27"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,67; F for lavt 0,27; H for lavt 0,4"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,53"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T10",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E nye 0,12"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "B"
+     ],
+     "detail": "B frosset 0,1"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C abs(e) 4,7; F abs(e) 3,01; H abs(e) 5,99"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 3697"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A for lavt 0,4; C for lavt 1; F for lavt 0,73; H for lavt 1"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,68; C ekstremt svære 0,51; D ekstremt svære 0,5; F ekstremt svære 0,48; G ekstremt svære 0,5; H ekstremt svære 0,49"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 4,27, forsinkelse 455; H aldrig genfundet 1"
+    }
+   ]
+  },
+  "R3-B retningsvægt": {
+   "scenarios": 12,
+   "checks": 130,
+   "passed": 96,
+   "pass": false,
+   "fails": [
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,41; C ekstremt svære 0,26; D ekstremt svære 0,18; F ekstremt svære 0,21; G ekstremt svære 0,19; H ekstremt svære 0,21"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,43; C ekstremt svære 0,28; D ekstremt svære 0,19; F ekstremt svære 0,18; G ekstremt svære 0,28; H ekstremt svære 0,23"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,33; D frosset 0,57; G frosset 0,33; H frosset 0,33"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "D"
+     ],
+     "detail": "D abs(e) 4,22"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,6, bias 3,36; G for højt 0,3, bias 1,26"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,93; F for lavt 0,33; H for lavt 0,93"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "C",
+      "D"
+     ],
+     "detail": "C ekstremt svære 0,28; D ekstremt svære 0,3"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,6; G aldrig genfundet 0,3; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T10",
+     "profiles": [
+      "B",
+      "E"
+     ],
+     "detail": "B nye 0,21; E nye 0,12"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C"
+     ],
+     "detail": "C for lavt 0,6"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T10",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E nye 0,12"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 3,22"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 11, > 1.000 0, maks. p90 1430"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "H"
+     ],
+     "detail": "C for lavt 0,4; H for lavt 0,5"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,66; C ekstremt svære 0,51; D ekstremt svære 0,49; F ekstremt svære 0,47; G ekstremt svære 0,54; H ekstremt svære 0,5"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,97"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,35; C ekstremt svære 0,25; D ekstremt svære 0,22; F ekstremt svære 0,16; G ekstremt svære 0,22; H ekstremt svære 0,21"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,34; C ekstremt svære 0,26; D ekstremt svære 0,22; F ekstremt svære 0,2; G ekstremt svære 0,25; H ekstremt svære 0,2"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,53; D frosset 0,47; F frosset 0,2; G frosset 0,37; H frosset 0,4"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 3,64"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 1, > 1.000 0, maks. p90 1131"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,5, bias 3,09; G for højt 0,33, bias 1,2"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,93; F for lavt 0,5; H for lavt 0,97"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C ekstremt svære 0,27; D ekstremt svære 0,29; G ekstremt svære 0,29; H ekstremt svære 0,27"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,5; G aldrig genfundet 0,43; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T10",
+     "profiles": [
+      "B",
+      "E"
+     ],
+     "detail": "B nye 0,22; E nye 0,13"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "C"
+     ],
+     "detail": "C frosset 0,17"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C"
+     ],
+     "detail": "C for lavt 0,53"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T10",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E nye 0,12"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 3,17"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 11, > 1.000 0, maks. p90 1703"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,27; F for lavt 0,23; H for lavt 0,43"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,65; C ekstremt svære 0,51; D ekstremt svære 0,51; F ekstremt svære 0,48; G ekstremt svære 0,5; H ekstremt svære 0,49"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,97"
+    }
+   ]
+  },
+  "R3-C gentagelseskontrol": {
+   "scenarios": 12,
+   "checks": 130,
+   "passed": 68,
+   "pass": false,
+   "fails": [
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,73; D frosset 0,33; F frosset 0,43; G frosset 0,17; H frosset 0,63"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C abs(e) 7,37; D abs(e) 2,17; F abs(e) 3,45; H abs(e) 6,99"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,53, bias 3,07; G for højt 0,37, bias 1,37"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "B",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "B for lavt 0,13; C for lavt 1; F for lavt 0,73; H for lavt 1"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,89; C ekstremt svære 0,77; D ekstremt svære 0,57; F ekstremt svære 0,62; G ekstremt svære 0,65; H ekstremt svære 0,77"
+    },
+    {
+     "scenario": "real · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,43, forsinkelse 528; D aldrig genfundet 0,67; G aldrig genfundet 0,43; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,8; D frosset 0,6; F frosset 0,4; G frosset 0,37; H frosset 0,6"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C abs(e) 7,23; D abs(e) 3,33; F abs(e) 2,85; H abs(e) 6,72"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,77, bias 3,58; G for højt 0,5, bias 2,03"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T6",
+     "profiles": [
+      "B",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "B for lavt 0,13; C for lavt 1; F for lavt 0,67; H for lavt 1"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,89; C ekstremt svære 0,77; D ekstremt svære 0,58; F ekstremt svære 0,61; G ekstremt svære 0,66; H ekstremt svære 0,77"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S1",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,29, forsinkelse 511; D aldrig genfundet 0,87; G aldrig genfundet 0,57; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,5; D frosset 0,63; F frosset 0,1; G frosset 0,33; H frosset 0,27"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "H"
+     ],
+     "detail": "C abs(e) 3,08; D abs(e) 4,67; H abs(e) 4,1"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,6, bias 3,7; G for højt 0,3, bias 1,16"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,93; F for lavt 0,87; H for lavt 0,93"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "D"
+     ],
+     "detail": "B ekstremt svære 0,28; D ekstremt svære 0,32"
+    },
+    {
+     "scenario": "gap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,63; G aldrig genfundet 0,33; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 3,42"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,77; F for lavt 0,7; H for lavt 0,37"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B"
+     ],
+     "detail": "B ekstremt svære 0,43"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,8"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,73; B frosset 0,33; C frosset 1; D frosset 0,5; F frosset 0,87; G frosset 0,4; H frosset 1"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A abs(e) 6,73; C abs(e) 8,96; F abs(e) 5,34; H abs(e) 8,48"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 4, > 1.000 0, maks. p90 2192"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A for lavt 0,97; B for lavt 0,4; C for lavt 1; D for lavt 0,4; F for lavt 0,93; G for lavt 0,37; H for lavt 1"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,86; C ekstremt svære 0,67; D ekstremt svære 0,64; F ekstremt svære 0,62; G ekstremt svære 0,69; H ekstremt svære 0,67"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 7, forsinkelse 655; D aldrig genfundet 0,6; G aldrig genfundet 0,23; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T9",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A min. afstand 30, nødsti 0,58; B min. afstand 30, nødsti 0,58; C min. afstand 30, nødsti 0,58; D min. afstand 30, nødsti 0,58; E min. afstand 30, nødsti 0,58; F min. afstand 30, nødsti 0,58; G min. afstand 30, nødsti 0,58; H min. afstand 30, nødsti 0,58"
+    },
+    {
+     "scenario": "small · M1 · S1",
+     "check": "T11",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "E",
+      "G",
+      "H"
+     ],
+     "detail": "A maks. visninger 44; B maks. visninger 35; C maks. visninger 41; E maks. visninger 48; G maks. visninger 47; H maks. visninger 43"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,93; D frosset 0,57; F frosset 0,6; G frosset 0,33; H frosset 0,67"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C abs(e) 7,8; D abs(e) 3,62; F abs(e) 3,9; H abs(e) 7,52"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,7, bias 3,82; G for højt 0,27, bias 0,63"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 1; F for lavt 0,77; H for lavt 1"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,87; C ekstremt svære 0,78; D ekstremt svære 0,61; F ekstremt svære 0,61; G ekstremt svære 0,63; H ekstremt svære 0,74"
+    },
+    {
+     "scenario": "real · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,91, forsinkelse 559; D aldrig genfundet 0,77; G aldrig genfundet 0,4; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,93; D frosset 0,6; F frosset 0,53; G frosset 0,5; H frosset 0,7"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C abs(e) 7,64; D abs(e) 4,57; F abs(e) 3,38; G abs(e) 2,05; H abs(e) 7,09"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,8, bias 4,16; G for højt 0,47, bias 1,07"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 1; F for lavt 0,7; H for lavt 1"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T7",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A ekstremt svære 0,11; B ekstremt svære 0,87; C ekstremt svære 0,78; D ekstremt svære 0,61; F ekstremt svære 0,61; G ekstremt svære 0,63; H ekstremt svære 0,74"
+    },
+    {
+     "scenario": "real · M1 + hukommelse 0,5 · S2",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,72, forsinkelse 542; D aldrig genfundet 0,83; G aldrig genfundet 0,7; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "C frosset 0,57; D frosset 0,5; F frosset 0,13; G frosset 0,37; H frosset 0,4"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "C abs(e) 3,03; D abs(e) 3,31; F abs(e) 3,46; H abs(e) 4,65"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 41, > 1.000 0, maks. p90 1241"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T5",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D for højt 0,5, bias 3,15; G for højt 0,33, bias 1,09"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 1; F for lavt 0,8; H for lavt 0,97"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "D",
+      "G"
+     ],
+     "detail": "D ekstremt svære 0,29; G ekstremt svære 0,29"
+    },
+    {
+     "scenario": "gap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "D aldrig genfundet 0,53; G aldrig genfundet 0,4; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "F"
+     ],
+     "detail": "A frosset 0,07; F frosset 0,13"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H abs(e) 3,4"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "C for lavt 0,67; F for lavt 0,7; H for lavt 0,47"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B"
+     ],
+     "detail": "B ekstremt svære 0,45"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "H"
+     ],
+     "detail": "H aldrig genfundet 0,77"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,73; B frosset 0,37; C frosset 1; D frosset 0,47; F frosset 0,87; G frosset 0,43; H frosset 1"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "A",
+      "C",
+      "F",
+      "H"
+     ],
+     "detail": "A abs(e) 8,79; C abs(e) 9,3; F abs(e) 5,04; H abs(e) 8,51"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T4",
+     "profiles": [
+      "E"
+     ],
+     "detail": "E slut 5, > 1.000 0, maks. p90 2276"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A for lavt 1; B for lavt 0,5; C for lavt 1; D for lavt 0,33; F for lavt 1; G for lavt 0,4; H for lavt 1"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B ekstremt svære 0,85; C ekstremt svære 0,67; D ekstremt svære 0,66; F ekstremt svære 0,62; G ekstremt svære 0,65; H ekstremt svære 0,64"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "G",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 7,25, forsinkelse 676; D aldrig genfundet 0,47; G aldrig genfundet 0,37; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T9",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A min. afstand 30, nødsti 0,58; B min. afstand 30, nødsti 0,58; C min. afstand 30, nødsti 0,58; D min. afstand 30, nødsti 0,58; E min. afstand 30, nødsti 0,58; F min. afstand 30, nødsti 0,58; G min. afstand 30, nødsti 0,58; H min. afstand 30, nødsti 0,58"
+    },
+    {
+     "scenario": "small · M1 · S2",
+     "check": "T11",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "D",
+      "E",
+      "F",
+      "G"
+     ],
+     "detail": "A maks. visninger 41; B maks. visninger 43; C maks. visninger 36; D maks. visninger 36; E maks. visninger 37; F maks. visninger 35; G maks. visninger 37"
+    }
+   ]
+  },
+  "baseline (v1)": {
+   "scenarios": 2,
+   "checks": 22,
+   "passed": 8,
+   "pass": false,
+   "fails": [
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T1",
+     "profiles": [
+      "B",
+      "C",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B kollaps 0,5 / tjekpunkter 0/0,17/0,5; C kollaps 0,37 / tjekpunkter 0/0/0,37; F kollaps 0,33 / tjekpunkter 0/0/0,33; G kollaps 0,5 / tjekpunkter 0/0/0,5; H kollaps 0,4 / tjekpunkter 0/0/0,4"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,07; B frosset 0,7; C frosset 0,07; F frosset 0,17; G frosset 0,13; H frosset 0,1"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T3",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "B abs(e) 3,21; C abs(e) 7,46; D abs(e) 3,65; F abs(e) 4,8; H abs(e) 8,47"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T5",
+     "profiles": [
+      "A",
+      "D"
+     ],
+     "detail": "A for højt 0,17, bias -1,94; D for højt 0,6, bias 3,2"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A for lavt 0,83; B for lavt 0,7; C for lavt 1; F for lavt 1; G for lavt 0,57; H for lavt 1"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T7",
+     "profiles": [
+      "B",
+      "G"
+     ],
+     "detail": "B ekstremt svære 0,67; G ekstremt svære 0,27"
+    },
+    {
+     "scenario": "multigap · M1 · S1",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,12, forsinkelse 537; D aldrig genfundet 0,63; H aldrig genfundet 1"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T1",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "B kollaps 0,67 / tjekpunkter 0/0,13/0,67; C kollaps 0,4 / tjekpunkter 0/0/0,4; D kollaps 0,03 / tjekpunkter 0/0/0,03; F kollaps 0,3 / tjekpunkter 0/0/0,3; G kollaps 0,17 / tjekpunkter 0/0/0,17; H kollaps 0,23 / tjekpunkter 0/0/0,23"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T2",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A frosset 0,07; B frosset 0,87; C frosset 0,1; F frosset 0,1; G frosset 0,1; H frosset 0,1"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T3",
+     "profiles": [
+      "B",
+      "C",
+      "D",
+      "F",
+      "H"
+     ],
+     "detail": "B abs(e) 4,81; C abs(e) 7,86; D abs(e) 3,55; F abs(e) 5,24; H abs(e) 8,58"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T5",
+     "profiles": [
+      "A",
+      "D"
+     ],
+     "detail": "A for højt 0,17, bias -2,14; D for højt 0,6, bias 3,22"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T6",
+     "profiles": [
+      "A",
+      "B",
+      "C",
+      "F",
+      "G",
+      "H"
+     ],
+     "detail": "A for lavt 0,8; B for lavt 0,87; C for lavt 1; F for lavt 1; G for lavt 0,4; H for lavt 1"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T7",
+     "profiles": [
+      "B"
+     ],
+     "detail": "B ekstremt svære 0,65"
+    },
+    {
+     "scenario": "multigap · M1 · S2",
+     "check": "T8",
+     "profiles": [
+      "C",
+      "D",
+      "H"
+     ],
+     "detail": "C løbende abs(e) 5,28, forsinkelse 568; D aldrig genfundet 0,67; H aldrig genfundet 1"
+    }
+   ]
+  }
+ }
+}

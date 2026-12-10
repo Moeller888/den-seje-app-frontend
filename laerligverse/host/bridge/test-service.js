@@ -31,7 +31,7 @@ import { ServiceError,                                                          
                                    
                                      
                                     
-                                                                                                              
+                                                                                                              
                                                              
  
 
@@ -73,9 +73,9 @@ export function normaliseText(s        )         {
                                                                                                                               
                   
                                                                                                                                
-                                          
+                                          
                                                            
-                                                         
+                                                         
                                                            
  
 

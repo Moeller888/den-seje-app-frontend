@@ -9,7 +9,7 @@
 // this module inlines the SVG and sets those two CSS variables from the identity's
 // resolved token pair. All other layers stay <img> (sandboxed, no recolor needed).
 
-import { baseLayersForC2, hairColorTokensFor, C2_LAYER_Z, isAvatarR2, r2StackSrcsFor, R2_STACK_Z, R2_IRIS_DEFAULT, R2_COSMETIC_Z, r2HeadwearTransformFor, r2EyesTransformFor, r2FaceTransformFor, r2FaceZFor, r2RequiresC2Fallback, r2CosmeticRenderable, r2ItemAssetSrcFor, northstarRenderFor, northstarUseAccount, NORTHSTAR_SURFACES, northstarCompose, NORTHSTAR_CANVAS } from "./avatar-layers.js";
+import { baseLayersForC2, hairColorTokensFor, C2_LAYER_Z, isAvatarR2, r2StackSrcsFor, R2_STACK_Z, R2_IRIS_DEFAULT, R2_COSMETIC_Z, r2HeadwearTransformFor, r2EyesTransformFor, r2FaceTransformFor, r2FaceZFor, r2RequiresC2Fallback, r2CosmeticRenderable, r2ItemAssetSrcFor, northstarRenderFor, northstarUseAccount, NORTHSTAR_SURFACES, northstarCompose, NORTHSTAR_CANVAS, withoutNorthstarOnly } from "./avatar-layers.js";
 import { cdnUrl } from "./cloudinary.js";
 import { emitR2RenderObservability } from "./avatar-r2-observability.js";
 
@@ -91,6 +91,37 @@ async function _composeNorthstarFigure(plan) {
   const url = URL.createObjectURL(blob);
   await preloadDecode(url);
   return url;
+}
+// D-390: the Northstar path's cosmetic layers. A cosmetic without a new drawing loads as before and stays atomic: a failure throws, and
+// the WHOLE avatar takes today's path (D-242). One of the three back items with a new drawing (only while the new drawings are on)
+// follows its own chain instead, so a missing file never costs the pupil the new figure: (1) the new layer; (2) if that fails, the old
+// picture with its individually tested placement (NORTHSTAR_ITEM_ART.reserve: one layer per placement, transform + clip-path); (3) if
+// that fails too, only this item is left out of this render (named in leftOut and logged). Nothing is cached, so the next render tries
+// the files again and shows the item as soon as a file loads. Ownership and equipment are never touched.
+export async function northstarCosmeticLayers(cosmetics) {
+  const parts = [], leftOut = [];
+  const plain = (c) => ({ src: c.src, z: c.z, isBase: false, inline: false, marker: c.marker });
+  await Promise.all((Array.isArray(cosmetics) ? cosmetics : []).map(async (c, i) => {
+    if (!c.art) { await preloadDecode(cdnUrl(c.src)); parts[i] = [plain(c)]; return; }
+    const a = c.art;
+    try {
+      await preloadDecode(cdnUrl(a.layer));
+      parts[i] = [{ ...plain(c), src: a.layer, item: a.id, art: "new" }];
+      return;
+    } catch (_e) {
+      try { console.warn("avatar-northstar: new back layer failed to load → old picture with its tested placement (D-390): " + a.id); } catch (_ee) {}
+    }
+    try {
+      await preloadDecode(cdnUrl(a.legacy));
+      parts[i] = a.reserve.map((r) => ({ ...plain(c), src: a.legacy, item: a.id, art: "reserve", transform: r.transform, transformOrigin: r.origin, clipPath: r.clipPath || null }));
+      return;
+    } catch (_e) {
+      try { console.warn("avatar-northstar: old picture failed to load too → item left out of this render, figure kept (D-390): " + a.id); } catch (_ee) {}
+    }
+    parts[i] = [];
+    leftOut.push(a.id);
+  }));
+  return { layers: parts.flat(), leftOut };
 }
 function northstarFigureUrl(key, plan) {
   if (!_northstarFigures.has(key)) {
@@ -289,6 +320,7 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
   // every supported cosmetic must load, or the WHOLE avatar takes today's path below (no item lost silently).
   // The student's stored identity and equipment are only read, never changed.
   let nsLayers = null;
+  let nsLeftOut = [];   // D-390: back items left out of this Northstar render because both their files failed
   // D-357: the pupil's own stored choice, on the surfaces that can show the figure; shop previews and forced C2 name no account.
   if (!forceC2 && NORTHSTAR_SURFACES.indexOf(surface) !== -1) northstarUseAccount(identity);
   const ns = forceC2 ? null : northstarRenderFor(surface, cosmetics);
@@ -296,15 +328,20 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
     try {
       const url = await northstarFigureUrl(ns.key, ns.plan);
       if (!isCurrent()) return "aborted";
-      await Promise.all(ns.cosmetics.map((c) => preloadDecode(cdnUrl(c.src))));
+      const nsCos = await northstarCosmeticLayers(ns.cosmetics);   // D-390: per-item chain for the new back drawings
       if (!isCurrent()) return "aborted";
-      nsLayers = [{ src: url, z: 0, isBase: true, inline: false, origin: true }, ...ns.cosmetics];
+      nsLayers = [{ src: url, z: 0, isBase: true, inline: false, origin: true }, ...nsCos.layers];
+      nsLeftOut = nsCos.leftOut;
     } catch (_e) {
       if (!isCurrent()) return "aborted";
       try { console.warn("avatar-northstar: a layer failed to load → today's avatar"); } catch (_ee) {}
       nsLayers = null;
     }
   }
+
+  // D-389: today's figure (R2/C2) never draws an item made for the new figure only (Nattekappe): it is left out, not drawn wrongly.
+  // The pupil keeps owning and wearing it; the Northstar path above draws it as a back layer.
+  if (!nsLayers) cosmetics = withoutNorthstarOnly(cosmetics);
 
   let r2Layers = (!nsLayers && !forceC2 && isAvatarR2()) ? composeR2Layers(identity, cosmetics) : null;
 
@@ -357,6 +394,9 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
   rootEl.querySelectorAll("[data-c2-layer]").forEach((n) => n.remove());
   rootEl.removeAttribute("data-avatar-rendered");
   if (rootEl.dataset) rootEl.dataset.avatarRenderPath = path; // real DOM always has dataset; guard for mocks
+  // D-390: which items this render left out (both files failed); cleared by the next render that draws them
+  if (path === "northstar" && nsLeftOut.length) rootEl.setAttribute("data-northstar-left-out", nsLeftOut.join(","));
+  else rootEl.removeAttribute("data-northstar-left-out");
   // D-242: the figure has its own painted face — a C2 expression overlay left by an earlier render is
   // hidden on the Northstar path and shown again when a later render leaves it.
   rootEl.querySelectorAll(".avatar-expr-overlay").forEach((n) => {
@@ -433,6 +473,9 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
         img.style.transform = layer.transform;
         img.style.transformOrigin = layer.transformOrigin || "center";
       }
+      // D-390: the reserve placement of the old wings is one half of the picture per layer
+      if (layer.clipPath) img.style.clipPath = layer.clipPath;
+      if (layer.item) { img.setAttribute("data-northstar-item", layer.item); img.setAttribute("data-northstar-art", layer.art || ""); }
       rootEl.appendChild(img);
     }
   }

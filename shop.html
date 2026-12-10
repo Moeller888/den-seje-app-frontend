@@ -289,6 +289,27 @@
     }
     .avatar-cta-btn:hover { background: var(--avatar-cta-bg-hover); color: var(--avatar-cta-text-hover); }
 
+    /* D-389: an item for the new figure only (Nattekappe) — its fixed preview, its badge, and the note on today's figure */
+    .shop-preview .ns-only-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+    /* D-390 icon fix: the item cropped from its approved layer (js/avatar-layers.js northstarItemIconFor), in a square box centred on the stage */
+    .shop-preview .ns-item-icon { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); aspect-ratio: 1 / 1; overflow: hidden; }
+    .shop-preview .ns-item-icon img { position: absolute; max-width: none; height: auto; pointer-events: none; }
+    .ns-only-badge {
+      font-size: 11px;
+      font-style: normal;
+      letter-spacing: 0;
+      color: var(--coin);
+      border: 1px solid var(--coin-dim);
+      border-radius: 6px;
+      padding: 3px 6px;
+    }
+    .ns-only-note {
+      font-size: 12px;
+      line-height: 1.4;
+      text-align: left;
+      margin-bottom: 6px;
+    }
+
     /* ── Coin spend flash ────────────────────────────────── */
     @keyframes coinSpendFlash {
       0%   { transform: scale(1);    opacity: 1;    }
@@ -390,6 +411,8 @@ import { initBadges, addBadge, hasBadge } from "./js/newBadges.js";
 import { loadTheme }  from "./js/themeManager.js";
 import {
   baseLayersFor, SLOT_Z, RARITY_COLORS, RARITY_LABELS, RARITY_SORT_ORDER, ITEM_CATEGORIES, itemCategoryForSlot, isAvatarV2, shopPreviewModeFor,
+  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, shopItemsShown, applyNorthstarCapeUrlOptIn, usesNorthstarFigure,
+  northstarItemArtFor, isNorthstarBackArtOn, applyNorthstarBackArtUrlOptIn, northstarItemIconFor,
 } from "./js/avatar-layers.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
@@ -407,6 +430,11 @@ if (!sessionData.session) {
 }
 
 const userId = sessionData.session?.user?.id ?? null;
+
+// D-389: ?northstarkappe=1 / =0 — this browser's opt-in to the Nattekappe card while it is hidden by default
+applyNorthstarCapeUrlOptIn(location.search);
+// D-390: ?northstarryg=1 / =0 — this browser's opt-in to the new back drawings while they are off by default
+applyNorthstarBackArtUrlOptIn(location.search);
 
 loadTheme().catch(() => {});
 
@@ -493,6 +521,7 @@ function createMiniPaperDoll(imageUrl, slotType, isNew) {
 // ── In-memory state ───────────────────────────────────────────────────────────
 
 let ownedMap = new Map(); // item_id → created_at (UTC string)
+let usesNewFigure = false; // D-389: does the pupil use the new figure (a stored Northstar choice)?
 
 // ── Data loading ──────────────────────────────────────────────────────────────
 
@@ -527,6 +556,20 @@ async function loadOwned() {
   return map;
 }
 
+// D-389: which figure the pupil uses. A failed read counts as today's figure, so the shop never offers an item the pupil cannot see.
+async function loadFigure() {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("avatar_identity")
+    .eq("id", userId)
+    .limit(1);
+  if (error) {
+    console.error("LOAD FIGURE ERROR:", error);
+    return false;
+  }
+  return usesNorthstarFigure(Array.isArray(data) && data.length > 0 ? data[0]?.avatar_identity : null);
+}
+
 async function loadShop() {
   const shopGrid = document.getElementById("shopGrid");
 
@@ -541,9 +584,13 @@ async function loadShop() {
   }
 
   ownedMap = await loadOwned();
+  usesNewFigure = await loadFigure();
+
+  // D-389: an item for the new figure only is hidden while its flag is off, except in an opted-in browser or for its owner.
+  const offered = shopItemsShown(rawItems ?? [], new Set(ownedMap.keys()));
 
   // Sort: legendary first → rare → uncommon → common, then price ascending
-  const items = [...(rawItems ?? [])].sort((a, b) => {
+  const items = [...offered].sort((a, b) => {
     const ra = RARITY_SORT_ORDER[a.rarity] ?? 4;
     const rb = RARITY_SORT_ORDER[b.rarity] ?? 4;
     if (ra !== rb) return ra - rb;
@@ -574,24 +621,62 @@ async function loadShop() {
     card.dataset.isLimited  = String(item.is_limited  ?? false);
     card.dataset.eventItem  = String(item.event_item  ?? false);
 
+    // D-389: an item for the new figure only shows a fixed picture of the new figure wearing it (never today's paper doll), says so
+    // on the card, and on today's figure offers only "Skift figur først" — no buy button until the pupil uses the new figure.
+    const nsOnly = isNorthstarOnlyItem(item.id);
+    card.dataset.northstarOnly = String(nsOnly);
+
     // F1 + F2: paper-doll preview (isNew drives badge inside preview)
-    const previewEl = createMiniPaperDoll(
-      isAvatarItem ? (item.image_url ?? null) : null,
-      isAvatarItem ? (item.slot_type ?? null) : null,
-      isNew
-    );
+    let previewEl;
+    if (nsOnly) {
+      previewEl = createMiniPaperDoll(null, null, isNew);
+      const img = document.createElement("img");
+      img.className = "ns-only-preview";
+      img.src = NORTHSTAR_ONLY_ITEMS[item.id].preview;
+      img.alt = `${item.name} på den nye figur`;
+      previewEl.prepend(img);
+    } else if (usesNewFigure && isNorthstarBackArtOn() && northstarItemArtFor(item.id)) {
+      // D-390: a pupil on the new figure sees Rød Kappe, Galakskappe and Dragevinger as the item itself (icon fix 2026-12-04): the
+      // approved back layer the figure wears, only cropped and scaled to the card; a pupil on today's figure keeps today's paper doll
+      // with the old picture. Price, buy button and ownership are unchanged.
+      previewEl = createMiniPaperDoll(null, null, isNew);
+      const icon = northstarItemIconFor(item.id);
+      const box = document.createElement("div");
+      box.className = "ns-item-icon";
+      box.dataset.northstarIcon = item.id;
+      box.setAttribute("role", "img");
+      box.setAttribute("aria-label", item.name ?? "");
+      const img = document.createElement("img");
+      img.src = icon.src;
+      img.alt = "";
+      img.style.width = icon.width; img.style.left = icon.left; img.style.top = icon.top;
+      box.appendChild(img);
+      previewEl.prepend(box);
+    } else {
+      previewEl = createMiniPaperDoll(
+        isAvatarItem ? (item.image_url ?? null) : null,
+        isAvatarItem ? (item.slot_type ?? null) : null,
+        isNew
+      );
+    }
     card.appendChild(previewEl);
 
-    // Action: owned CTA vs buy button
-    const actionHtml = isOwned
-      ? `<div class="owned-indicator">&#10003; Ejet</div><button class="avatar-cta-btn" data-action="goto-avatar">G&#229; til din avatar &#8594;</button>`
-      : `<button class="buy-btn" data-item-id="${item.id}">Køb</button>`;
+    // Action: owned CTA vs buy button (D-389: vs the note and "Skift figur først" on today's figure)
+    let actionHtml;
+    if (isOwned) {
+      actionHtml = `<div class="owned-indicator">&#10003; Ejet</div><button class="avatar-cta-btn" data-action="goto-avatar">G&#229; til din avatar &#8594;</button>`;
+    } else if (nsOnly && !usesNewFigure) {
+      actionHtml = `<p class="ns-only-note">${item.name} kan kun ses p&#229; den nye figur. Du bruger den gamle figur nu. Du kan skifte gratis under Avatar.</p>` +
+        `<button class="avatar-cta-btn" data-action="goto-figure">Skift figur f&#248;rst</button>`;
+    } else {
+      actionHtml = `<button class="buy-btn" data-item-id="${item.id}">Køb</button>`;
+    }
 
     card.insertAdjacentHTML("beforeend", `
       <div class="item-name">${item.name}</div>
       <span class="rarity-badge" style="background:${rarityColor}">${rarityLabel}</span>
       ${!isOwned ? `<div class="price-tag">&#x1FA99; ${item.price} <span class="price-unit">mønter</span></div>` : ""}
-      <div class="card-badge"></div>
+      <div class="card-badge">${nsOnly ? `<span class="ns-only-badge">Kun til den nye figur</span>` : ""}</div>
       ${actionHtml}
     `);
 
@@ -606,6 +691,10 @@ async function loadShop() {
 document.getElementById("shopGrid").addEventListener("click", async (e) => {
   const cta = e.target.closest("[data-action='goto-avatar']");
   if (cta) { window.location.href = "avatar.html" + itemCategoryHash(activeCategory); return; }
+
+  // D-389: "Skift figur først" opens the wardrobe on Avatar, where choosing a part switches to the new figure for free. Nothing is bought.
+  const figureCta = e.target.closest("[data-action='goto-figure']");
+  if (figureCta) { window.location.href = "avatar.html" + itemCategoryHash("overdele"); return; }
 
   const equipNowBtn = e.target.closest("[data-action='equip-now']");
   if (equipNowBtn && !equipNowBtn.disabled) {

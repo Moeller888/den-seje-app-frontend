@@ -116,7 +116,24 @@ const REVIEWED_H5_SURFACE_AFTER_D280 = Object.freeze([G1, BOOTSTRAP, ALIGN, "202
   // md5), names question_attempts only in that guard, and adds two SECURITY INVOKER wrappers that CALL the _v2
   // functions unchanged; it redefines no H5 function and writes no attempt itself (laerligverse-l3-l5-attempt-wrapper-run).
   "20261108043500_laerligverse_served_mode_hint_log.sql",
-  "20261109120000_laerligverse_course_progress_read.sql"]);
+  "20261109120000_laerligverse_course_progress_read.sql",
+  // D-383 (20261120150000, not applied) was reviewed: it re-creates the three backend request_repeat_* functions
+  // with ONE added condition (NOT question_is_course_item) in their guard and their reopen selection; the reopen itself
+  // (answered true → false, repeat_count + 1, the lost-race NULL, the MC re-key) is D-280's byte for byte, so the round
+  // guard's rule is untouched. It also re-creates release_open_question_outside as D-316's body with one narrowing (an
+  // ACTIVE course round is never released; its guarded statement still reads question_attempts only through D-316's
+  // EXISTS). It touches no _v2 and no process_* function. The bootstrap pinned the D-280/D-316 bodies only as its
+  // precondition (applied 2026-11-04) (course-items-out-of-ordinary-quiz-migration-run).
+  "20261120150000_course_items_out_of_ordinary_quiz.sql",
+  // D-384 / F8 (20261124160000, not applied) was reviewed: it re-creates D-383's three request_repeat_* functions and
+  // release_open_question_outside with ONLY marked lines added (the repeat guard ignores a parked round; release clears
+  // the parking of an inactive parked round it releases). The reopen is D-280's byte for byte, so the round guard's rule
+  // is untouched; question_attempts is still read only through D-316's EXISTS history guard. It adds the trigger
+  // question_instances_parked_guard, which only REFUSES an answer to a parked round (LQ409) or from an older activation
+  // (LQ410) — it writes nothing and grants nothing. It touches no _v2 and no process_* function; H5 _v2 is refused while
+  // parked and works after resume (course-round-parking-migration-run, incl. "bodies: D-383's four bodies plus ONLY the
+  // marked lines" and "lane: … the answer (H5 _v2) is refused while parked").
+  "20261124160000_course_round_parking.sql"]);
 
 test("the two files: unique versions, after their prerequisites, adjacent; later H5-surface changes need review", () => {
   const files = readdirSync(join(ROOT, "supabase", "migrations")).filter((f) => /^\d{14}_.+\.sql$/.test(f)).sort();
