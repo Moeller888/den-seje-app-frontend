@@ -23,6 +23,7 @@ import { fileURLToPath } from "url";
 import { toPublicQuestion } from "../supabase/functions/_shared/question-dto.ts";
 import { planTtsRequests } from "../js/read-aloud/tts-chunks.js";
 import { canonicalTtsRequest, ttsKey } from "../js/read-aloud/tts-key.js";
+import { resolveSpeechProfile } from "../js/read-aloud/speech-profiles.js";
 import { closeOfflineQuiz } from "./support/close-offline-quiz";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -120,8 +121,11 @@ const PROGRESS = { student_id: UID, xp: 420, coins: 120, current_streak: 3, long
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET,POST,PATCH,PUT,DELETE,OPTIONS" };
 const today = new Date().toISOString().slice(0, 10);
 
+// The keys the app asks for when it reads `text` as a stimulus source: the app (adapters/quiz.js) picks the
+// pause profile from the same policy (speech-profiles.js) with context { target: "source" }.
+const sourceProfile = (text: string): Promise<string> => resolveSpeechProfile({ target: "source" }, text);
 async function partKeys(text: string): Promise<string[]> {
-  const planned = planTtsRequests(text);
+  const planned = planTtsRequests(text, undefined, { profile: await sourceProfile(text) });
   if (!planned.ok) throw new Error("plan: " + planned.error);
   return Promise.all(planned.parts.map((part: any) => ttsKey(part)));
 }
@@ -271,7 +275,9 @@ test("the next question stops the reading, and a late answer for the old part ne
 
 test("a short source is one unchanged request, and a second reading comes from memory", async ({ browser }) => {
   const keys = await partKeys(SHORT);
-  const checked = canonicalTtsRequest(SHORT);
+  expect(await sourceProfile(SHORT), "§ 2: the profile approved in Azure trial B").toBe("kilde-laesepause");
+  expect(await sourceProfile(LONG), "§ 35: no sentence pause").toBe("kilde");
+  const checked = canonicalTtsRequest(SHORT, undefined, { profile: await sourceProfile(SHORT) });
   expect(checked.ok).toBe(true);
   expect(keys, "the same clip as before the change").toEqual([await ttsKey((checked as any).value)]);
   const h = await openQuiz(browser, [S5]);

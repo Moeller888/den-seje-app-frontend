@@ -134,8 +134,8 @@ export function splitTextForTts(text, maxChars = TTS_LIMITS.maxChars) {
 }
 
 /** Language runs → groups of runs, each group a request that fits. A run that is too long on its own is split. */
-function splitRuns(segments) {
-  const fits = (runs) => canonicalTtsRequest(undefined, runs).ok === true;
+function splitRuns(segments, options) {
+  const fits = (runs) => canonicalTtsRequest(undefined, runs, options).ok === true;
   const groups = [];
   let current = [];
   for (const run of segments) {
@@ -160,22 +160,24 @@ function splitRuns(segments) {
  * kept: a part of an English run is still read with the English voice.
  * @param {string} text
  * @param {{text:string, lang:string}[]} [segments]
+ * @param {{profile?:string}} [options]  the pause profile of every part (tts-key.js canonicalTtsRequest)
  * `starts` (plain text only) gives where each part begins in text.normalize("NFC"), so word
  * highlighting of a later part searches from its own place in the shown text.
  * @returns {{ok:true, parts:{v:number, format:string, segments:{lang:string, voice:string, text:string}[]}[],
  *            starts:number[]|null}
  *          | {ok:false, error:string}}
  */
-export function planTtsRequests(text, segments) {
+export function planTtsRequests(text, segments, options) {
   try {
-    const whole = canonicalTtsRequest(text, segments);
+    const opts = options && typeof options.profile === "string" ? { profile: options.profile } : undefined;
+    const whole = canonicalTtsRequest(text, segments, opts);
     if (whole.ok) return { ok: true, parts: [whole.value], starts: [0] };
     if (whole.error !== "text_too_long") return whole;
     const hasRuns = Array.isArray(segments) && segments.length > 0;
     const pieces = hasRuns ? null : splitTextForTts(text);
     const requests = hasRuns
-      ? splitRuns(segments).map((runs) => canonicalTtsRequest(undefined, runs))
-      : pieces.map((piece) => canonicalTtsRequest(piece));
+      ? splitRuns(segments, opts).map((runs) => canonicalTtsRequest(undefined, runs, opts))
+      : pieces.map((piece) => canonicalTtsRequest(piece, undefined, opts));
     if (requests.length === 0 || requests.length > TTS_MAX_PARTS) return { ok: false, error: "text_too_long" };
     const parts = [];
     for (const request of requests) {

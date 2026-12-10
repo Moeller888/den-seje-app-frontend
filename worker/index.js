@@ -8,7 +8,7 @@
 // Everything else is handed back to the asset layer, which answers with the 404 page.
 // The Azure key lives only in this Worker's secrets (AZURE_SPEECH_KEY).
 
-import { canonicalText, ttsKey, ttsObjectKeys, TTS_CACHE_VERSION, TTS_KEY_PATTERN } from "../js/read-aloud/tts-key.js";
+import { canonicalTtsRequest, canonicalText, ttsKey, ttsObjectKeys, ttsRequestBody, TTS_CACHE_VERSION, TTS_KEY_PATTERN } from "../js/read-aloud/tts-key.js";
 import { authenticateTtsRequest, createSupabaseVerifier } from "./auth.js";
 import { IMMUTABLE_CACHE, createClipService, validateTtsBody } from "./clip-service.js";
 import { TtsError, synthesizeAzure } from "./azure-tts.js";
@@ -129,8 +129,13 @@ export class TtsClipCoordinator {
 
   async fetch(request) {
     try {
-      const { key, canonical } = await request.json();
-      if (typeof key !== "string" || !TTS_KEY_PATTERN.test(key) || (await ttsKey(canonical)) !== key) {
+      const { key, canonical: received } = await request.json();
+      // The SSML is never taken from the message: the request is rebuilt from its text here, and
+      // only a rebuilt request with the same key is synthesised.
+      const body = received && Array.isArray(received.segments) ? ttsRequestBody(received) : null;
+      const rebuilt = body ? canonicalTtsRequest(undefined, body.segments, body.profile !== undefined ? { profile: body.profile } : undefined) : null;
+      const canonical = rebuilt && rebuilt.ok ? rebuilt.value : null;
+      if (typeof key !== "string" || !TTS_KEY_PATTERN.test(key) || !canonical || (await ttsKey(canonical)) !== key) {
         return json(400, { error: "invalid_request" });
       }
       const { meta, created } = await this.service.getOrCreate(canonical, key);

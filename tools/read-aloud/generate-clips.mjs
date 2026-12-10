@@ -20,7 +20,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ttsKey, ttsClipPaths } from "../../js/read-aloud/tts-key.js";
+import { ttsKey, ttsClipPaths, ttsRequestBody } from "../../js/read-aloud/tts-key.js";
 import { planTtsRequests } from "../../js/read-aloud/tts-chunks.js";
 import { segmentQuestion, segmentOption } from "../../js/read-aloud/lang-segments.js";
 
@@ -163,7 +163,7 @@ async function main() {
       const response = await withRetry(() => fetch(args.base + "/api/tts", {
         method: "POST",
         headers: { "content-type": "application/json", "x-tts-admin-token": token },
-        body: JSON.stringify({ segments: canonical.segments.map((run) => ({ text: run.text, lang: run.lang })) }),
+        body: JSON.stringify(ttsRequestBody(canonical)),
       }));
       if (response.ok) {
         const meta = await response.json();

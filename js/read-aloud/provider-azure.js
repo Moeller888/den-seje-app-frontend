@@ -18,7 +18,7 @@
 // ahead, never all at once), and pause/resume/stop act on the whole reading. A text that fits is
 // one part — the same request and the same cached clip as before.
 
-import { ttsKey, ttsClipPaths } from "./tts-key.js";
+import { ttsKey, ttsClipPaths, ttsRequestBody } from "./tts-key.js";
 import { planTtsRequests } from "./tts-chunks.js";
 
 const PROVIDER_ID = "azure-cached";
@@ -67,6 +67,32 @@ export function wordIndexAt(timeline, mediaMs) {
     else break;
   }
   return found;
+}
+
+/**
+ * Media time (ms) within which a word that was passed between two ticks is still shown. A very short
+ * word (Azure gives "at" in "ikke at betale" 25 ms) can start and end between two ticks of the
+ * highlighter (TICK_MS); it is then shown for one tick before the current word instead of being
+ * skipped. After a seek (the next word lies further back) the highlighter jumps straight to the
+ * current word, as before.
+ */
+export const HIGHLIGHT_CATCH_UP_MS = 250;
+
+/**
+ * Index to highlight at a media time, given the index shown last: the current word, or — when the
+ * current word is ahead of the next unshown one and that word began less than HIGHLIGHT_CATCH_UP_MS
+ * ago — that next word first (one word per tick, so no word in normal playback is skipped).
+ */
+export function highlightIndexAt(timeline, mediaMs, last) {
+  const index = wordIndexAt(timeline, mediaMs);
+  const next = Number.isInteger(last) && last >= -1 ? last + 1 : 0;
+  if (index > next && next < timeline.length && mediaMs - timeline[next].t <= HIGHLIGHT_CATCH_UP_MS) return next;
+  return index;
+}
+
+/** The pause profile of a request (index.js buildRequest: `speechProfile`), as planTtsRequests options. */
+function speechOptions(req) {
+  return req && typeof req.speechProfile === "string" ? { profile: req.speechProfile } : undefined;
 }
 
 /** Wall-clock milliseconds until a word starts, at a given playback rate. */
@@ -166,7 +192,7 @@ export function createAzureProvider(options) {
       const created = await fetchWithTimeout("/api/tts", {
         method: "POST",
         headers: { "content-type": "application/json", authorization: "Bearer " + token },
-        body: JSON.stringify({ segments: canonical.segments.map((run) => ({ text: run.text, lang: run.lang })) }),
+        body: JSON.stringify(ttsRequestBody(canonical)),
       }, timeouts.synthesizeMs);
       if (!created.ok) throw new Error("synthesis_" + created.status);
       meta = await created.json();
@@ -192,7 +218,7 @@ export function createAzureProvider(options) {
     let last = -1;
     return () => {
       try {
-        const index = wordIndexAt(timeline, el.currentTime * 1000);
+        const index = highlightIndexAt(timeline, el.currentTime * 1000, last);
         if (index === last || index < 0) return;
         last = index;
         if (typeof req.onBoundary === "function") {
@@ -242,7 +268,7 @@ export function createAzureProvider(options) {
     /** Any valid text within the limits can be voiced (cached, or synthesised once); a long text as parts. */
     canSpeak(req) {
       try {
-        return this.isSupported() && planTtsRequests(req && req.text, req && req.segments).ok === true;
+        return this.isSupported() && planTtsRequests(req && req.text, req && req.segments, speechOptions(req)).ok === true;
       } catch (_e) {
         return false;
       }
@@ -257,7 +283,7 @@ export function createAzureProvider(options) {
       let over = false;
       const live = () => run === _generation && !over;
       try {
-        const plan = planTtsRequests(req && req.text, req && req.segments);
+        const plan = planTtsRequests(req && req.text, req && req.segments, speechOptions(req));
         if (!plan.ok) return false;
         const parts = plan.parts;
         // One load per part and reading; started for part i+1 while part i plays (one ahead).

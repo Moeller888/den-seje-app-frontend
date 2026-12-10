@@ -371,3 +371,88 @@ prove order, control and error handling in real engines — not how Azure pronou
   (`~/.cache/pw-audio-apt`, never the browser/apt entry `playwright.yml` shares), verified (`pactl info`, a
   sink must exist) and failing loud as `INFRA-AUDIO`. Pinned in `tests/unit/isolated-virtual-audio.test.mjs`.
   Chromium and WebKit play without a sound server.
+
+## 9. Danish speech layer — how a text is *said* (D-362 / #736, 2026-11-23)
+
+Owner listening of the approved history sources (trial A, 2026-11-20) found pronunciation and pause
+errors that no text change may fix (the pupil texts are approved byte for byte). Azure trial B (five
+clips, 2026-11-23, laerlig-tts-test) tested a Danish speech layer; the owner **approved it
+pedagogically** with two remarks: "30te Aar" was read "30 te år" (fixed here), and a few short stops
+in S2 (measured: no anomalous stop between words; accepted as a minor remark for later).
+
+### One module — `js/read-aloud/da-speech.js`
+
+Pure and deterministic. `planDanishSpeech(text)` returns tokens that each cover a slice of the
+*displayed* text: `text`, `sub` (shown ≠ said), `phoneme` (IPA, Microsoft's da-DK set), `break`,
+`silent`. `renderSsml(plan)` is the only place SSML is built (every text and attribute escaped; alias,
+IPA and break values whitelisted). Rules have a status; only `active` runs in production:
+
+| Rule | Production | Says |
+|---|---|---|
+| `regent` | active | "Frederik 7. en" → "Frederik den syvende en" (no false stop) |
+| `historisk-ordenstal` | active | "30te Aar" → "tredivte Aar"; only when the ending belongs to that number's ordinal ("1ste", "2den", "3die", "4de", "21de"; never "3te", "10te", "1849de", "1,5te") |
+| `folkething` | active | "Folkethinget" → "Folketinget" |
+| `stavnsbaand`, `skulle` | active | IPA (DDO) |
+| `gloss-label`, `gloss-equals`, `middot` | active, profile `kilde` | glossary: 300 ms after "Ordforklaringer:", "=" → 300 ms pause (not "lig med"), "·" → 450 ms; never in mathematics |
+| `line`, `dash` | active, profile `kilde` | 250 ms at list lines, 250 ms at " – " |
+| `sentence` | active, profile `kilde-laesepause` only | +400 ms after an internal sentence end (not abbreviations, initials, ordinals, dates) |
+| `paragraph`, `navneord`, `verdenskrig-par` | trial | not heard in a listening test: never in production |
+
+Values are the ones the owner heard; a `<break>` adds to Azure's own pause (measured +250–400 ms).
+
+### Pause profiles (owner decision 2026-11-23)
+
+Pronunciation rules apply to all Danish text. Pauses are rhythm and apply only where a **profile**
+allows them (`DA_SPEECH_PROFILES`); the engine knows profiles, never particular texts:
+
+| Profile | Pauses | Who gets it |
+|---|---|---|
+| `standard` | none (rhythm as before) | quiz questions, MC options, games — everything without a profile |
+| `kilde` | glossary, list lines, " – " | every F-07 stimulus source (`context.target === "source"`, set by `app.js`) |
+| `kilde-laesepause` | `kilde` + the +400 ms sentence pause | a source listed in `SPEECH_PROFILE_ASSIGNMENTS` by the SHA-256 of its exact approved text |
+
+`js/read-aloud/speech-profiles.js` (`resolveSpeechProfile(context, text)`) chooses; today only § 2
+(S5/S7, heard as trial clip B4) is assigned `kilde-laesepause`. A changed text no longer matches its
+hash and falls back to `kilde`. To enable a profile for a whole task form later, add an entry without
+`sha256` (e.g. `{ target: "source", profile: "kilde-laesepause" }`) — after a listening test.
+The profile travels as `speechProfile` (facade) → `planTtsRequests(text, segments, {profile})` → canonical
+runs (`profile`, not hashed on its own: it only matters through the fragment) → POST body `profile`
+(omitted for `standard`, so an old body means what it meant) → the Worker and the Durable Object
+rebuild with it; an unknown profile is refused (`invalid_profile`).
+
+Why S2 has no sentence pause: in trial B the sentence rule had the status "experiment" and was
+included only for B4 (§ 2) and B5 (S1); B1 (S2 del 1) was sent with `active`+`trial`. The S2 rhythm the
+owner approved is therefore without it, and production (profile `kilde`) now gives B1 exactly. S1 is an
+image stimulus: its description is not read aloud in the app.
+
+### Integration
+
+- **Canonical request** (`tts-key.js`): a da-DK run whose plan changes nothing is exactly as before
+  (`{lang, voice, text}` — same key, same cached clip). Otherwise it also carries `source` (the run with
+  its line breaks; `normalizeTtsText(source) === text`) and `speech` = `"da-1|" + fragment`. The key adds
+  the per-run speech parts (`{v, format, segments, speech}` — the trial-B formula; trial clips B1, B3, B4
+  (and B5 under `kilde-laesepause`) have exactly their production keys; B2 differs only by "30te"). English runs never get Danish rules.
+- **Browser ↔ Worker**: `ttsRequestBody(canonical)` sends `source` for speech runs (provider and
+  generator), so the Worker rebuilds the same request and key. The Durable Object rebuilds the request
+  from text again and never takes SSML from a message. `buildSsml` puts the fragment inside `<voice>`.
+- **Word timings**: Azure reports the *said* words for `sub` ("den", "syvende"). `buildClipMeta` maps
+  them back to the displayed words (`remapRunWords`) before storing; the metadata gains `speech: "da-1"`.
+- **Highlighting**: a word shorter than the 50 ms tick ("at" = 25 ms in § 35) was skipped. The
+  highlighter now shows a passed word for one tick first (`highlightIndexAt`, within 250 ms media time;
+  a seek still jumps straight to the current word).
+- **Rollback**: `DA_SPEECH_ENABLED = false` restores every old request and key (trial A clips stay in R2).
+
+### Production consequences
+
+Every Danish text whose plan changes gets a new key → one new Azure synthesis on first play (or via the
+generator). Quiz texts change only through a pronunciation rule (e.g. "skulle" in the S3 question),
+never through a pause. Of the approved sources, S2–S7 change key (S2 del 1, § 35 del 2 and § 2 to the
+approved trial-B clips); S1 is not read aloud. Clips without a rule keep their key.
+
+### Tests
+
+`tests/unit/read-aloud-da-speech.test.mjs` with `tests/fixtures/read-aloud-trial-b.json` (locked
+trial-B fragments, keys and Azure's raw word boundaries; no audio): rules and negatives, ordinals,
+glossary vs mathematics, pause profiles (no added pause in quiz questions; unknown profiles refused;
+the app's player sends the profile end to end), SSML injection, keys and rollback, browser↔Worker key agreement for every
+part, Worker SSML and word mapping on Azure's real boundaries, and the short-word highlighting.
