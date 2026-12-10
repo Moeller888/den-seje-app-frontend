@@ -228,6 +228,15 @@ cannot double-award.
   database context may still back-fill (same rule as D-206). EXECUTE for `authenticated` only. Until it
   is applied, production lets a call without a JWT subject (anon, service_role) recalculate and read
   any id's prestige score; the stored value can only become the correctly computed one.
+- **Social profiles (D-392, migration `20261203220000_social_profiles_v1_d392.sql`, not yet applied):**
+  `get_classroom_social_cards()` and `get_student_social_profile(p_profile_ref)` reuse the classroom scope
+  exactly — self, a pupil with the same non-NULL `teacher_id`, or the pupil's own teacher. Any other ref
+  (unknown, foreign, revoked) raises the same `profile_not_available`, so there is no existence oracle. The
+  response is a server-side allowlist (`social-profile/1`, `avatar/1`); avatar values pass only as catalogue ids.
+  Read-only: no table, policy or grant change. "Alle" (D-209) stays pseudonymous.
+- **No pupil free-text communication (D-391):** every current `public` function that accepts text/JSON is
+  classified in `tools/security/d391-text-input-registry.json`; `tests/unit/d391-text-input-registry.test.mjs`
+  fails on an unclassified one. There is no class for pupil text shown to others.
 - Some functions are intentionally **no-JWT** (e.g. `get-next-question`, `create-student`,
   `create-teacher`) per their documented contract; these must still validate input defensively.
 
@@ -857,6 +866,9 @@ Cloudinary delivery/optimisation layer is **audited but not implemented** (§13)
 - **Edge-side config flags:** `SKIP_ONBOARDING` (env-driven) exists in the avatar pipeline.
 - **Flag governance (157R):** the full inventory, kill-switches, rollback runbook and the read-only
   `js/flags.js` diagnostics (`window.__flags()`) are canonical in `docs/157r-feature-flags.md`.
+- **`ENABLE_SOCIAL_PROFILES`** (`js/social-profiles/config.js`, D-392): default `false`, **no** browser
+  override (the newer convention of `ENABLE_H5_SUBMISSIONS` / `ENABLE_LAERLIGVERSE_ENTRY`); turned on only in
+  a reviewed commit with owner GO after its migration is applied. Not access control — the server decides.
 - **Convention for future flags:** a boolean constant with an `isX()` accessor that also honours a
   localStorage override, mirroring `AVATAR_V2`. All future AI capabilities must ship behind such a
   flag, default-off, fail-soft (see [AI_GUIDELINES.md](./AI_GUIDELINES.md)).

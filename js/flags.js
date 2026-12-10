@@ -18,6 +18,7 @@ import { isReadAloudEnabled } from "./read-aloud/index.js";
 import { getAllConsent } from "./consent.js";
 import { isH5SubmissionsEnabled, ENABLE_H5_SUBMISSIONS } from "./answer-submission.js";
 import { isLaerligverseEntryEnabled, ENABLE_LAERLIGVERSE_ENTRY } from "./laerligverse-entry.js";
+import { isSocialProfilesEnabled, ENABLE_SOCIAL_PROFILES } from "./social-profiles/config.js";
 
 function safe(fn, fallback) {
   try { const v = fn(); return v === undefined ? fallback : v; } catch (_e) { return fallback; }
@@ -40,6 +41,8 @@ export function flagSnapshot() {
     h5_submissions: { default_on: ENABLE_H5_SUBMISSIONS === true, active: safe(isH5SubmissionsEnabled, false) },
     // Lærligvers entry in the Hub (owner GO 2026-12-02): default OFF, no browser override. Not access control.
     laerligverse_entry: { default_on: ENABLE_LAERLIGVERSE_ENTRY === true, active: safe(isLaerligverseEntryEnabled, false) },
+    // Social Profiles on the leaderboard (D-392): default OFF, no browser override. Not access control.
+    social_profiles: { default_on: ENABLE_SOCIAL_PROFILES === true, active: safe(isSocialProfilesEnabled, false) },
     consent:   safe(getAllConsent, {}),
     // Edge flags are env-side (not visible to the browser): ENABLE_SENTRY_EDGE, ENABLE_AI_GRADING.
   };

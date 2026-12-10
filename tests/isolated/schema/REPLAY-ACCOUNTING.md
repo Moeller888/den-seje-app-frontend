@@ -189,3 +189,30 @@ anvendt i produktionen 2026-11-30 som `20261130080040`. Den står nu i `APPLIED_
 
 `20261201113847_shop_nattekappe_d389` (D-389) stod i `REPO_AHEAD_OF_PRODUCTION`, indtil den blev
 anvendt i produktionen 2026-12-01 som `20261201154422`. Den står nu i `APPLIED_IN_PRODUCTION`.
+
+`20261203200000_northstar_catalogue_write_validation_d393` (D-393, D-391 F2) står i `NOT_IN_PRODUCTION`: den er ikke
+anvendt i produktionen, hvor `validate_avatar_identity` stadig er D-388's krop. Den tilføjer `northstar_catalogue()` og
+erstatter den håndskrevne frisureliste med én katalogregel pr. nøgle; ingen tabel, policy eller kolonnerettighed ændres.
+
+`20261203200400_student_display_name_foundation_d395` (D-395 del 1, D-391 F3, udrulningsfase A) står i `NOT_IN_PRODUCTION`:
+den er ikke anvendt i produktionen. Den tilføjer kolonnen `profiles.display_name` (administrativ: sat ved oprettelse ud fra
+lærerens adresse; eksisterende elever udfyldes ikke), navnereglen `student_display_name()` og en lærer-/administratorfunktion
+til at ændre navnet. Den ændrer ingen rangliste, rører ingen policy og giver elever ingen ny skriverettighed.
+
+`20261203200500_student_display_name_administrative_d395` (D-395 del 2, udrulningsfase C) står i `NOT_IN_PRODUCTION`: den er ikke
+anvendt i produktionen, hvor ranglisterne stadig navngiver elever efter login-e-mailen. Den genskaber `get_leaderboard`, så
+navnet kommer fra `student_display_name()` (del 1). Elever uden registreret navn vises derefter som "Elev".
+
+`20261203201000_classroom_leaderboard_spotlight_message_own_row_d394` (D-394, D-391 F4) står i `NOT_IN_PRODUCTION`: den er
+ikke anvendt i produktionen, hvor `get_classroom_leaderboard` stadig sender lærerens spotlight-besked på alle rækker og
+navngiver elever efter e-mailen. Den ændrer to udtryk (beskeden kun på egen række, navnet fra D-395); kolonner, typer og
+rettigheder er uændrede. Den kræver D-395.
+
+`20261203220000_social_profiles_v1_d392` (D-392, Social Profiles v1) står i `NOT_IN_PRODUCTION`: den er
+ikke anvendt i produktionen (ejerbeslutning 2026-12-03: ingen produktionsmigrationer foreløbig). Den tilføjer kun
+læse-RPC'er og interne hjælpefunktioner; ingen tabel, ingen policy og ingen ændret rettighed på eksisterende objekter.
+Funktionerne er mørke: ingen API-rolle kan kalde dem, og navnet kommer fra D-395, som skal være anvendt først.
+
+`20261203220500_social_profiles_v1_activate_d392` (D-392, backend-aktivering) står i `NOT_IN_PRODUCTION`. Den giver
+kun `authenticated` EXECUTE på de to API-funktioner. At anvende den er selve aktiveringen af Social Profiles og kræver
+eget ejer-GO, når udgivelseskriterierne i D-392 er opfyldt.

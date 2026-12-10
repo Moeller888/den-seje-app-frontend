@@ -837,7 +837,9 @@ export const NORTHSTAR_OUTFIT_KEY = "avatar_northstar_outfit";
 export const NORTHSTAR_BASE_PATH = "/assets/avatar-northstar";
 export const NORTHSTAR_CANVAS = Object.freeze({ width: 1024, height: 1536 });
 // The surfaces that show the figure; every other caller (shop previews, tests) keeps today's path.
-export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar"]);
+// "social" (D-392): another pupil's avatar on the leaderboard / social profile, drawn from the server's
+// allowlisted descriptor (js/social-profiles/), so classmates see the same figure the pupil sees.
+export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar", "social"]);
 // aura and back paint behind the figure; every other equipped slot makes the WHOLE avatar keep
 // today's path (no silent item loss, as D-082).
 export const NORTHSTAR_SUPPORTED_COSMETIC_SLOTS = Object.freeze(["aura", "back"]);

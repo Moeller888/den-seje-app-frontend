@@ -1,0 +1,484 @@
+{
+  "$comment": "D-391 registry of every database function that can receive text (computed by tools/security/d391-text-input-surface.mjs). tests/unit/d391-text-input-registry.test.mjs fails when a function is added or removed without updating this file, AND when a registered function's current definition (sha256 + source) or its privileges (GRANT/REVOKE/ALTER FUNCTION statements) differ from the reviewed ones. Review every new or changed entry against docs/decisions/D-391.md: pupil free text may never reach another pupil. All entries were audited individually on 2026-12-03 (production bodies read-only where the function exists in production; the note says when the repository body is not applied).",
+  "decision": "D-391",
+  "classes": {
+    "academic-answer": "A pupil answer to a task; visible only to the pupil and authorised teachers (D-391 §2.3 exception).",
+    "system-values": "Arguments are system-defined ids/keys checked against a catalogue or fixed list; no free text is stored for others.",
+    "teacher-text": "Text written by a teacher (not a pupil) as teaching feedback.",
+    "admin-only": "Callable only by super_admin tooling.",
+    "internal": "Not callable by pupils, or a pure helper that stores nothing."
+  },
+  "functions": {
+    "advance_student_level(uuid, text, smallint)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "No API role may execute it in production (anon/authenticated EXECUTE false). p_subject is a subject key written to student_subject_level by the level engine; never shown to other pupils. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261029120000_difficulty_scale_b.sql",
+      "sha256": "fb2b76634320f9c7",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.advance_student_level(uuid, text, smallint) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.advance_student_level(uuid, text, smallint) TO service_role"
+      ]
+    },
+    "categorize_content_is_valid(jsonb)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure validator of admin-authored question content; stores nothing. Not in production (its migration is not applied); repo body audited.",
+      "source": "20261108090000_order_categorize_activation.sql",
+      "sha256": "108124a04cb0291a",
+      "privileges": [
+        "GRANT EXECUTE ON FUNCTION public.categorize_content_is_valid(jsonb) TO PUBLIC"
+      ]
+    },
+    "claim_weekly_quest_reward(uuid, text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_week_key only filters the caller's own student_weekly_quest_progress row (student_id = auth.uid()); it is never stored or returned to others. Executable by anon in production but auth.uid() NULL matches no row (grant hygiene, D-391 F6). Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260524000000_weekly_quests.sql",
+      "sha256": "fcacd09d3cf43335",
+      "privileges": []
+    },
+    "display_name_is_valid(text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "D-395: pure validator of an administrative display name (length, no edge or double spaces, a closed name alphabet without @, ':' or '/'); returns a boolean and stores nothing. EXECUTE to authenticated only reveals the published name rule. Not in production (migration not applied).",
+      "source": "20261203200400_student_display_name_foundation_d395.sql",
+      "sha256": "0d512afd1d0982ae",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.display_name_is_valid(text) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.display_name_is_valid(text) TO authenticated, service_role"
+      ]
+    },
+    "equip_item(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "Stores p_item_id in the caller's equipped_slots only after it is found in the caller's user_items (no INSERT policy lets a pupil add rows) and in shop_items; the stored value is always a catalogue id. D-392 additionally joins it to shop_items on read. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261201113847_shop_nattekappe_d389.sql",
+      "sha256": "4044036074a9bc92",
+      "privileges": []
+    },
+    "get_level_questions_for_student(uuid, integer, text[], integer)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Read-only question selection; p_domains filters learning_objective. No API role may execute it in production. Repo body (20261120150000) is not applied in production.",
+      "source": "20261120150000_course_items_out_of_ordinary_quiz.sql",
+      "sha256": "706d3fc10f7f5f2f",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.get_level_questions_for_student(uuid, integer, text[], integer) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.get_level_questions_for_student(uuid, integer, text[], integer) TO service_role"
+      ]
+    },
+    "get_question_candidates_for_student(uuid, smallint, text[], integer, text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Read-only question selection called by the Edge Function with service_role; no API role may execute it in production. Repo body (20261123100000) is not applied in production.",
+      "source": "20261123100000_course_scope_before_candidate_limit.sql",
+      "sha256": "3854bd5577ad1776",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.get_question_candidates_for_student(uuid, smallint, text[], integer, text) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.get_question_candidates_for_student(uuid, smallint, text[], integer, text) TO service_role"
+      ]
+    },
+    "get_unserved_questions(smallint, text[])": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Read-only; no API role may execute it in production. p_domains is a filter only. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260608120000_get_unserved_questions_rpc.sql",
+      "sha256": "966b3dd6f839245e",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.get_unserved_questions(smallint, text[]) FROM PUBLIC, anon, authenticated, service_role"
+      ]
+    },
+    "get_unserved_questions_for_student(uuid, smallint, text[], text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Read-only; no API role may execute it in production. Repo body (20261123100000) is not applied in production.",
+      "source": "20261123100000_course_scope_before_candidate_limit.sql",
+      "sha256": "68a9e99a1794686b",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.get_unserved_questions_for_student(uuid, smallint, text[], text) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.get_unserved_questions_for_student(uuid, smallint, text[], text) TO service_role"
+      ]
+    },
+    "grant_achievement_rewards(text[])": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "Ids are matched against public.achievements; only achievements the caller already holds (user_achievements, own rows) pay out; stored values are the achievement's own reward_value. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261101170000_achievement_reward_exactly_once.sql",
+      "sha256": "c3fdc58c335f25de",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.grant_achievement_rewards(text[]) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.grant_achievement_rewards(text[]) TO authenticated, service_role"
+      ]
+    },
+    "minigame_break_finish(uuid, text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_outcome must be 'completed' or 'exited' before it is stored on the caller's own offer row; nothing reaches other pupils. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261105090000_minigame_breaks.sql",
+      "sha256": "cbf6ab7248965991",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.minigame_break_finish(uuid, text) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.minigame_break_finish(uuid, text) TO authenticated"
+      ]
+    },
+    "minigame_break_start(uuid, text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_game_key is only compared with the game_key the server stored on the caller's own offer; it is never written. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261105090000_minigame_breaks.sql",
+      "sha256": "6c737e4c19f240ee",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.minigame_break_start(uuid, text) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.minigame_break_start(uuid, text) TO authenticated"
+      ]
+    },
+    "normalize_choice_answer(text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure grading helper; stores nothing; no API role may execute it in production. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261101150000_grading_meaningful_characters.sql",
+      "sha256": "1c30f33105f7b8f6",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.normalize_choice_answer(text) FROM PUBLIC, anon, authenticated, service_role"
+      ]
+    },
+    "normalize_number_answer(text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure grading helper; stores nothing; no API role may execute it in production. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261101150000_grading_meaningful_characters.sql",
+      "sha256": "cafda4def09dc179",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.normalize_number_answer(text) FROM PUBLIC, anon, authenticated, service_role"
+      ]
+    },
+    "order_items_content_is_valid(jsonb)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure validator of admin-authored question content; stores nothing. Not in production (its migration is not applied); repo body audited.",
+      "source": "20261108090000_order_categorize_activation.sql",
+      "sha256": "aa3c33bcc0a4890e",
+      "privileges": [
+        "GRANT EXECUTE ON FUNCTION public.order_items_content_is_valid(jsonb) TO PUBLIC"
+      ]
+    },
+    "process_question_attempt(uuid, uuid, text, bigint)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20261101150000_grading_meaningful_characters.sql",
+      "sha256": "8adea1a1ced4ac93",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.process_question_attempt(uuid, uuid, text, bigint) FROM PUBLIC",
+        "REVOKE EXECUTE ON FUNCTION public.process_question_attempt(uuid, uuid, text, bigint) FROM anon",
+        "REVOKE EXECUTE ON FUNCTION public.process_question_attempt(uuid, uuid, text, bigint) FROM authenticated",
+        "GRANT EXECUTE ON FUNCTION public.process_question_attempt(uuid, uuid, text, bigint) TO service_role"
+      ]
+    },
+    "process_question_attempt_v2(uuid, uuid, text, integer, uuid, text, text, text, integer)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20261103110000_l1_k1_attempt_context.sql",
+      "sha256": "8fbedec681a8d2a2",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.process_question_attempt_v2(uuid,uuid,text,integer,uuid,text,text,text,integer) FROM PUBLIC, anon, authenticated, service_role",
+        "GRANT EXECUTE ON FUNCTION public.process_question_attempt_v2(uuid,uuid,text,integer,uuid,text,text,text,integer) TO service_role"
+      ]
+    },
+    "process_question_attempt_with_context(uuid, uuid, text, integer, uuid, text, text)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20261108043500_laerligverse_served_mode_hint_log.sql",
+      "sha256": "33f3ee78936511fa",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.process_question_attempt_with_context(uuid,uuid,text,integer,uuid,text,text) FROM PUBLIC, anon, authenticated, service_role",
+        "GRANT EXECUTE ON FUNCTION public.process_question_attempt_with_context(uuid,uuid,text,integer,uuid,text,text) TO service_role"
+      ]
+    },
+    "process_text_answer(uuid, uuid, text, boolean)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20260524000000_weekly_quests.sql",
+      "sha256": "b700261774acbacc",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.process_text_answer(uuid, uuid, text, boolean) FROM PUBLIC",
+        "REVOKE EXECUTE ON FUNCTION public.process_text_answer(uuid, uuid, text, boolean) FROM anon",
+        "REVOKE EXECUTE ON FUNCTION public.process_text_answer(uuid, uuid, text, boolean) FROM authenticated",
+        "GRANT EXECUTE ON FUNCTION public.process_text_answer(uuid, uuid, text, boolean) TO service_role",
+        "ALTER FUNCTION public.process_text_answer(uuid, uuid, text, boolean) SET search_path = public, pg_temp"
+      ]
+    },
+    "process_text_answer_v2(uuid, uuid, text, boolean, integer, uuid, text, text, text, integer)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20261103110000_l1_k1_attempt_context.sql",
+      "sha256": "fd2b5f4c06652adb",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.process_text_answer_v2(uuid,uuid,text,boolean,integer,uuid,text,text,text,integer) FROM PUBLIC, anon, authenticated, service_role",
+        "GRANT EXECUTE ON FUNCTION public.process_text_answer_v2(uuid,uuid,text,boolean,integer,uuid,text,text,text,integer) TO service_role"
+      ]
+    },
+    "process_text_answer_with_context(uuid, uuid, text, boolean, integer, uuid, text, text)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Pupil answer to a task; stored for the pupil and their teacher only, never shown to other pupils. Not callable directly by pupils (EXECUTE revoked, reached via process-event). D-391 §2.3 exception.",
+      "source": "20261108043500_laerligverse_served_mode_hint_log.sql",
+      "sha256": "e8c622890297fd2c",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.process_text_answer_with_context(uuid,uuid,text,boolean,integer,uuid,text,text) FROM PUBLIC, anon, authenticated, service_role",
+        "GRANT EXECUTE ON FUNCTION public.process_text_answer_with_context(uuid,uuid,text,boolean,integer,uuid,text,text) TO service_role"
+      ]
+    },
+    "purchase_item(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_item_id must exist in shop_items; the purchase inserts the catalogue id into the caller's own user_items. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261201113847_shop_nattekappe_d389.sql",
+      "sha256": "4b9ecf8f00201086",
+      "privileges": []
+    },
+    "purchase_theme(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_theme_id must exist in themes; inserted into the caller's own user_themes. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260517000000_themes_system.sql",
+      "sha256": "b879341799b715a1",
+      "privileges": []
+    },
+    "question_is_course_item(jsonb)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure predicate over admin-authored question metadata. Not in production (its migration is not applied); repo body audited.",
+      "source": "20261120150000_course_items_out_of_ordinary_quiz.sql",
+      "sha256": "344ce1ab2c3c709c",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.question_is_course_item(jsonb) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.question_is_course_item(jsonb) TO service_role"
+      ]
+    },
+    "question_is_servable(text, text, jsonb)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "Pure predicate over admin-authored question content; no API role may execute it in production. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261108090000_order_categorize_activation.sql",
+      "sha256": "8b77e37aae0dc0cc",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.question_is_servable(text, text, jsonb) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.question_is_servable(text, text, jsonb) TO service_role",
+        "REVOKE ALL ON FUNCTION public.question_is_servable(text, text, jsonb) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.question_is_servable(text, text, jsonb) TO service_role",
+        "REVOKE ALL ON FUNCTION public.question_is_servable(text, text, jsonb) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.question_is_servable(text, text, jsonb) TO service_role"
+      ]
+    },
+    "release_open_question_outside(text[])": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_domains is a filter: it closes the caller's own open question when its learning_objective is outside the list; the list itself is never stored. Repo body (20261124160000) is not applied in production; production body audited too.",
+      "source": "20261124160000_course_round_parking.sql",
+      "sha256": "068a3ed22f8a4bea",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM PUBLIC",
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM anon",
+        "GRANT EXECUTE ON FUNCTION public.release_open_question_outside(text[]) TO authenticated",
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM PUBLIC",
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM anon",
+        "GRANT EXECUTE ON FUNCTION public.release_open_question_outside(text[]) TO authenticated",
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM PUBLIC",
+        "REVOKE ALL ON FUNCTION public.release_open_question_outside(text[]) FROM anon",
+        "GRANT EXECUTE ON FUNCTION public.release_open_question_outside(text[]) TO authenticated"
+      ]
+    },
+    "request_repeat_level_question_for_student(uuid, text[])": {
+      "class": "internal",
+      "review": "audited",
+      "note": "No API role may execute it in production; p_domains is a filter only.",
+      "source": "20261124160000_course_round_parking.sql",
+      "sha256": "b9bc0c392e6fa00e",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.request_repeat_level_question_for_student(uuid, text[]) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.request_repeat_level_question_for_student(uuid, text[]) TO service_role"
+      ]
+    },
+    "request_repeat_question(smallint, text[])": {
+      "class": "internal",
+      "review": "audited",
+      "note": "No API role may execute it in production; p_domains is a filter only. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261002000000_quiz_repeat_when_pool_exhausted.sql",
+      "sha256": "efd4bafdff8caad0",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.request_repeat_question(smallint, text[]) FROM PUBLIC",
+        "REVOKE EXECUTE ON FUNCTION public.request_repeat_question(smallint, text[]) FROM anon",
+        "GRANT EXECUTE ON FUNCTION public.request_repeat_question(smallint, text[]) TO authenticated",
+        "REVOKE EXECUTE ON FUNCTION public.request_repeat_question(smallint, text[]) FROM PUBLIC, anon, authenticated, service_role"
+      ]
+    },
+    "request_repeat_question_for_student(uuid, smallint, text[])": {
+      "class": "internal",
+      "review": "audited",
+      "note": "No API role may execute it in production; p_domains is a filter only.",
+      "source": "20261124160000_course_round_parking.sql",
+      "sha256": "9edcf96ed0ca4ec5",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.request_repeat_question_for_student(uuid, smallint, text[]) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.request_repeat_question_for_student(uuid, smallint, text[]) TO service_role"
+      ]
+    },
+    "request_repeat_question_servable_for_student(uuid, smallint, text[])": {
+      "class": "internal",
+      "review": "audited",
+      "note": "No API role may execute it in production; p_domains is a filter only.",
+      "source": "20261124160000_course_round_parking.sql",
+      "sha256": "bbb3ad9d2fa1a9d9",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.request_repeat_question_servable_for_student(uuid, smallint, text[]) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.request_repeat_question_servable_for_student(uuid, smallint, text[]) TO service_role"
+      ]
+    },
+    "resume_parked_course_round(uuid, text, text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "service_role only (REVOKE from PUBLIC, anon, authenticated); p_objective/p_step are compared with server-stored values. Not in production (20261124160000 is not applied); repo body audited.",
+      "source": "20261124160000_course_round_parking.sql",
+      "sha256": "01aee3405751605f",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.resume_parked_course_round(uuid, text, text) FROM PUBLIC, anon, authenticated",
+        "GRANT EXECUTE ON FUNCTION public.resume_parked_course_round(uuid, text, text) TO service_role"
+      ]
+    },
+    "serve_introduction(uuid, text)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "service_role only; p_learning_objective selects an admin-authored introduction; the stored round holds ids and a content hash, never the argument text. Not in production; repo body audited.",
+      "source": "20261110043500_laerligverse_introductions.sql",
+      "sha256": "cc815ea4c59bb86d",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.serve_introduction(uuid,text), public.mark_introduction_presented(uuid,uuid,uuid), public.complete_introduction(uuid,uuid,uuid) FROM PUBLIC, anon, authenticated, service_role",
+        "GRANT EXECUTE ON FUNCTION public.serve_introduction(uuid,text), public.mark_introduction_presented(uuid,uuid,uuid), public.complete_introduction(uuid,uuid,uuid) TO service_role"
+      ]
+    },
+    "set_active_theme(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_theme_key must exist in themes and be owned (user_themes) or always_owned before it is stored on the caller's own profile. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260517000000_themes_system.sql",
+      "sha256": "13258f0f730d3424",
+      "privileges": []
+    },
+    "set_active_title(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_title_id must be in the caller's own user_titles (no INSERT policy for pupils) before it is stored; classmates see only the title's catalogue name. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260519000200_titles_system.sql",
+      "sha256": "5227226f838838ec",
+      "privileges": []
+    },
+    "set_avatar_identity(text, text, text, text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "Every value checked against fixed lists by validate_avatar_identity.",
+      "source": "20260613200133_avatar_hairstyle_alignment_155f.sql",
+      "sha256": "0df7a83e651bb3df",
+      "privileges": [
+        "REVOKE EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) TO authenticated",
+        "REVOKE EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) TO authenticated",
+        "REVOKE EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) TO authenticated",
+        "REVOKE EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_avatar_identity(TEXT, TEXT, TEXT, TEXT) TO authenticated"
+      ]
+    },
+    "set_avatar_northstar(jsonb)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "OPEN GAP (D-391): wardrobe values outfit/tee/pants/shoes/top are only shape-checked (^[A-Za-z0-9-]{1,40}$), not catalogue-checked. Today readable only by the pupil and their teacher; the social profile descriptor passes only social_northstar_known_ids() (D-392). Root fix = catalogue check on write (needs a migration).",
+      "source": "20261106120000_avatar_northstar_choice.sql",
+      "sha256": "b304f3f2d78b7492",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.set_avatar_northstar(jsonb) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_avatar_northstar(jsonb) TO authenticated, service_role"
+      ]
+    },
+    "set_copyright_review_atomic(uuid, timestamptz, integer, text, numeric, jsonb, text, timestamptz, text)": {
+      "class": "admin-only",
+      "review": "audited",
+      "note": "Avatar pipeline (service_role). SECURITY INVOKER: anon/authenticated hold EXECUTE in production, but avatar_generation_jobs has no write policy for them, so RLS refuses the UPDATE (grant hygiene, D-391 F6). Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260507000000_set_copyright_review_atomic.sql",
+      "sha256": "58cd6cf8c1323a32",
+      "privileges": []
+    },
+    "set_generated_files_atomic(uuid, timestamptz, integer, jsonb)": {
+      "class": "admin-only",
+      "review": "audited",
+      "note": "Avatar pipeline (service_role). SECURITY INVOKER: anon/authenticated hold EXECUTE in production, but RLS refuses their UPDATE (grant hygiene, D-391 F6). Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260508010000_set_generated_files_atomic_rpc.sql",
+      "sha256": "1939b82712fbd1ea",
+      "privileges": []
+    },
+    "set_spotlight(uuid, text, text)": {
+      "class": "teacher-text",
+      "review": "audited",
+      "note": "Teacher-written label/message (teacher → pupil feedback, D-391 §2.3). NOTE: get_classroom_leaderboard returns spotlight_message to the whole class although leaderboard.html shows only the label — data-minimisation finding, not pupil text.",
+      "source": "20260519000400_social.sql",
+      "sha256": "011ecf643733c083",
+      "privileges": []
+    },
+    "set_student_display_name(uuid, text)": {
+      "class": "teacher-text",
+      "review": "audited",
+      "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Not in production (migration not applied).",
+      "source": "20261203200400_student_display_name_foundation_d395.sql",
+      "sha256": "b7b602c2fd83b900",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated, service_role"
+      ]
+    },
+    "set_student_domains(uuid, text[])": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "Teacher only (caller must be the pupil's teacher); every domain must be the learning_objective of an active question; stored on the pupil's profile, never shown to other pupils. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261109151000_set_student_domains_pilot_lock.sql",
+      "sha256": "c4bfe1417c97fd11",
+      "privileges": []
+    },
+    "social_avatar_descriptor(jsonb, jsonb)": {
+      "class": "internal",
+      "review": "audited",
+      "note": "D-392 allowlist mapper; no EXECUTE for any API role.",
+      "source": "20261203220000_social_profiles_v1_d392.sql",
+      "sha256": "57225dbe145f3c93",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.social_avatar_descriptor(JSONB, JSONB) FROM PUBLIC, anon, authenticated, service_role"
+      ]
+    },
+    "submit_placement(jsonb)": {
+      "class": "academic-answer",
+      "review": "audited",
+      "note": "Placement answers are scored against questions.content and only the resulting band is stored; the answer text is never stored (D-356 removed the client). Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20261016160000_answer_keys_server_side_rpcs.sql",
+      "sha256": "750070f4cea79076",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.submit_placement(jsonb) FROM PUBLIC, anon",
+        "GRANT EXECUTE ON FUNCTION public.submit_placement(jsonb) TO authenticated"
+      ]
+    },
+    "unequip_item(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "Removes a key from the caller's own equipped_slots; stores nothing. Production body read 2026-12-03 (pg_proc, read-only).",
+      "source": "20260521000000_avatar_slot_system.sql",
+      "sha256": "d7259342833d75d8",
+      "privileges": []
+    }
+  },
+  "audit_date": "2026-12-03",
+  "privileges_review": "2026-12-04: privileges added to every entry when the scanner began tracking GRANT/REVOKE/ALTER FUNCTION. No body or source changed (all 42 sha256 values identical to the 2026-12-03 audit). Reviewed: API functions for pupils grant EXECUTE to authenticated only; internal functions to service_role or nobody; no entry grants anon; categorize_content_is_valid and order_items_content_is_valid grant PUBLIC — pure jsonb validators that store nothing (D-391 F6 hygiene, unchanged). A later change of privileges fails the test separately from a body change."
+}
