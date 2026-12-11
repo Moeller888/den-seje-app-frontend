@@ -499,6 +499,7 @@
 
     .empty-class-icon { font-size: 36px; margin-bottom: 10px; }
     .empty-class-text { font-size: 15px; color: var(--text-dim); }
+    .class-solo-note { margin: 4px 0 14px; font-size: 14px; color: var(--text-dim); text-align: center; }
 
     /* ── Reduced motion ──────────────────────────────────── */
 
@@ -543,6 +544,8 @@
     <div class="tier-legend" id="tierLegend" role="list" aria-label="Prestige niveauer"></div>
 
     <div class="podium" id="podium" role="list" aria-label="Top 3 spillere"></div>
+    <!-- "Min klasse" with only the pupil's own row: a neutral note, never an error (D-396: groupless pupils see only themself). -->
+    <p class="class-solo-note" id="classSoloNote" hidden>Her ser du dine klassekammerater, når din lærer har sat klassen op.</p>
 
     <div id="rankListSection" hidden>
       <div class="section-header" id="rankListHeader">Rangliste</div>
@@ -863,6 +866,7 @@
   // ── Empty classroom state ─────────────────────────────────────────────────
 
   function renderEmptyClassroom() {
+    document.getElementById("classSoloNote").hidden = true;
     document.getElementById("weeklySection").hidden = true;
     document.getElementById("tierLegend").hidden    = true;
     document.getElementById("podium").innerHTML =
@@ -946,6 +950,9 @@
     if (isClassMode && weeklyData) renderWeeklyActivity(weeklyData);
     else document.getElementById("weeklySection").hidden = true;
 
+    document.getElementById("classSoloNote").hidden =
+      !(isClassMode && entries.length === 1 && entries[0] && entries[0].is_current_user === true);
+
     renderPodium(entries, isClassMode, socialCards);
     renderRankList(entries, isClassMode, socialCards);
     renderMyPlacement(entries, isClassMode, socialCards);
@@ -953,6 +960,13 @@
     mainEl.hidden = false;
     wireSocialLeaderboard(mainEl, socialCards, rpc);
   }
+
+  // A page restored from the back/forward cache shows the DOM of an earlier visit; class membership may have changed
+  // since (D-396). Re-read everything from the server instead of reusing it.
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    loadAndRender().catch(err => console.error("Leaderboard reload error:", err));
+  });
 
   loadAndRender().catch(err => {
     console.error("Leaderboard error:", err);

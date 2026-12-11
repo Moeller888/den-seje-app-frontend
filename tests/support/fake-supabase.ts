@@ -98,6 +98,64 @@ function resolveQuery(table, ops, mode) {
   return { data: mode === "single" ? null : [], error: null };
 }
 
+// D-396 + D-395 — a model of the CONTRACT of the class-group functions and set_student_display_name, used only when a spec
+// sets window.__FAKE.classGroups = { groups: [{ id, name }], members: { student: group }, names: { student: name },
+// foreign: [ids the server does not count as this teacher's pupils], failNext: "<fn>" }. Without it these RPCs answer
+// { data: null } as before (the panel stays hidden). The real SQL is proven in tests/unit/class-groups-d396-migration-run.
+const CLASS_GROUP_RPCS = ["get_class_group_roster", "create_class_group", "rename_class_group", "set_class_group_members",
+  "remove_from_class_group", "set_student_display_name"];
+const NAME_OK = (s) => typeof s === "string" && [...s].length >= 1 && [...s].length <= 32 && s === s.trim() && !s.includes("  ")
+  && /^[A-Za-z0-9ÆØÅæøåÄÖÜäöüÉéÈèÁáÍíÓóÚúÑñ._ -]+$/.test(s);
+function classGroupRpc(f, fn, a) {
+  const cg = f.classGroups;
+  cg.groups = cg.groups || []; cg.members = cg.members || {}; cg.names = cg.names || {}; cg.foreign = cg.foreign || [];
+  const err = (m) => ({ data: null, error: { message: m } });
+  if (cg.failNext === fn) { cg.failNext = null; return err("network"); }
+  const own = (f.students || []).map(s => s.student_id).filter(id => !cg.foreign.includes(id));
+  const isOwn = (id) => own.includes(id);
+  const group = (id) => cg.groups.find(g => g.id === id);
+  switch (fn) {
+    case "get_class_group_roster":
+      return { data: {
+        groups: cg.groups.map(g => ({ id: g.id, name: g.name, member_count: own.filter(s => cg.members[s] === g.id).length })),
+        students: own.map(s => ({ student_id: s, display_name: cg.names[s] ?? null, group_id: cg.members[s] ?? null })),
+      }, error: null };
+    case "create_class_group": {
+      if (!NAME_OK(a.p_name)) return err("invalid_group_name");
+      const id = "00000000-0000-4000-8000-" + String(900000000000 + cg.groups.length);
+      cg.groups.push({ id, name: a.p_name });
+      return { data: id, error: null };
+    }
+    case "rename_class_group":
+      if (!group(a.p_group)) return err("forbidden");
+      if (!NAME_OK(a.p_name)) return err("invalid_group_name");
+      group(a.p_group).name = a.p_name;
+      return { data: null, error: null };
+    case "set_class_group_members": {
+      if (!group(a.p_group)) return err("forbidden");
+      const list = Array.isArray(a.p_students) ? a.p_students : [];
+      if (list.length === 0 || list.length > 500) return err("invalid_students");
+      if (!list.every(isOwn)) return err("forbidden");                  // all or nothing
+      for (const s of list) cg.members[s] = a.p_group;
+      return { data: new Set(list).size, error: null };
+    }
+    case "remove_from_class_group": {
+      const list = Array.isArray(a.p_students) ? a.p_students : [];
+      if (list.length === 0 || list.length > 500) return err("invalid_students");
+      if (!list.every(isOwn)) return err("forbidden");
+      let n = 0;
+      for (const s of list) if (cg.members[s]) { delete cg.members[s]; n++; }
+      return { data: n, error: null };
+    }
+    case "set_student_display_name":
+      if (!isOwn(a.p_student)) return err("forbidden");
+      if (a.p_display_name !== null && !NAME_OK(a.p_display_name)) return err("invalid_display_name");
+      cg.names[a.p_student] = a.p_display_name;
+      return { data: { ok: true, display_name: a.p_display_name ?? "Elev" }, error: null };
+  }
+  return { data: null, error: null };
+}
+
 function builder(table) {
   const ops = [];
   const chain = {};
@@ -166,6 +224,7 @@ export function createClient() {
         if (f.courseProgressError) return { data: null, error: { message: f.courseProgressError } };
         return { data: "courseProgress" in f ? f.courseProgress : null, error: null };
       }
+      if (f.classGroups && CLASS_GROUP_RPCS.includes(fn)) return classGroupRpc(f, fn, args || {});
       return { data: null, error: null };
     },
     functions: {
