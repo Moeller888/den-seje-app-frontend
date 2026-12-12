@@ -16,8 +16,12 @@
 //     the profile write fails, the auth user just created is DELETED again, so no half-created
 //     account (an address that is taken but cannot log in) is left behind. If that clean-up fails
 //     too, the response says so explicitly — it is never reported as an ordinary failure
-//   - success keeps the shape the browser has always read: { success: true }. The password is
-//     never echoed back, and no response carries the provider's error text
+//   - success is { success: true, student_id }: the shape the browser has always read, plus the id of
+//     the account THIS request created (D-396 §4). A browser that places the new pupil in a class group
+//     uses this id — it never infers the pupil from a before/after difference of the roster, which two
+//     simultaneous creations would make ambiguous. Older browsers ignore the extra field. Only a
+//     teacher gets it, and only for the pupil they just created, who is theirs (teacher_id = caller).
+//     The password is never echoed back, and no response carries the provider's error text
 
 export const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -127,7 +131,7 @@ export function createHandler(deps: CreateStudentDeps): (req: Request) => Promis
       // ── 5. The profile, flagged for a forced password change ─────────────
       const written = await deps.writeStudentProfile(studentId, callerId);
       if (!written.error) {
-        return jsonResponse({ success: true }, 200);
+        return jsonResponse({ success: true, student_id: studentId }, 200);
       }
 
       deps.logError("write_student_profile", { student_id: studentId, reason: written.error.message ?? "unknown" });
