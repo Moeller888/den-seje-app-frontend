@@ -1,6 +1,6 @@
 // ── C2 Avatar Render Pipeline (Section 155G) ──────────────────────────────────
 // The SINGLE shared C2 render path. Every surface (avatar.html, hub.html,
-// app.js, shop.html) MUST mount the C2 avatar through mountC2Avatar() so the
+// app.js, shop.html, collection.html) MUST mount the C2 avatar through mountC2Avatar() so the
 // surfaces can never diverge. Gated by isAvatarV2() at each call site — when the
 // flag is OFF, none of this runs and the legacy render is unchanged.
 //
