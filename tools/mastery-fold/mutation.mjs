@@ -1,6 +1,7 @@
 // Mutationsprøve af testsuiten (FASE 0.4, DEL 7). Lokal kontrol: kopierer motoren, indsætter ÉN bevidst fejl pr.
 // kopi, kører alle testtilfælde mod kopien og sletter kopierne igen. Motoren selv ændres aldrig.
-//   node tools/mastery-fold/mutation.mjs [--extra]   (--extra tager også de nye FASE 0.4-tests med)
+//   node tools/mastery-fold/mutation.mjs [--extra] [--fase05]   (--extra: FASE 0.4-tests; --fase05: også FASE 0.5-tests
+//   og -mutanter). Motor 0.2.0: to søgetekster er tilpasset de ændrede linjer (samme fejl som i FASE 0.4).
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -10,7 +11,11 @@ const here = dirname(fileURLToPath(import.meta.url));
 const source = readFileSync(join(here, "fold.mjs"), "utf8");
 const withExtra = process.argv.includes("--extra");
 const extra = withExtra ? (await import("../../tests/mastery/support/cases-fase04.mjs")).extraCases : [];
-const all = [...cases.filter((c) => c.basis !== "åben"), ...extra];
+const withF05 = process.argv.includes("--fase05");
+const f05 = withF05 ? (await import("../../tests/mastery/support/cases-fase05.mjs")).caseList : [];
+const all = [...cases.filter((c) => c.basis !== "åben"), ...extra, ...f05];
+// Verificeret ækvivalente mutanter (kan ikke fanges af nogen test). Se rapporten FASE 0.5 §10 for begrundelsen.
+const EQUIVALENT = new Set(["misopfattelse_ignoreres"]);
 
 // [navn, ejerens kategori (DEL 7) eller "regel", søgetekst, erstatning]
 export const MUTANTS = [
@@ -19,14 +24,14 @@ export const MUTANTS = [
   ["tæller_dubletter", "DEL7", "for (let i = 1; i < g.n; i++) excluded.push({ attempt_id: id, code: \"dublet\" });\n    const r = classify(g.x, ctx);",
     "for (let i = 1; i < g.n; i++) excluded.push({ attempt_id: id, code: \"dublet\" });\n    for (let i = 1; i < g.n; i++) { const d = classify(g.x, ctx); if (d.rec) { d.rec.id = `${id}#${i}`; d.rec.code = d.code ?? null; recs.push(d.rec); } }\n    const r = classify(g.x, ctx);"],
   ["konflikt_bruger_første", "regel", "if (g.conflict) {", "if (false) {"],
-  ["samme_opgave_tæller", "DEL7", "if (role && role !== \"øvelse\" && seen !== undefined && rec.t - seen < P.P_SAME_ITEM_WINDOW) {", "if (false) {"],
+  ["samme_opgave_tæller", "DEL7", "if (role && role !== \"øvelse\" && !repeatFail && seen !== undefined && rec.t - seen < P.P_SAME_ITEM_WINDOW) {", "if (false) {"],
   ["opgave_tæller_igen_efter_vindue", "regel", "if (everCounted.has(rec.key)) return false;\n    everCounted.add(rec.key);\n    map.set", "map.set"],
   ["varianter_tæller_hver", "regel", "key: str(x.variant_group) ? `v:${x.variant_group}` : `h:${x.question_hash}`,", "key: `h:${x.question_hash}`,"],
   ["arbejdsniveau_er_mestring", "DEL7", "const critical = [", "if ((input.working_level ?? 0) > 5000) return { state: \"mestret\", confidence: \"høj\", flags: [], attributes: {}, counted_evidence: [], excluded: [], ikke_talt: [], insufficiency: [], transitions: [], next_due: null, explanation: \"x\", params_version: P.version };\n  const critical = ["],
   ["ignorerer_modstridende", "DEL7", "if (!rec.correct) {\n        resetProgress();\n        move(\"øver\", rec.t, rec.id, TEXT.tilbage_øver);\n        continue;\n      }", "if (!rec.correct) continue;"],
   ["række_brydes_ikke", "regel", "if (!rec.correct) {\n        streak = new Map();\n        continue;\n      }", "if (!rec.correct) continue;"],
   ["ingen_forsinkelse", "DEL7", "if (rec.t - anchor < P.P_DELAY) return false;", ""],
-  ["forsinkelse_fra_første_svar", "regel", "const anchor = Math.max(reachedAt, lastActivity, delayed.length ? delayed.at(-1).t : -Infinity);", "const anchor = Math.min(...[...baseMap().values()].map((r) => r.t));"],
+  ["forsinkelse_fra_første_svar", "regel", "const anchor = Math.max(reachedAt, lastActivity, delayed.length ? delayed.at(-1).t : -Infinity, P.P_RETENTION_STRICT ? answerAnchor : -Infinity);", "const anchor = Math.min(...[...baseMap().values()].map((r) => r.t));"],
   ["øvelse_nulstiller_ikke", "regel", "    if (role === \"øvelse\") {\n      lastActivity = Math.max(lastActivity, rec.t);", "    if (role === \"øvelse\") {"],
   ["ingen_stærk_opgave", "regel", "if (!list.some((r) => r.strong)) return false;", ""],
   ["intet_gætteprodukt", "regel", "if (list.reduce((p, r) => p * r.g, 1) > P.P_SET_GUESS_MAX) return false;", ""],
@@ -37,7 +42,7 @@ export const MUTANTS = [
   ["fravær_nedjusterer", "DEL7", "if (overdue) flags.push(\"repetition_forfalden\");", "if (overdue) { flags.push(\"repetition_forfalden\"); state = \"genopfrisk\"; }"],
   ["fravær_ingen_sikkerhedsændring", "regel", "if (overdue && CONF.indexOf(conf) > 1) conf = CONF[CONF.indexOf(conf) - 1];", ""],
   ["fejlet_repetition_ignoreres", "DEL7", "        failedKey = rec.key;", "        continue;\n        failedKey = rec.key;"],
-  ["høj_uden_retention", "DEL7", "conf = retained && kinds.size", "conf = kinds.size"],
+  ["høj_uden_retention", "DEL7", "} else conf = retained && kinds.size", "} else conf = kinds.size"],
   ["intet_kortere_interval", "regel", "interval = (interval ?? P.P_REVIEW_INTERVALS[0]) * P.P_REVIEW_SHRINK;\n        nextDue = rec.t;", "nextDue = rec.t;"],
   ["genopfrisk_samme_opgave", "regel", "if (rec.key !== failedKey) {", "if (true) {"],
   ["genopfrisk_aldrig_øver", "regel", "if (refreshFails >= P.P_REFRESH_FAILS) {", "if (false) {"],
@@ -67,6 +72,25 @@ export const MUTANTS = [
   ["for_få_opgaver_mangler", "regel", "if (keys.size < P.P_MIN_DISTINCT_ITEMS) insufficiency.push(\"for_få_opgaver\");", ""],
   ["negativ_forklaring", "regel", "  tilbage_øver: \"Et senere tjek var forkert.", "  tilbage_øver: \"Eleven kan ikke målet."],
 ];
+// FASE 0.5 (DEL 10): rækkefølge, retention før/efter genopfriskning, sikkerhed, dækning, hjælp, gentagne muligheder.
+const F05_MUTANTS = [
+  ["streng_retention_ignoreres", "F05", "P.P_RETENTION_STRICT ? answerAnchor : -Infinity);\n    if (rec.t - anchor", "-Infinity);\n    if (rec.t - anchor"],
+  ["streng_retention_egen_tid", "F05", "answerAnchor = lastAnswer;\n    lastAnswer = Math.max(lastAnswer, rec.t);", "lastAnswer = Math.max(lastAnswer, rec.t);\n    answerAnchor = lastAnswer;"],
+  ["eksponering_nulstiller_ikke", "F05", "if (ev.kind === \"exposure\") {\n      lastActivity = Math.max(lastActivity, ev.t);", "if (ev.kind === \"exposure\") {"],
+  ["hjælp_nulstiller_ikke", "F05", "if (rec.code === \"assisteret\" || rec.code === \"hints_ukendt\") {\n        lastActivity = Math.max(lastActivity, rec.t);", "if (rec.code === \"assisteret\" || rec.code === \"hints_ukendt\") {"],
+  ["genbrugt_fejl_ignoreres", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct;", "const repeatFail = false;"],
+  ["genbrugt_korrekt_tæller", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct;", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\";"],
+  ["afstand_ignoreres", "F05", "if (delayed.length && rec.t - delayed.at(-1).t < P.P_DELAYED_MIN_SPACING) return false;", ""],
+  ["kvalitet_altid_ét_tjek", "F05", "if (q === 2 && firstDelayed.strong) return 1;", "return 1;"],
+  ["kvalitet_lav_som_middel", "F05", "return q === 0 ? Math.min(5, P.P_DELAYED_CHECKS + 1) : P.P_DELAYED_CHECKS;", "return P.P_DELAYED_CHECKS;"],
+  ["v2_ser_kun_seneste_3", "F05", "const recent = outcomes.slice(-2 * P.P_STABILITY_WINDOW);", "const recent = outcomes.slice(-P.P_STABILITY_WINDOW);"],
+  ["v2_ignorerer_dage", "F05", "strongItems >= 2 && days >= 3 &&", "strongItems >= 2 &&"],
+  ["v2_ignorerer_stærke", "F05", "strongItems >= 2 && days >= 3 &&", "days >= 3 &&"],
+  ["v2_høj_uden_retention", "F05", "conf = retained && kinds.size >= 2 && strongItems", "conf = kinds.size >= 2 && strongItems"],
+  ["dækning_ignoreres", "F05", "if (!critical.every((s) => subs.has(s))) return false;", ""],
+  ["mangler_dækning_rapporteres_ikke", "F05", "insufficiency.push(\"mangler_dækning\")", "void 0"],
+];
+if (withF05) MUTANTS.push(...F05_MUTANTS);
 
 const dir = join(here, ".mutants");
 mkdirSync(dir, { recursive: true });
@@ -95,4 +119,7 @@ try {
 const survived = results.filter((r) => !r.killed);
 for (const r of results) console.log(`${r.killed ? "FANGET " : "OVERLEV"}  ${r.cat.padEnd(5)} ${r.name.padEnd(30)} ${r.killers.length} tests: ${r.killers.slice(0, 8).join(" ")}${r.killers.length > 8 ? " …" : ""}`);
 console.log(`\n${results.length} mutanter, ${results.length - survived.length} fanget, ${survived.length} overlevede${survived.length ? `: ${survived.map((r) => r.name).join(", ")}` : ""}. Tests: ${all.length}.`);
+const eq = results.filter((r) => EQUIVALENT.has(r.name));
+const nonEq = results.filter((r) => !EQUIVALENT.has(r.name));
+console.log(`Rå mutationsscore: ${(100 * (results.length - survived.length) / results.length).toFixed(1)} %. Uden ${eq.length} verificeret ækvivalent(e): ${(100 * nonEq.filter((r) => r.killed).length / nonEq.length).toFixed(1)} % (${nonEq.filter((r) => r.killed).length}/${nonEq.length}).`);
 if (process.argv.includes("--json")) writeFileSync(process.argv.at(-1), JSON.stringify(results, null, 1));

@@ -8,7 +8,7 @@
 //
 // Tolkninger af huller i specifikationen er markeret "TOLKNING" og står i fase-0.4-rapporten.
 
-export const ENGINE_VERSION = "mastery-fold-0.1.0";
+export const ENGINE_VERSION = "mastery-fold-0.2.0";
 
 const STATES = ["ikke_påvist", "formodet_kendt", "øver", "klaret_i_dag", "mestret", "genopfrisk"];
 const CONF = ["ingen", "lav", "middel", "høj"];
@@ -60,9 +60,21 @@ export function readParams(p) {
   const reqStrong = p.P_DELAYED_REQUIRE_STRONG ?? false;
   const waiver = p.P_DELAYED_STRONG_WAIVER ?? false;
   if (typeof reqStrong !== "boolean" || typeof waiver !== "boolean") return null;
+  // FASE 0.5 (hypoteser, ingen er godkendt; standardværdierne giver pilotreglen uændret):
+  const repeatFail = p.P_REPEAT_FAIL_COUNTS ?? false; // forkert tjek på en genbrugt opgave er gyldig negativ evidens
+  const strict = p.P_RETENTION_STRICT ?? false; // et forsinket tjek skal være første besvarelse i målet efter pausen
+  const quality = p.P_DELAYED_QUALITY_WAIVER ?? false; // antal forsinkede tjek afhænger af basisevidensens kvalitet
+  const spacing = p.P_DELAYED_MIN_SPACING ?? p.P_DELAY; // mindste afstand mellem to forsinkede tjek
+  const confModel = p.P_CONFIDENCE_MODEL ?? "v1";
+  if (![repeatFail, strict, quality].every((x) => typeof x === "boolean")) return null;
+  if (typeof spacing !== "number" || !Number.isFinite(spacing) || spacing < p.P_DELAY) return null;
+  if (confModel !== "v1" && confModel !== "v2") return null;
+  if (quality && waiver) return null; // to differentierede regler på én gang er tvetydigt
   return {
     ...p, P_REVIEW_INTERVALS: [...iv].sort((a, b) => a - b),
     P_DELAYED_CHECKS: delayed, P_DELAYED_REQUIRE_STRONG: reqStrong, P_DELAYED_STRONG_WAIVER: waiver,
+    P_REPEAT_FAIL_COUNTS: repeatFail, P_RETENTION_STRICT: strict, P_DELAYED_QUALITY_WAIVER: quality,
+    P_DELAYED_MIN_SPACING: spacing, P_CONFIDENCE_MODEL: confModel,
   };
 }
 
@@ -252,7 +264,9 @@ export function foldMastery(input, params, now) {
   let helpRun = [];
   let helpFlag = false;
   const stability = [];
+  const outcomes = []; // alle gyldige, selvstændige tjek (også før mestring); bruges af sikkerhedsmodel v2
   const lastSeen = new Map();
+  let lastAnswer = -Infinity, answerAnchor = -Infinity; // P_RETENTION_STRICT: seneste besvarelse i målet
   // §6.3: en opgave tæller højst én gang som "forskellig opgave" i hele målets historik. Den kan senere bruges
   // som repetition (retention), men aldrig igen til at nå klaret_i_dag, formodet_kendt eller et forsinket tjek.
   const everCounted = new Set();
@@ -316,17 +330,32 @@ export function foldMastery(input, params, now) {
     if (list.some((r) => r.tier !== null) && !list.some((r) => r.tier === "kerne" || r.tier === "udvidet")) return false;
     return true;
   };
+  /**
+   * P_DELAYED_QUALITY_WAIVER (konfiguration G, hypotese): kvaliteten af basisevidensen afgør antallet af forsinkede tjek.
+   * Høj kvalitet (≥ 2 forskellige stærke opgaver og variation: ≥ 2 delmål eller ≥ 2 evidenstyper) + stærkt første
+   * forsinkede tjek: 1. Middel (én af delene): P_DELAYED_CHECKS. Lav (ingen): P_DELAYED_CHECKS + 1 (højst 5).
+   */
+  const neededByQuality = (base, firstDelayed) => {
+    const vals = [...base.values()];
+    const strongItems = new Set(vals.filter((r) => r.strong).map((r) => r.key)).size >= 2;
+    const variation = new Set(vals.map((r) => r.subgoal).filter(Boolean)).size >= 2 || new Set(vals.map((r) => r.kind).filter(Boolean)).size >= 2;
+    const q = (strongItems ? 1 : 0) + (variation ? 1 : 0);
+    if (q === 2 && firstDelayed.strong) return 1;
+    return q === 0 ? Math.min(5, P.P_DELAYED_CHECKS + 1) : P.P_DELAYED_CHECKS;
+  };
   /** Forsøger at bruge et korrekt tjek som forsinket tjek. Returnerer true, hvis det blev brugt. */
   const tryDelayed = (rec) => {
     if (activeMisc.size > 0 || reachedAt === null) return false;
-    const anchor = Math.max(reachedAt, lastActivity, delayed.length ? delayed.at(-1).t : -Infinity);
+    const anchor = Math.max(reachedAt, lastActivity, delayed.length ? delayed.at(-1).t : -Infinity, P.P_RETENTION_STRICT ? answerAnchor : -Infinity);
     if (rec.t - anchor < P.P_DELAY) return false;
+    if (delayed.length && rec.t - delayed.at(-1).t < P.P_DELAYED_MIN_SPACING) return false;
     const base = baseMap();
     if (everCounted.has(rec.key)) return false;
     if (P.P_DELAYED_REQUIRE_STRONG && !rec.strong) return false;
     everCounted.add(rec.key);
     delayed.push(rec);
-    const needed = P.P_DELAYED_STRONG_WAIVER && delayed[0].strong ? 1 : P.P_DELAYED_CHECKS;
+    const needed = P.P_DELAYED_QUALITY_WAIVER ? neededByQuality(base, delayed[0])
+      : P.P_DELAYED_STRONG_WAIVER && delayed[0].strong ? 1 : P.P_DELAYED_CHECKS;
     if (delayed.length < needed) return true;
     const list = [...base.values(), ...delayed].sort((a, b) => a.t - b.t || byStr(a.id, b.id));
     if (masteryMet(base, list)) enterMastered(rec.t, rec.id, list, TEXT.mestret(round1(P.P_DELAY / 3_600_000)), true);
@@ -357,11 +386,18 @@ export function foldMastery(input, params, now) {
     }
 
     const rec = ev.rec;
+    // P_RETENTION_STRICT: enhver besvarelse i målet (også en udelukket, fordi eleven så opgaven og feedback) er
+    // faglig aktivitet. Et forsinket tjek tæller kun, hvis det er den første besvarelse efter pausen.
+    answerAnchor = lastAnswer;
+    lastAnswer = Math.max(lastAnswer, rec.t);
     const role = rec.code ? null : roleOf(rec);
     // Samme opgave (§6.3): set inden for P_SAME_ITEM_WINDOW tæller ikke igen.
     const seen = lastSeen.get(rec.key);
     lastSeen.set(rec.key, rec.t);
-    if (role && role !== "øvelse" && seen !== undefined && rec.t - seen < P.P_SAME_ITEM_WINDOW) {
+    // P_REPEAT_FAIL_COUNTS: genkendelse kan kun puste et KORREKT svar op. Et forkert tjek på en kendt opgave er
+    // modstridende evidens og udelukkes ikke (hypotese; spec §6.3 omtaler kun korrekte svar).
+    const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === "tjek" && !rec.correct;
+    if (role && role !== "øvelse" && !repeatFail && seen !== undefined && rec.t - seen < P.P_SAME_ITEM_WINDOW) {
       excluded.push({ attempt_id: rec.id, code: "samme_opgave" });
       rec.code = "samme_opgave";
       continue;
@@ -442,6 +478,7 @@ export function foldMastery(input, params, now) {
 
     stability.push(rec.correct);
     if (stability.length > P.P_STABILITY_WINDOW) stability.shift();
+    outcomes.push(rec);
 
     if (state === "øver") {
       if (!rec.correct) {
@@ -518,7 +555,15 @@ export function foldMastery(input, params, now) {
   else if (state === "mestret" && masteryByRule) {
     const kinds = new Set([...counted, ...support].map((r) => r.kind).filter(Boolean));
     const retained = support.some((r) => masteredAt !== null && r.t - masteredAt >= P.P_RETENTION_HIGH);
-    conf = retained && kinds.size >= 2 && stability.every(Boolean) ? "høj" : "middel";
+    if (P.P_CONFIDENCE_MODEL === "v2") {
+      // v2 (hypotese, FASE 0.5): "høj" kræver også ≥ 2 forskellige stærke opgaver, evidens på ≥ 3 forskellige dage og
+      // ingen fejl blandt de seneste 2 × P_STABILITY_WINDOW gyldige tjek i HELE historikken (ikke kun de talte).
+      const bearingAll = [...counted, ...support];
+      const strongItems = new Set(bearingAll.filter((r) => r.strong).map((r) => r.key)).size;
+      const days = new Set(bearingAll.map((r) => Math.floor(r.t / 86_400_000))).size;
+      const recent = outcomes.slice(-2 * P.P_STABILITY_WINDOW);
+      conf = retained && kinds.size >= 2 && strongItems >= 2 && days >= 3 && recent.every((r) => r.correct) ? "høj" : "middel";
+    } else conf = retained && kinds.size >= 2 && stability.every(Boolean) ? "høj" : "middel";
   } else conf = "lav";
   if (conf !== "ingen" && !stability.every(Boolean)) conf = "lav";
   if (overdue && CONF.indexOf(conf) > 1) conf = CONF[CONF.indexOf(conf) - 1];
@@ -550,7 +595,8 @@ export function foldMastery(input, params, now) {
   let due = null;
   if (state === "mestret" || state === "genopfrisk") due = nextDue;
   else if ((state === "klaret_i_dag" || state === "formodet_kendt") && reachedAt !== null) {
-    due = Math.max(reachedAt, lastActivity, delayed.length ? delayed.at(-1).t : -Infinity) + P.P_DELAY;
+    due = Math.max(reachedAt, lastActivity, P.P_RETENTION_STRICT ? lastAnswer : -Infinity, delayed.length ? delayed.at(-1).t : -Infinity) + P.P_DELAY;
+    if (delayed.length) due = Math.max(due, delayed.at(-1).t + P.P_DELAYED_MIN_SPACING);
   }
 
   const bearing =
