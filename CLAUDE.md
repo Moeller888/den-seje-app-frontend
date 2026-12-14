@@ -354,6 +354,12 @@ TEST & AUTOMATION WORKFLOW
 
 38. LOKAL PORT FØR COMMIT OG PUSH, FULD PORT I CI FØR MERGE
 
+IKRAFTTRÆDEN: Reglen nedenfor gælder først, når CI-jobbet `offline-e2e` er påkrævet i main-rulesettet,
+og når ejeren har bekræftet, at det kører hele offline-inventaret i alle tre browsere og fejler på manglende,
+afbrudte og uventet oversprungne tests (docs/CLAUDE_WORKFLOW.md §3b). Ejerens bekræftelse registreres i
+docs/CLAUDE_WORKFLOW.md §3d. Indtil da gælder den hidtidige regel: commit kun, hvis alle tests passer,
+og ingen commits med kendte fejl. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3d.
+
 - Før commit og push skal de målrettede lokale tests og de obligatoriske sikkerhedskontroller
   være grønne (docs/CLAUDE_WORKFLOW.md §3a). Commit og push er betinget af deres exitkode.
 - Før merge skal den fulde relevante testsuite være grøn i CI (docs/CLAUDE_WORKFLOW.md §3b).
