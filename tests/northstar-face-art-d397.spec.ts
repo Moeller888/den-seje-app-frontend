@@ -292,23 +292,31 @@ test("D-397 a failing face file: only the face items are left out (figure, outfi
   test.skip(browserName !== "chromium", "UI dedup");
   test.setTimeout(420000);
   for (const failing of ["/assets/avatar-northstar-face/panda-mask-front-v1.png", "/assets/avatar-northstar-face/hairfront/head-h25n2-brown-v1.png"]) {
-    const pupil: Pupil = { northstar: { ...START }, coins: 0, owned: ["panda-mask"], equipped: {}, calls: [] };
-    const { ctx, page, errs, warns } = await openPage(browser, pupil, true);
-    await openAvatar(page, "", "Pandamaske");
-    const bare = await drawnOn(page, "", "avatar-preview");
-    pupil.equipped = { face: "panda-mask" };
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(invCard(page, "Pandamaske").locator(".unequip-btn")).toBeVisible({ timeout: 30000 });
-    const on = await drawnOn(page, "", "avatar-preview");
+    // the reference figures, without and with the mask, in their own browser context
+    const ref: Pupil = { northstar: { ...START }, coins: 0, owned: ["panda-mask"], equipped: {}, calls: [] };
+    const r0 = await openPage(browser, ref, true);
+    await openAvatar(r0.page, "", "Pandamaske");
+    const bare = await drawnOn(r0.page, "", "avatar-preview");
+    ref.equipped = { face: "panda-mask" };
+    await r0.page.reload({ waitUntil: "domcontentloaded" });
+    await expect(invCard(r0.page, "Pandamaske").locator(".unequip-btn")).toBeVisible({ timeout: 30000 });
+    const on = await drawnOn(r0.page, "", "avatar-preview");
     expect(on.figure).not.toBe(bare.figure);
-    // the file fails: the new figure without the item, named and logged; owned and worn as before
-    await ctx.route("**" + failing, (r) => r.fulfill({ status: 404, body: "nf" }));
+    expect(r0.errs).toEqual([]);
+    await r0.ctx.close();
+    // a fresh context (empty browser cache) in which the file fails from the very first request: the new figure without the item,
+    // named and logged; owned and worn as before
+    const pupil: Pupil = { northstar: { ...START }, coins: 0, owned: ["panda-mask"], equipped: { face: "panda-mask" }, calls: [] };
+    const { ctx, page, errs, warns } = await openPage(browser, pupil, true);
+    let refused = 0;
+    await ctx.route("**" + failing, (r) => { refused++; return r.fulfill({ status: 404, body: "nf" }); });
     for (const [url, el] of [["avatar.html#kategori=ansigt", "avatar-preview"], ...SURFACES] as [string, string][]) {
       const d = await drawnOn(page, url, el);
       expect(d, failing + " on " + url).toEqual({ path: "northstar", leftOut: "panda-mask", figure: bare.figure, faceImgs: 0 });
       expect(await outfitOf(page)).toBe(OUTFIT);
     }
     expect(warns.some((w) => /face items left out of this render, figure kept \(D-397\): panda-mask/.test(w))).toBe(true);
+    expect(refused, "the failing file was really requested and refused").toBeGreaterThan(0);
     // the file is back: the next render draws the item again
     await ctx.unroute("**" + failing);
     for (const [url, el] of [["avatar.html#kategori=ansigt", "avatar-preview"], ...SURFACES] as [string, string][]) {
