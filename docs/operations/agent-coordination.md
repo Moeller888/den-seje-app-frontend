@@ -169,12 +169,16 @@ frivillig koordinering som resten af claim-mekanismen og ikke adgangskontrol.
    node tools/agents/claim.mjs release --branch merge-window/main
    ```
    Først derefter tager den næste i køen vinduet.
-7. **Ejeren godkender stadig hver merge** med mergeværktøjet. Vinduet bestemmer kun rækkefølgen og reducerer,
-   hvor tit main flytter sig under en verifikation. Det giver ingen merge-rettigheder, og SHA-låsen gælder uændret.
+7. **Ejeren godkender stadig hver merge** med mergeværktøjet: enten ved selv at køre det eller (merge-ask, fra
+   2026-12-04) ved at godkende hovedagentens kald i Claude Codes dialog. Vinduet bestemmer kun rækkefølgen og
+   reducerer, hvor tit main flytter sig under en verifikation. Det giver ingen merge-rettigheder, og SHA-låsen gælder
+   uændret.
 
 **Grænser:** låsene er lokale på denne maskine og frivillige. En session, der ikke læser denne procedure, eller en
-merge i GitHubs webflade, ses ikke af køen. Derfor er punkt 4 også en regel for ejeren. Proceduren er midlertidig,
-indtil ejeren beslutter en varig løsning.
+merge i GitHubs webflade, ses ikke af køen. Derfor er punkt 4 også en regel for ejeren. Det skete 2026-12-04: #786
+blev merget 10 minutter efter #782, mens main-CI for #782 stadig kørte. Den nye main-kørsel afbrød #782's
+isolated-e2e, så #782 først blev efterkontrolleret på main via den fælles commit. Proceduren er midlertidig, indtil
+den beskyttede merge-controller koordinerer merges og efterkontrol på tværs af sessioner.
 
 ## Hvad push-kontrollen faktisk garanterer
 
@@ -329,10 +333,13 @@ Et brugt GO frigives aldrig automatisk.
 **Mellem kontrol og handling.** `use` tjekker HEAD lige før handlingen, men et lokalt tjek kan ikke forhindre, at en
 anden ændrer branchen i de sekunder, der går, før handlingen rammer GitHub. Den atomiske sammenligning skal ske på
 GitHubs side:
-- `gh pr merge <N> --match-head-commit <head>` afvises af GitHub, hvis PR'ens HEAD ikke længere er den forventede;
-  - brug formen med lighedstegn som én direkte kommando uden `cd` i samme kald:
-    `gh pr merge <N> --repo Moeller888/den-seje-app-frontend --merge --match-head-commit=<fuld sha>`;
-  - Lærlig-guarden afviser formen med mellemrum (`--match-head-commit <sha>`). Den tæller SHA'en som et ekstra positionelt argument ("gh pr merge med ekstra argumenter er ikke tilladt"). Det skete for #747 og #748 2026-11-24, og #748 blev derefter merget med formen med lighedstegn;
+- `gh pr merge <N> --match-head-commit <head>` afvises af GitHub, hvis PR'ens HEAD ikke længere er den forventede.
+  Agenter kalder ikke længere `gh pr merge` selv: fra 2026-12-04 afviser Lærlig-guarden alle former af kommandoen.
+  Agentens eneste merge-vej er merge-ask: `tools/merge/merge-pr.ps1 -Merge` i den faste form fra `C:/lw/tools-main`,
+  efter ejerens særskilte GO og ejerens personlige godkendelse i Claude Codes dialog. Værktøjet bruger selv
+  `--match-head-commit`. Se `docs/operations/manual-merge-procedure.md`, afsnittet "Merge-ask";
+  - historik: før merge-ask skulle formen med lighedstegn bruges (`--match-head-commit=<fuld sha>`), fordi guarden
+    afviste formen med mellemrum. Det skete for #747 og #748 2026-11-24;
 - en almindelig `git push` uden force afvises af serveren, hvis den ikke er en fast-forward;
 - se også `push-check`/`after-push`.
 

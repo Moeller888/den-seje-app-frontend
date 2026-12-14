@@ -145,6 +145,15 @@
       pointer-events: none;
     }
 
+    /* The class ExpressionEngine gives the face of today's figure (same rule in hub.html) */
+    .quiz-avatar-layer {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
     @keyframes avatarBreathe {
       0%, 100% { transform: translateY(0) scale(1);     }
       50%       { transform: translateY(-2px) scale(1.008); }
@@ -357,6 +366,11 @@
       object-fit: contain;
       pointer-events: none;
     }
+
+    /* D-390 icon fix: the item cropped from its approved layer (js/avatar-layers.js northstarItemIconFor), a square box centred in the card */
+    .coll-preview .ns-item-icon { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); aspect-ratio: 1 / 1; overflow: hidden; pointer-events: none; }
+    .coll-preview .ns-item-icon img { position: absolute; max-width: none; height: auto; }
+    .coll-item--locked .ns-item-icon { opacity: 0.07; filter: saturate(0); }
 
     /* Locked silhouette */
     .coll-item--locked .coll-preview {
@@ -669,7 +683,9 @@
   import { supabase }             from "./supabaseClient.js";
   import { loadTheme }            from "./js/themeManager.js";
   import { calculateLevelFromXP } from "./js/progression.js";
-  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS, shopItemsShown, NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem } from "./js/avatar-layers.js";
+  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS, shopItemsShown, NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, isNorthstarBackArtOn, northstarItemIconFor, isAvatarV2 } from "./js/avatar-layers.js";
+  import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
+  import { ExpressionEngine } from "./js/avatar-expression-engine.js";
 
   // ── Auth ──────────────────────────────────────────────────────────────────────
 
@@ -766,7 +782,7 @@
     userTitlesResult,
     prestigeResult,
   ] = await Promise.all([
-    supabase.from("profiles").select("equipped_slots, active_title").eq("id", userId).maybeSingle(),
+    supabase.from("profiles").select("equipped_slots, active_title, avatar_identity").eq("id", userId).maybeSingle(),
     supabase.from("student_progress").select("xp").eq("student_id", userId),
     supabase.from("user_items").select("item_id").eq("user_id", userId),
     supabase.from("shop_items").select("id, name, rarity, slot_type, image_url"),
@@ -782,6 +798,9 @@
 
   const equippedSlots  = profileResult.data?.equipped_slots ?? {};
   const activeTitleId  = profileResult.data?.active_title ?? null;
+  const avatarIdentity = profileResult.data?.avatar_identity ?? null;   // the hero card draws this figure
+  // D-390 icon fix: does the pupil use the new figure (a stored Northstar choice)? Decides the cosmetic card icons below.
+  const onNewFigure    = usesNorthstarFigure(profileResult.data?.avatar_identity ?? null);
 
   const xp    = progressResult.data?.[0]?.xp ?? 0;
   const level = calculateLevelFromXP(xp);
@@ -845,7 +864,7 @@
     return bestRarity;
   }
 
-  // ── Helper: build layered avatar into a container ────────────────────────────
+  // ── Helper: build layered avatar into a container (only with AVATAR_V2 off) ──
 
   function buildAvatar(container, slots) {
     const layers = [{ src: BASE_SRC, z: 0 }];
@@ -869,8 +888,26 @@
 
   // ── Render: hero card ─────────────────────────────────────────────────────────
 
+  // The pupil's current figure, drawn by the same shared renderer as Avatar and Hub (mountC2Avatar), from the same stored
+  // identity and equipment: the new figure with its outfit and hairstyle, or today's figure with the pupil's choices.
+  // Reads only; nothing is saved from here.
+  async function renderHeroFigure() {
+    const heroEl = document.getElementById("heroAvatar");
+    if (!isAvatarV2()) {
+      buildAvatar(heroEl, equippedSlots);
+      return;
+    }
+    const cosmetics = c2CosmeticLayers(equippedSlots, id => allShopItems.find(i => i.id === id)?.image_url);
+    const path = await mountC2Avatar(heroEl, avatarIdentity, { cosmetics, surface: "collection" });
+    if (path === "aborted") return;
+    // The flat C2 body has no face of its own: as on Avatar and Hub, the expression engine adds the neutral one. The new
+    // figure and the R2 stack carry their own face.
+    if (path === "c2") new ExpressionEngine(heroEl);
+    await markAvatarRendered(heroEl);
+  }
+
   function renderHero() {
-    buildAvatar(document.getElementById("heroAvatar"), equippedSlots);
+    renderHeroFigure().catch(err => console.error("[collection] renderError in hero figure:", err));
 
     const auraRarity = highestEquippedRarity(equippedSlots, equipableItems);
     if (auraRarity) {
@@ -950,24 +987,39 @@
         const preview = document.createElement("div");
         preview.className = "coll-preview";
 
-        // Base body layer
-        const baseImg = document.createElement("img");
-        baseImg.className = "coll-preview-layer";
-        // D-389: an item for the new figure only is shown as its fixed picture on the new figure, never on this figure
-        const nsOnly = isNorthstarOnlyItem(item.id);
-        baseImg.src = nsOnly ? NORTHSTAR_ONLY_ITEMS[item.id].preview : BASE_SRC;
-        baseImg.alt = "";
-        baseImg.style.zIndex = "0";
-        preview.appendChild(baseImg);
+        // D-390 icon fix: on the new figure Rød Kappe, Galakskappe and Dragevinger show the item itself, cropped from the approved
+        // layer the figure wears (the same icon as Avatar and Butik); today's figure keeps the paper doll with the old picture.
+        const nsIcon = onNewFigure && isNorthstarBackArtOn() ? northstarItemIconFor(item.id) : null;
+        if (nsIcon) {
+          const box = document.createElement("div");
+          box.className = "ns-item-icon";
+          box.dataset.northstarIcon = nsIcon.id;
+          const iconImg = document.createElement("img");
+          iconImg.src = nsIcon.src;
+          iconImg.alt = "";
+          iconImg.style.width = nsIcon.width; iconImg.style.left = nsIcon.left; iconImg.style.top = nsIcon.top;
+          box.appendChild(iconImg);
+          preview.appendChild(box);
+        } else {
+          // Base body layer
+          const baseImg = document.createElement("img");
+          baseImg.className = "coll-preview-layer";
+          // D-389: an item for the new figure only is shown as its fixed picture on the new figure, never on this figure
+          const nsOnly = isNorthstarOnlyItem(item.id);
+          baseImg.src = nsOnly ? NORTHSTAR_ONLY_ITEMS[item.id].preview : BASE_SRC;
+          baseImg.alt = "";
+          baseImg.style.zIndex = "0";
+          preview.appendChild(baseImg);
 
-        // Item layer on top
-        if (item.image_url && !nsOnly) {
-          const itemImg = document.createElement("img");
-          itemImg.className = "coll-preview-layer";
-          itemImg.src = item.image_url;
-          itemImg.alt = "";
-          itemImg.style.zIndex = String(SLOT_Z[item.slot_type] ?? 1);
-          preview.appendChild(itemImg);
+          // Item layer on top
+          if (item.image_url && !nsOnly) {
+            const itemImg = document.createElement("img");
+            itemImg.className = "coll-preview-layer";
+            itemImg.src = item.image_url;
+            itemImg.alt = "";
+            itemImg.style.zIndex = String(SLOT_Z[item.slot_type] ?? 1);
+            preview.appendChild(itemImg);
+          }
         }
 
         cell.appendChild(preview);

@@ -53,9 +53,30 @@ export { FakeTaskService } from "../bridge/test-service.js";
 export { ARCHIVE_ITEMS, CONTEXT_OF_STEP, OBJECTIVE, STEP_OF_CONTEXT } from "./archive-items.js";
 `;
 
+/**
+ * Pure: the stripper's output made independent of the Node version that ran it. Node's type stripper (amaro) blanks the removed
+ * types in place, but the blank it writes for a non-ASCII character inside a removed type depends on the version: amaro 1.1.11
+ * (Node 26.13.1) keeps the UTF-8 byte length (U+2002 for a 3-byte "—", U+00A0 for a 2-byte "æ"), amaro 1.3.0 (Node 26.14.0)
+ * writes a plain space. Every position the stripper changed is therefore written as one plain space. Throws if the stripper did
+ * anything but blank in place (another length, a changed line break, or a changed character that is not whitespace).
+ */
+export function canonicalStrip(source, stripped, from = "module") {
+  if (stripped.length !== source.length) throw new Error(`${from}: the type stripper changed the length (${source.length} → ${stripped.length})`);
+  let out = "";
+  for (let i = 0; i < stripped.length; i++) {
+    const c = stripped[i];
+    if (c === source[i]) { out += c; continue; }
+    if (c === "\n" || c === "\r" || source[i] === "\n" || source[i] === "\r" || !/\s/.test(c)) {
+      throw new Error(`${from}: the type stripper wrote ${JSON.stringify(c)} for ${JSON.stringify(source[i])} at ${i}, not a blank in place`);
+    }
+    out += " ";
+  }
+  return out;
+}
+
 /** Pure: one TypeScript module → browser JavaScript. Throws on anything a no-build page could not load. */
 export function generateModule(source, from, { dev = false } = {}) {
-  const js = stripTypeScriptTypes(source, { mode: "strip" });
+  const js = canonicalStrip(source, stripTypeScriptTypes(source, { mode: "strip" }), from);
   const rewritten = js
     .replace(/(from\s+["'])(\.\.?\/[^"']+)\.ts(["'])/g, "$1$2.js$3")
     .replace(/(import\s*\(\s*["'])(\.\.?\/[^"']+)\.ts(["']\s*\))/g, "$1$2.js$3");

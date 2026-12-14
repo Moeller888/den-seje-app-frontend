@@ -102,6 +102,45 @@ test.afterAll(async () => {
   await new Promise<void>((r) => server.close(() => r()));
 });
 
+// Tab, measured per engine instead of assumed. WebKit's TabsToLinks preference is false on every platform except GTK and WPE
+// (WebKit Source/WTF/Scripts/Preferences/UnifiedWebPreferences.yaml) — Safari's "Press Tab to highlight each item on a webpage"
+// switched off — and Playwright keeps browser defaults (microsoft/playwright#2114). In such an engine the Tab key reaches buttons
+// and fields but never an <a href>, on any page, so a keyboard user's first link stop cannot be reached with Tab at all.
+// linksAreTabStops() measures that on a separate blank page (the page under test is not touched). Where links ARE tab stops
+// (Chromium, Firefox, Linux WebKit in CI) pressTab() is the real Tab key, unchanged. Where they are not, pressTab() moves
+// focus to the next element in the order the engine would use with links included — document order, which holds only when
+// no element has a positive tabindex; that condition is asserted, not assumed — and the focus is keyboard-visible
+// (:focus-visible), so the ring and the skip link's reveal are still checked for real.
+const linksTabbable = new WeakMap<object, boolean>();
+async function linksAreTabStops(page: any): Promise<boolean> {
+  const ctx = page.context();
+  if (!linksTabbable.has(ctx)) {
+    const probe = await ctx.newPage();
+    await probe.setContent('<a id="probe" href="#x">link</a>');
+    await probe.keyboard.press("Tab");
+    linksTabbable.set(ctx, await probe.evaluate(() => document.activeElement?.id === "probe"));
+    await probe.close();
+  }
+  return linksTabbable.get(ctx)!;
+}
+async function pressTab(page: any) {
+  if (await linksAreTabStops(page)) return page.keyboard.press("Tab");
+  const start = await page.evaluateHandle(() => document.activeElement);  // where focus is before the key
+  await page.keyboard.press("Tab");                         // a real key press: the page sees keyboard modality
+  await page.evaluate((start: Element | null) => {
+    const focusable = Array.from(document.querySelectorAll<HTMLElement>(
+      "a[href], area[href], button, input, select, textarea, summary, iframe, [contenteditable], [tabindex]"))
+      .filter((el) => el.tabIndex >= 0 && !(el as any).disabled && !el.closest("[inert]") && el.getClientRects().length > 0
+        && getComputedStyle(el).visibility !== "hidden");
+    const positive = focusable.filter((el) => el.tabIndex > 0);
+    if (positive.length) throw new Error("positive tabindex — tab order is not document order: " + positive.map((el) => el.outerHTML.slice(0, 80)).join(", "));
+    const from = focusable.indexOf(start as HTMLElement);  // -1 (body) → the first stop
+    const next = focusable[from + 1];
+    if (!next) throw new Error("no next focusable element after " + (start?.outerHTML.slice(0, 80) ?? "null"));
+    (next as any).focus({ focusVisible: true });
+  }, start);
+}
+
 // Every test gets the off-host guard and a console-error collector.
 async function openLanding(page: any, urlPath = "/") {
   const offHost: string[] = [];
@@ -665,7 +704,7 @@ test("there is exactly one h1, and every section is labelled", async ({ page }) 
 
 test("the skip link is the first tab stop and reaches main", async ({ page }) => {
   await openLanding(page);
-  await page.keyboard.press("Tab");
+  await pressTab(page);
   const focused = page.locator(":focus");
   await expect(focused).toHaveClass(/skip-link/);
   expect(await focused.getAttribute("href")).toBe("#main");
@@ -828,7 +867,7 @@ test("the doors follow the header in tab order and show a visible focus ring", a
   await openLanding(page);
   await page.locator(".login-link").focus();
   for (const cls of ["door-elev", "door-laerer"]) {
-    await page.keyboard.press("Tab");
+    await pressTab(page);
     const focused = page.locator(":focus");
     await expect(focused).toHaveClass(new RegExp(cls));
     const o = await focused.evaluate((el) => {
