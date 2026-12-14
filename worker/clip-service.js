@@ -8,6 +8,7 @@
 // with identical bytes; a reader never sees metadata pointing at missing audio.
 
 import { canonicalTtsRequest, canonicalText, ttsClipPaths, ttsObjectKeys } from "../js/read-aloud/tts-key.js";
+import { DA_SPEECH_VERSION, remapRunWords } from "../js/read-aloud/da-speech.js";
 
 export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 
@@ -19,7 +20,7 @@ export const IMMUTABLE_CACHE = "public, max-age=31536000, immutable";
 export function validateTtsBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body)) return { ok: false, error: "invalid_body" };
   for (const field of Object.keys(body)) {
-    if (field !== "text" && field !== "segments") return { ok: false, error: "unexpected_field" };
+    if (field !== "text" && field !== "segments" && field !== "profile") return { ok: false, error: "unexpected_field" };
   }
   if (body.segments !== undefined && !Array.isArray(body.segments)) return { ok: false, error: "invalid_segment" };
   if (Array.isArray(body.segments)) {
@@ -31,12 +32,20 @@ export function validateTtsBody(body) {
     }
   }
   if (body.text !== undefined && typeof body.text !== "string") return { ok: false, error: "invalid_text" };
-  return canonicalTtsRequest(body.text, body.segments);
+  // Pause profile (da-speech.js): optional, only a known name; canonicalTtsRequest rejects the rest.
+  if (body.profile !== undefined && typeof body.profile !== "string") return { ok: false, error: "invalid_profile" };
+  return canonicalTtsRequest(body.text, body.segments, body.profile !== undefined ? { profile: body.profile } : undefined);
 }
 
-/** The public metadata object stored next to the MP3. */
+/**
+ * The public metadata object stored next to the MP3. For a clip with the Danish speech layer the
+ * word timings are mapped back to the displayed text ("den syvende" → "7"), and `speech` names the
+ * layer version; a clip without it has exactly the fields it always had.
+ */
 export function buildClipMeta(key, canonical, result, createdAt) {
-  const words = Array.isArray(result.words) ? result.words : [];
+  const raw = Array.isArray(result.words) ? result.words : [];
+  const withSpeech = canonical.segments.some((run) => typeof run.speech === "string");
+  const words = withSpeech ? remapRunWords(canonical.segments, raw) : raw;
   const last = words.length > 0 ? words[words.length - 1] : null;
   return {
     v: canonical.v,
@@ -49,6 +58,7 @@ export function buildClipMeta(key, canonical, result, createdAt) {
     approxDurationMs: last ? last.t + last.d : 0,
     bytes: result.audio.length,
     createdAt,
+    ...(withSpeech ? { speech: DA_SPEECH_VERSION } : {}),
   };
 }
 

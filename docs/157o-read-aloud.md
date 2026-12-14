@@ -264,3 +264,195 @@ concurrent requests → 1 Azure call, Azure error/timeout → nothing stored, We
 admin token, HTTP surface (404 no-store, Range 206, 401/400/403/405/413/429/503/504), provider
 (hit, miss, error, timeout, stop-while-loading, timing at 0,75× and 1,5×).
 `tests/unit/read-aloud-player.test.mjs`: production never uses Web Speech.
+
+## 8. Long texts — one reading in several requests (D-362 / F-07, 2026-11-19)
+
+**Problem.** One synthesis request may carry at most 800 characters (`TTS_LIMITS.maxChars`,
+`js/read-aloud/tts-key.js`; the Worker enforces the same contract). The provider's `canSpeak()`
+answered `false` for anything longer, so `attachReadAloudControl` rendered no player at all. In the
+history pilot (D-362 / F-07) the sources of S2 (849 characters) and S3, S4, S6 (§ 35 with word
+explanations, 898 characters) therefore had no "Læs op" — and with them the historical words
+*Folkethinget, Huusstand, 30te Aar, Indfødsret, Fattigvæsenet, Raadigheden over sit Bo*.
+
+**Decision.** Fix it in the read-aloud architecture, not in the content: the approved pupil texts
+stay byte for byte as approved (63bb8b97). The 800-character limit, the Worker, the cache key, the
+rate limits and the UI are unchanged.
+
+### Split contract — `js/read-aloud/tts-chunks.js`
+
+- `planTtsRequests(text, segments)`: a text that fits is **one** part — exactly the canonical
+  request it always was (same key, so every cached clip is still served). A longer text becomes a
+  short sequence of **ordinary** canonical requests ("parts"), each normalised, keyed, cached and
+  synthesised like any short text. Any other validation error keeps its own reason.
+- Length is measured as the contract measures it: `normalizeTtsText(piece).length` (UTF-16 code
+  units after NFC, `__` blanks and whitespace collapsing). Every part passes `canonicalTtsRequest`.
+- Lossless: `pieces.join("") === text.normalize("NFC")` — nothing dropped, repeated or reordered;
+  whitespace at a cut stays with the earlier piece.
+- Preferred cuts: blank line → line break → sentence end (not after `f.eks.`, `bl.a.`, … or a Danish
+  ordinal such as "den 5. juni") → clause mark → space; inside the best class the cut nearest an even
+  split. Only a text without a space inside the limit is cut in a word — never in a surrogate pair,
+  before a combining mark or inside a `__` blank.
+- Language runs (English subject) are kept: a part of an English run is still read by the English
+  voice; adjacent runs are grouped as long as the group fits.
+- At most `TTS_MAX_PARTS` = 16 parts (12,800 characters); beyond that there is no player, as before.
+
+F-07 result: S2 = 283 + 564 characters (cut at its paragraph), S3/S4/S6 = the law text (452) +
+the word explanations (444), each historical word whole inside one part. S1 (image description, 298),
+S5 and S7 (§ 2, 337) and every question and answer option stay one unchanged request. Unique clips
+for the seven sources: 6.
+
+### Playback — `js/read-aloud/provider-azure.js`
+
+- The parts play one after another on the **same** audio element (an element started from the
+  pupil's tap may keep playing; this matters for Safari). The UI sees one reading: `speaking` …
+  `ended`, no state between parts, no "segment 2 of 3".
+- Fetching: part 1 before playback; part *i + 1* when part *i* starts playing (one ahead, never all at
+  once). Loads are shared per key (`inflight`), so a prefetch and a restart never ask twice.
+- Pause/resume act on the current part. A pause in the gap while the next part loads holds it: the
+  part waits for "Fortsæt".
+- "Forfra" and a speed change start the whole text again from part 1 (the player already restarted
+  on a speed change); every part gets the chosen `playbackRate` and `defaultPlaybackRate`.
+- Stop, the next question (`stopReadAloud()`) or another player bump the provider's generation: a
+  late network answer or an `ended` of an old element can never start audio again.
+- Word highlighting: each part's words are searched from that part's own place in the shown text.
+- A part that fails (metadata error, synthesis error, timeout, a refused `play()`) ends the reading
+  in the usual calm error state ("Oplæsningen kunne ikke hentes lige nu. Prøv igen om lidt."); a
+  failing first part is a failed start exactly as for a short text. No other voice takes over.
+
+### Cache, cost and load
+
+A part is an ordinary clip: GET `/tts/v1/<key>.json` first, POST `/api/tts` only on a miss (per-user
+20/min still applies). A ~900-character source costs 2 requests; repeating it costs none (memo).
+`tools/read-aloud/generate-clips.mjs` plans long texts the same way, so pre-generation fills exactly
+the clips the player asks for.
+
+### Tests
+
+`tests/unit/read-aloud-long-text.test.mjs` (28): the split (empty, 1, 799, 800, 801, 898, 1,600,
+5,000 characters, no stops, no spaces, many line breaks, Danish letters/NFC/surrogates/combining
+marks, old spellings, normalisation, blanks, 200 seeded random texts: lossless, within the limit, no
+word lost or repeated), language runs, the F-07 texts from `tests/fixtures/d362-approved-pilot-rows.json`
+(byte-checked against the approved fingerprint), the generator, and playback (order on one element,
+one-ahead fetch, pause/resume, pause in the gap, restart, stop, next question, quick switch, double
+tap, a failing part, cache hit/miss, speed, highlighting, the facade).
+
+`tests/read-aloud-long-text.spec.ts` (in `OFFLINE_SPECS`, so the isolated suite runs it in Chromium,
+Firefox and WebKit): the real quiz with S3's approved 898-character source — the player is shown, one tap
+plays both parts, a pause between the parts holds part 2 until "Fortsæt", the next question stops the
+reading and a late answer for the old part never starts audio, and a short source is one unchanged
+request served from memory the second time. The spec holds part 2's metadata itself (no timers) and
+serves a **synthetic tone** over real HTTP with byte ranges: WebKit does not play audio that is
+fulfilled through Playwright route interception.
+
+A wider offline check outside the repository (desktop and 375 × 667 touch, all seven tasks, delayed
+and failing parts, cache miss) ran the real quiz of #706 with the approved S1–S7 the same way. Both
+prove order, control and error handling in real engines — not how Azure pronounces the words.
+
+### Known limits
+
+- The manual listening check of the historical words with the real Azure voice is **still
+  outstanding** (needs real synthesis, i.e. a separate GO).
+- Between two parts there is a short pause (the next part is normally already loaded); a part whose
+  metadata takes longer than `TTS_TIMEOUTS.metaMs` (8 s) ends the reading in the error state, also
+  when the pupil had paused in the gap.
+- The review text (feedback) and the course summary still have no player (unchanged, not in scope).
+
+### Audio output errors and the CI sound server (PR #736, 2026-11-19)
+
+- **Fix.** Firefox reports a failing audio output as `error` (MEDIA_ERR_DECODE, `OnMediaSinkAudioError`)
+  followed by `ended`. The late `ended` used to start the next part, whose `playing` put the player back on
+  "Læser højt" for good. A reading that has ended (`ended` or `error`) is now over: no later event of its
+  audio element acts. Reproduced in Firefox with Mozilla's test pref `media.cubeb.force_null_context`
+  (no audio backend) and pinned in `tests/unit/read-aloud-long-text.test.mjs`.
+- **CI.** Firefox on Linux plays sound only through a sound server; the GitHub runner has none, so in the
+  isolated suite (run 44581847725) every `<audio>` failed with `NS_ERROR_DOM_MEDIA_MEDIASINK_ERR`.
+  `tests/isolated/ci/virtual-audio.sh` installs and starts a PulseAudio daemon with its automatic null sink —
+  production lane of `isolated-e2e.yml` only, before the network lock, its own small package cache
+  (`~/.cache/pw-audio-apt`, never the browser/apt entry `playwright.yml` shares), verified (`pactl info`, a
+  sink must exist) and failing loud as `INFRA-AUDIO`. Pinned in `tests/unit/isolated-virtual-audio.test.mjs`.
+  Chromium and WebKit play without a sound server.
+
+## 9. Danish speech layer — how a text is *said* (D-362 / #736, 2026-11-23)
+
+Owner listening of the approved history sources (trial A, 2026-11-20) found pronunciation and pause
+errors that no text change may fix (the pupil texts are approved byte for byte). Azure trial B (five
+clips, 2026-11-23, laerlig-tts-test) tested a Danish speech layer; the owner **approved it
+pedagogically** with two remarks: "30te Aar" was read "30 te år" (fixed here), and a few short stops
+in S2 (measured: no anomalous stop between words; accepted as a minor remark for later).
+
+### One module — `js/read-aloud/da-speech.js`
+
+Pure and deterministic. `planDanishSpeech(text)` returns tokens that each cover a slice of the
+*displayed* text: `text`, `sub` (shown ≠ said), `phoneme` (IPA, Microsoft's da-DK set), `break`,
+`silent`. `renderSsml(plan)` is the only place SSML is built (every text and attribute escaped; alias,
+IPA and break values whitelisted). Rules have a status; only `active` runs in production:
+
+| Rule | Production | Says |
+|---|---|---|
+| `regent` | active | "Frederik 7. en" → "Frederik den syvende en" (no false stop) |
+| `historisk-ordenstal` | active | "30te Aar" → "tredivte Aar"; only when the ending belongs to that number's ordinal ("1ste", "2den", "3die", "4de", "21de"; never "3te", "10te", "1849de", "1,5te") |
+| `folkething` | active | "Folkethinget" → "Folketinget" |
+| `stavnsbaand`, `skulle` | active | IPA (DDO) |
+| `gloss-label`, `gloss-equals`, `middot` | active, profile `kilde` | glossary: 300 ms after "Ordforklaringer:", "=" → 300 ms pause (not "lig med"), "·" → 450 ms; never in mathematics |
+| `line`, `dash` | active, profile `kilde` | 250 ms at list lines, 250 ms at " – " |
+| `sentence` | active, profile `kilde-laesepause` only | +400 ms after an internal sentence end (not abbreviations, initials, ordinals, dates) |
+| `paragraph`, `navneord`, `verdenskrig-par` | trial | not heard in a listening test: never in production |
+
+Values are the ones the owner heard; a `<break>` adds to Azure's own pause (measured +250–400 ms).
+
+### Pause profiles (owner decision 2026-11-23)
+
+Pronunciation rules apply to all Danish text. Pauses are rhythm and apply only where a **profile**
+allows them (`DA_SPEECH_PROFILES`); the engine knows profiles, never particular texts:
+
+| Profile | Pauses | Who gets it |
+|---|---|---|
+| `standard` | none (rhythm as before) | quiz questions, MC options, games — everything without a profile |
+| `kilde` | glossary, list lines, " – " | every F-07 stimulus source (`context.target === "source"`, set by `app.js`) |
+| `kilde-laesepause` | `kilde` + the +400 ms sentence pause | a source listed in `SPEECH_PROFILE_ASSIGNMENTS` by the SHA-256 of its exact approved text |
+
+`js/read-aloud/speech-profiles.js` (`resolveSpeechProfile(context, text)`) chooses; today only § 2
+(S5/S7, heard as trial clip B4) is assigned `kilde-laesepause`. A changed text no longer matches its
+hash and falls back to `kilde`. To enable a profile for a whole task form later, add an entry without
+`sha256` (e.g. `{ target: "source", profile: "kilde-laesepause" }`) — after a listening test.
+The profile travels as `speechProfile` (facade) → `planTtsRequests(text, segments, {profile})` → canonical
+runs (`profile`, not hashed on its own: it only matters through the fragment) → POST body `profile`
+(omitted for `standard`, so an old body means what it meant) → the Worker and the Durable Object
+rebuild with it; an unknown profile is refused (`invalid_profile`).
+
+Why S2 has no sentence pause: in trial B the sentence rule had the status "experiment" and was
+included only for B4 (§ 2) and B5 (S1); B1 (S2 del 1) was sent with `active`+`trial`. The S2 rhythm the
+owner approved is therefore without it, and production (profile `kilde`) now gives B1 exactly. S1 is an
+image stimulus: its description is not read aloud in the app.
+
+### Integration
+
+- **Canonical request** (`tts-key.js`): a da-DK run whose plan changes nothing is exactly as before
+  (`{lang, voice, text}` — same key, same cached clip). Otherwise it also carries `source` (the run with
+  its line breaks; `normalizeTtsText(source) === text`) and `speech` = `"da-1|" + fragment`. The key adds
+  the per-run speech parts (`{v, format, segments, speech}` — the trial-B formula; trial clips B1, B3, B4
+  (and B5 under `kilde-laesepause`) have exactly their production keys; B2 differs only by "30te"). English runs never get Danish rules.
+- **Browser ↔ Worker**: `ttsRequestBody(canonical)` sends `source` for speech runs (provider and
+  generator), so the Worker rebuilds the same request and key. The Durable Object rebuilds the request
+  from text again and never takes SSML from a message. `buildSsml` puts the fragment inside `<voice>`.
+- **Word timings**: Azure reports the *said* words for `sub` ("den", "syvende"). `buildClipMeta` maps
+  them back to the displayed words (`remapRunWords`) before storing; the metadata gains `speech: "da-1"`.
+- **Highlighting**: a word shorter than the 50 ms tick ("at" = 25 ms in § 35) was skipped. The
+  highlighter now shows a passed word for one tick first (`highlightIndexAt`, within 250 ms media time;
+  a seek still jumps straight to the current word).
+- **Rollback**: `DA_SPEECH_ENABLED = false` restores every old request and key (trial A clips stay in R2).
+
+### Production consequences
+
+Every Danish text whose plan changes gets a new key → one new Azure synthesis on first play (or via the
+generator). Quiz texts change only through a pronunciation rule (e.g. "skulle" in the S3 question),
+never through a pause. Of the approved sources, S2–S7 change key (S2 del 1, § 35 del 2 and § 2 to the
+approved trial-B clips); S1 is not read aloud. Clips without a rule keep their key.
+
+### Tests
+
+`tests/unit/read-aloud-da-speech.test.mjs` with `tests/fixtures/read-aloud-trial-b.json` (locked
+trial-B fragments, keys and Azure's raw word boundaries; no audio): rules and negatives, ordinals,
+glossary vs mathematics, pause profiles (no added pause in quiz questions; unknown profiles refused;
+the app's player sends the profile end to end), SSML injection, keys and rollback, browser↔Worker key agreement for every
+part, Worker SSML and word mapping on Azure's real boundaries, and the short-word highlighting.

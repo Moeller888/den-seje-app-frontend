@@ -1,0 +1,4198 @@
+{
+ "about": "Azure-prøve B (D-362 / #736, 23.11.2026): låste SSML-fragmenter, B-nøgler og Azures rå ordgrænser for de 5 klip, som ejeren har gennemlyttet og godkendt. Genereret fra C:/w/laerlig-oplaesning-1849 (lock sha256 c7e5ec997019). Ingen lyd; ingen elevdata.",
+ "fixtureCommit": "63bb8b9783d12b95840581faabcdd40d488b01ab",
+ "voice": "da-DK-ChristelNeural",
+ "format": "audio-24khz-48kbitrate-mono-mp3",
+ "speechVersion": "da-1",
+ "clips": [
+  {
+   "id": "B1",
+   "source": "S2",
+   "part": 1,
+   "parts": 2,
+   "include": [
+    "active",
+    "trial"
+   ],
+   "aKey": "4d1791aab97abc5c6fbc5d394e74e7755cdedea117323dd829c9d904194014a2",
+   "bKey": "04a16490ade3ee5de161761064e2c7cf6f1705cd193a520be204b46aa82ecb81",
+   "piece": "Den 5. juni 1849 underskrev kong Frederik 7. en ny grundlov, som begrænsede kongens magt og indførte en folkevalgt rigsdag. Nu skulle kongen give lovene sammen med Rigsdagen. Rigsdagen havde to dele: Folketinget og Landstinget. Mænd med valgret kunne stemme ved valg til Folketinget.\n\n",
+   "text": "Den 5. juni 1849 underskrev kong Frederik 7. en ny grundlov, som begrænsede kongens magt og indførte en folkevalgt rigsdag. Nu skulle kongen give lovene sammen med Rigsdagen. Rigsdagen havde to dele: Folketinget og Landstinget. Mænd med valgret kunne stemme ved valg til Folketinget.",
+   "fragment": "Den 5. juni 1849 underskrev kong Frederik <sub alias=\"den syvende\">7</sub> en ny grundlov, som begrænsede kongens magt og indførte en folkevalgt rigsdag. Nu <phoneme alphabet=\"ipa\" ph=\"ˈsgulə\">skulle</phoneme> kongen give lovene sammen med Rigsdagen. Rigsdagen havde to dele: Folketinget og Landstinget. Mænd med valgret kunne stemme ved valg til Folketinget.",
+   "azureWords": [
+    {
+     "w": "Den",
+     "t": 50,
+     "d": 213
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 263,
+     "d": 1688
+    },
+    {
+     "w": "underskrev",
+     "t": 1950,
+     "d": 475
+    },
+    {
+     "w": "kong",
+     "t": 2425,
+     "d": 200
+    },
+    {
+     "w": "Frederik",
+     "t": 2625,
+     "d": 363
+    },
+    {
+     "w": "den",
+     "t": 2988,
+     "d": 113
+    },
+    {
+     "w": "syvende",
+     "t": 3100,
+     "d": 363
+    },
+    {
+     "w": "en",
+     "t": 3463,
+     "d": 75
+    },
+    {
+     "w": "ny",
+     "t": 3538,
+     "d": 138
+    },
+    {
+     "w": "grundlov",
+     "t": 3675,
+     "d": 538
+    },
+    {
+     "w": "som",
+     "t": 4563,
+     "d": 188
+    },
+    {
+     "w": "begrænsede",
+     "t": 4750,
+     "d": 488
+    },
+    {
+     "w": "kongens",
+     "t": 5238,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 5550,
+     "d": 300
+    },
+    {
+     "w": "og",
+     "t": 5850,
+     "d": 113
+    },
+    {
+     "w": "indførte",
+     "t": 5963,
+     "d": 538
+    },
+    {
+     "w": "en",
+     "t": 6500,
+     "d": 75
+    },
+    {
+     "w": "folkevalgt",
+     "t": 6575,
+     "d": 475
+    },
+    {
+     "w": "rigsdag",
+     "t": 7050,
+     "d": 513
+    },
+    {
+     "w": "Nu",
+     "t": 8475,
+     "d": 213
+    },
+    {
+     "w": "skulle",
+     "t": 8688,
+     "d": 313
+    },
+    {
+     "w": "kongen",
+     "t": 9000,
+     "d": 375
+    },
+    {
+     "w": "give",
+     "t": 9375,
+     "d": 113
+    },
+    {
+     "w": "lovene",
+     "t": 9488,
+     "d": 338
+    },
+    {
+     "w": "sammen",
+     "t": 9825,
+     "d": 363
+    },
+    {
+     "w": "med",
+     "t": 10188,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 10250,
+     "d": 613
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 11738,
+     "d": 575
+    },
+    {
+     "w": "havde",
+     "t": 12313,
+     "d": 200
+    },
+    {
+     "w": "to",
+     "t": 12513,
+     "d": 300
+    },
+    {
+     "w": "dele",
+     "t": 12813,
+     "d": 450
+    },
+    {
+     "w": "Folketinget",
+     "t": 13388,
+     "d": 688
+    },
+    {
+     "w": "og",
+     "t": 14075,
+     "d": 63
+    },
+    {
+     "w": "Landstinget",
+     "t": 14138,
+     "d": 625
+    },
+    {
+     "w": "Mænd",
+     "t": 15675,
+     "d": 338
+    },
+    {
+     "w": "med",
+     "t": 16013,
+     "d": 113
+    },
+    {
+     "w": "valgret",
+     "t": 16125,
+     "d": 438
+    },
+    {
+     "w": "kunne",
+     "t": 16563,
+     "d": 163
+    },
+    {
+     "w": "stemme",
+     "t": 16725,
+     "d": 313
+    },
+    {
+     "w": "ved",
+     "t": 17038,
+     "d": 88
+    },
+    {
+     "w": "valg",
+     "t": 17125,
+     "d": 225
+    },
+    {
+     "w": "til",
+     "t": 17350,
+     "d": 113
+    },
+    {
+     "w": "Folketinget",
+     "t": 17463,
+     "d": 663
+    }
+   ],
+   "words": [
+    {
+     "w": "Den",
+     "t": 50,
+     "d": 213
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 263,
+     "d": 1688
+    },
+    {
+     "w": "underskrev",
+     "t": 1950,
+     "d": 475
+    },
+    {
+     "w": "kong",
+     "t": 2425,
+     "d": 200
+    },
+    {
+     "w": "Frederik",
+     "t": 2625,
+     "d": 363
+    },
+    {
+     "w": "7",
+     "t": 2988,
+     "d": 475
+    },
+    {
+     "w": "en",
+     "t": 3463,
+     "d": 75
+    },
+    {
+     "w": "ny",
+     "t": 3538,
+     "d": 138
+    },
+    {
+     "w": "grundlov",
+     "t": 3675,
+     "d": 538
+    },
+    {
+     "w": "som",
+     "t": 4563,
+     "d": 188
+    },
+    {
+     "w": "begrænsede",
+     "t": 4750,
+     "d": 488
+    },
+    {
+     "w": "kongens",
+     "t": 5238,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 5550,
+     "d": 300
+    },
+    {
+     "w": "og",
+     "t": 5850,
+     "d": 113
+    },
+    {
+     "w": "indførte",
+     "t": 5963,
+     "d": 538
+    },
+    {
+     "w": "en",
+     "t": 6500,
+     "d": 75
+    },
+    {
+     "w": "folkevalgt",
+     "t": 6575,
+     "d": 475
+    },
+    {
+     "w": "rigsdag",
+     "t": 7050,
+     "d": 513
+    },
+    {
+     "w": "Nu",
+     "t": 8475,
+     "d": 213
+    },
+    {
+     "w": "skulle",
+     "t": 8688,
+     "d": 313
+    },
+    {
+     "w": "kongen",
+     "t": 9000,
+     "d": 375
+    },
+    {
+     "w": "give",
+     "t": 9375,
+     "d": 113
+    },
+    {
+     "w": "lovene",
+     "t": 9488,
+     "d": 338
+    },
+    {
+     "w": "sammen",
+     "t": 9825,
+     "d": 363
+    },
+    {
+     "w": "med",
+     "t": 10188,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 10250,
+     "d": 613
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 11738,
+     "d": 575
+    },
+    {
+     "w": "havde",
+     "t": 12313,
+     "d": 200
+    },
+    {
+     "w": "to",
+     "t": 12513,
+     "d": 300
+    },
+    {
+     "w": "dele",
+     "t": 12813,
+     "d": 450
+    },
+    {
+     "w": "Folketinget",
+     "t": 13388,
+     "d": 688
+    },
+    {
+     "w": "og",
+     "t": 14075,
+     "d": 63
+    },
+    {
+     "w": "Landstinget",
+     "t": 14138,
+     "d": 625
+    },
+    {
+     "w": "Mænd",
+     "t": 15675,
+     "d": 338
+    },
+    {
+     "w": "med",
+     "t": 16013,
+     "d": 113
+    },
+    {
+     "w": "valgret",
+     "t": 16125,
+     "d": 438
+    },
+    {
+     "w": "kunne",
+     "t": 16563,
+     "d": 163
+    },
+    {
+     "w": "stemme",
+     "t": 16725,
+     "d": 313
+    },
+    {
+     "w": "ved",
+     "t": 17038,
+     "d": 88
+    },
+    {
+     "w": "valg",
+     "t": 17125,
+     "d": 225
+    },
+    {
+     "w": "til",
+     "t": 17350,
+     "d": 113
+    },
+    {
+     "w": "Folketinget",
+     "t": 17463,
+     "d": 663
+    }
+   ],
+   "aWords": [
+    {
+     "w": "Den",
+     "t": 50,
+     "d": 213
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 263,
+     "d": 1688
+    },
+    {
+     "w": "underskrev",
+     "t": 1950,
+     "d": 463
+    },
+    {
+     "w": "kong",
+     "t": 2413,
+     "d": 213
+    },
+    {
+     "w": "Frederik",
+     "t": 2625,
+     "d": 363
+    },
+    {
+     "w": "7",
+     "t": 2988,
+     "d": 425
+    },
+    {
+     "w": "en",
+     "t": 3413,
+     "d": 138
+    },
+    {
+     "w": "ny",
+     "t": 3550,
+     "d": 150
+    },
+    {
+     "w": "grundlov",
+     "t": 3700,
+     "d": 550
+    },
+    {
+     "w": "som",
+     "t": 4450,
+     "d": 188
+    },
+    {
+     "w": "begrænsede",
+     "t": 4638,
+     "d": 488
+    },
+    {
+     "w": "kongens",
+     "t": 5125,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 5438,
+     "d": 300
+    },
+    {
+     "w": "og",
+     "t": 5738,
+     "d": 100
+    },
+    {
+     "w": "indførte",
+     "t": 5838,
+     "d": 525
+    },
+    {
+     "w": "en",
+     "t": 6363,
+     "d": 75
+    },
+    {
+     "w": "folkevalgt",
+     "t": 6438,
+     "d": 475
+    },
+    {
+     "w": "rigsdag",
+     "t": 6913,
+     "d": 500
+    },
+    {
+     "w": "Nu",
+     "t": 8300,
+     "d": 213
+    },
+    {
+     "w": "skulle",
+     "t": 8513,
+     "d": 263
+    },
+    {
+     "w": "kongen",
+     "t": 8775,
+     "d": 388
+    },
+    {
+     "w": "give",
+     "t": 9163,
+     "d": 113
+    },
+    {
+     "w": "lovene",
+     "t": 9275,
+     "d": 338
+    },
+    {
+     "w": "sammen",
+     "t": 9613,
+     "d": 375
+    },
+    {
+     "w": "med",
+     "t": 9988,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 10050,
+     "d": 613
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 11538,
+     "d": 575
+    },
+    {
+     "w": "havde",
+     "t": 12113,
+     "d": 200
+    },
+    {
+     "w": "to",
+     "t": 12313,
+     "d": 300
+    },
+    {
+     "w": "dele",
+     "t": 12613,
+     "d": 450
+    },
+    {
+     "w": "Folketinget",
+     "t": 13188,
+     "d": 688
+    },
+    {
+     "w": "og",
+     "t": 13875,
+     "d": 63
+    },
+    {
+     "w": "Landstinget",
+     "t": 13938,
+     "d": 625
+    },
+    {
+     "w": "Mænd",
+     "t": 15475,
+     "d": 338
+    },
+    {
+     "w": "med",
+     "t": 15813,
+     "d": 113
+    },
+    {
+     "w": "valgret",
+     "t": 15925,
+     "d": 438
+    },
+    {
+     "w": "kunne",
+     "t": 16363,
+     "d": 163
+    },
+    {
+     "w": "stemme",
+     "t": 16525,
+     "d": 313
+    },
+    {
+     "w": "ved",
+     "t": 16838,
+     "d": 88
+    },
+    {
+     "w": "valg",
+     "t": 16925,
+     "d": 225
+    },
+    {
+     "w": "til",
+     "t": 17150,
+     "d": 113
+    },
+    {
+     "w": "Folketinget",
+     "t": 17263,
+     "d": 663
+    }
+   ]
+  },
+  {
+   "id": "B2",
+   "source": "P35",
+   "part": 1,
+   "parts": 2,
+   "include": [
+    "active"
+   ],
+   "aKey": "adafa9c4cff70495ff27be7dc7300dbd2c29070390bce3afd780e856492aeca7",
+   "bKey": "b924e0f434714206abafe23b69ad67ce7cdbceac058f9242fcc94dc5da6e25ae",
+   "piece": "Valgret til Folkethinget har enhver uberygtet Mand, som har Indfødsret, naar han har fyldt sit 30te Aar, medmindre han:\na) uden at have egen Huusstand staaer i privat Tjenesteforhold;\nb) nyder eller har nydt Understøttelse af Fattigvæsenet, som ikke er enten eftergiven eller tilbagebetalt;\nc) er ude af Raadigheden over sit Bo;\nd) ikke har havt fast Bopæl i eet Aar i den Valgkreds eller den Stad, hvori han opholder sig paa den Tid, Valget foregaaer.\n\n",
+   "text": "Valgret til Folkethinget har enhver uberygtet Mand, som har Indfødsret, naar han har fyldt sit 30te Aar, medmindre han: a) uden at have egen Huusstand staaer i privat Tjenesteforhold; b) nyder eller har nydt Understøttelse af Fattigvæsenet, som ikke er enten eftergiven eller tilbagebetalt; c) er ude af Raadigheden over sit Bo; d) ikke har havt fast Bopæl i eet Aar i den Valgkreds eller den Stad, hvori han opholder sig paa den Tid, Valget foregaaer.",
+   "fragment": "Valgret til <sub alias=\"Folketinget\">Folkethinget</sub> har enhver uberygtet Mand, som har Indfødsret, naar han har fyldt sit 30te Aar, medmindre han: <break time=\"250ms\"/> a) uden at have egen Huusstand staaer i privat Tjenesteforhold; <break time=\"250ms\"/> b) nyder eller har nydt Understøttelse af Fattigvæsenet, som ikke er enten eftergiven eller tilbagebetalt; <break time=\"250ms\"/> c) er ude af Raadigheden over sit Bo; <break time=\"250ms\"/> d) ikke har havt fast Bopæl i eet Aar i den Valgkreds eller den Stad, hvori han opholder sig paa den Tid, Valget foregaaer.",
+   "azureWords": [
+    {
+     "w": "Valgret",
+     "t": 50,
+     "d": 463
+    },
+    {
+     "w": "til",
+     "t": 513,
+     "d": 75
+    },
+    {
+     "w": "Folketinget",
+     "t": 588,
+     "d": 588
+    },
+    {
+     "w": "har",
+     "t": 1175,
+     "d": 125
+    },
+    {
+     "w": "enhver",
+     "t": 1300,
+     "d": 300
+    },
+    {
+     "w": "uberygtet",
+     "t": 1600,
+     "d": 463
+    },
+    {
+     "w": "Mand",
+     "t": 2063,
+     "d": 313
+    },
+    {
+     "w": "som",
+     "t": 2600,
+     "d": 213
+    },
+    {
+     "w": "har",
+     "t": 2813,
+     "d": 75
+    },
+    {
+     "w": "Indfødsret",
+     "t": 2888,
+     "d": 750
+    },
+    {
+     "w": "naar",
+     "t": 3813,
+     "d": 250
+    },
+    {
+     "w": "han",
+     "t": 4063,
+     "d": 88
+    },
+    {
+     "w": "har",
+     "t": 4150,
+     "d": 50
+    },
+    {
+     "w": "fyldt",
+     "t": 4200,
+     "d": 263
+    },
+    {
+     "w": "sit",
+     "t": 4463,
+     "d": 138
+    },
+    {
+     "w": "30te",
+     "t": 4600,
+     "d": 525
+    },
+    {
+     "w": "Aar",
+     "t": 5125,
+     "d": 313
+    },
+    {
+     "w": "medmindre",
+     "t": 5563,
+     "d": 425
+    },
+    {
+     "w": "han",
+     "t": 5988,
+     "d": 275
+    },
+    {
+     "w": "a",
+     "t": 6738,
+     "d": 388
+    },
+    {
+     "w": "uden",
+     "t": 7325,
+     "d": 250
+    },
+    {
+     "w": "at",
+     "t": 7575,
+     "d": 50
+    },
+    {
+     "w": "have",
+     "t": 7625,
+     "d": 113
+    },
+    {
+     "w": "egen",
+     "t": 7738,
+     "d": 250
+    },
+    {
+     "w": "Huusstand",
+     "t": 7988,
+     "d": 438
+    },
+    {
+     "w": "staaer",
+     "t": 8425,
+     "d": 313
+    },
+    {
+     "w": "i",
+     "t": 8738,
+     "d": 63
+    },
+    {
+     "w": "privat",
+     "t": 8800,
+     "d": 375
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 9175,
+     "d": 838
+    },
+    {
+     "w": "b",
+     "t": 10438,
+     "d": 425
+    },
+    {
+     "w": "nyder",
+     "t": 11088,
+     "d": 388
+    },
+    {
+     "w": "eller",
+     "t": 11475,
+     "d": 163
+    },
+    {
+     "w": "har",
+     "t": 11638,
+     "d": 75
+    },
+    {
+     "w": "nydt",
+     "t": 11713,
+     "d": 263
+    },
+    {
+     "w": "Understøttelse",
+     "t": 11975,
+     "d": 588
+    },
+    {
+     "w": "af",
+     "t": 12563,
+     "d": 50
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 12613,
+     "d": 763
+    },
+    {
+     "w": "som",
+     "t": 13813,
+     "d": 225
+    },
+    {
+     "w": "ikke",
+     "t": 14038,
+     "d": 263
+    },
+    {
+     "w": "er",
+     "t": 14300,
+     "d": 63
+    },
+    {
+     "w": "enten",
+     "t": 14363,
+     "d": 350
+    },
+    {
+     "w": "eftergiven",
+     "t": 14713,
+     "d": 638
+    },
+    {
+     "w": "eller",
+     "t": 15350,
+     "d": 163
+    },
+    {
+     "w": "tilbagebetalt",
+     "t": 15513,
+     "d": 850
+    },
+    {
+     "w": "c",
+     "t": 16788,
+     "d": 538
+    },
+    {
+     "w": "er",
+     "t": 17588,
+     "d": 38
+    },
+    {
+     "w": "ude",
+     "t": 17625,
+     "d": 263
+    },
+    {
+     "w": "af",
+     "t": 17888,
+     "d": 38
+    },
+    {
+     "w": "Raadigheden",
+     "t": 17925,
+     "d": 525
+    },
+    {
+     "w": "over",
+     "t": 18450,
+     "d": 188
+    },
+    {
+     "w": "sit",
+     "t": 18638,
+     "d": 175
+    },
+    {
+     "w": "Bo",
+     "t": 18813,
+     "d": 388
+    },
+    {
+     "w": "d",
+     "t": 19625,
+     "d": 388
+    },
+    {
+     "w": "ikke",
+     "t": 20225,
+     "d": 225
+    },
+    {
+     "w": "har",
+     "t": 20450,
+     "d": 113
+    },
+    {
+     "w": "havt",
+     "t": 20563,
+     "d": 225
+    },
+    {
+     "w": "fast",
+     "t": 20788,
+     "d": 200
+    },
+    {
+     "w": "Bopæl",
+     "t": 20988,
+     "d": 375
+    },
+    {
+     "w": "i",
+     "t": 21363,
+     "d": 125
+    },
+    {
+     "w": "eet",
+     "t": 21488,
+     "d": 263
+    },
+    {
+     "w": "Aar",
+     "t": 21750,
+     "d": 213
+    },
+    {
+     "w": "i",
+     "t": 21963,
+     "d": 63
+    },
+    {
+     "w": "den",
+     "t": 22025,
+     "d": 163
+    },
+    {
+     "w": "Valgkreds",
+     "t": 22188,
+     "d": 475
+    },
+    {
+     "w": "eller",
+     "t": 22663,
+     "d": 138
+    },
+    {
+     "w": "den",
+     "t": 22800,
+     "d": 150
+    },
+    {
+     "w": "Stad",
+     "t": 22950,
+     "d": 413
+    },
+    {
+     "w": "hvori",
+     "t": 23675,
+     "d": 313
+    },
+    {
+     "w": "han",
+     "t": 23988,
+     "d": 100
+    },
+    {
+     "w": "opholder",
+     "t": 24088,
+     "d": 338
+    },
+    {
+     "w": "sig",
+     "t": 24425,
+     "d": 113
+    },
+    {
+     "w": "paa",
+     "t": 24538,
+     "d": 88
+    },
+    {
+     "w": "den",
+     "t": 24625,
+     "d": 200
+    },
+    {
+     "w": "Tid",
+     "t": 24825,
+     "d": 325
+    },
+    {
+     "w": "Valget",
+     "t": 25425,
+     "d": 300
+    },
+    {
+     "w": "foregaaer",
+     "t": 25725,
+     "d": 613
+    }
+   ],
+   "words": [
+    {
+     "w": "Valgret",
+     "t": 50,
+     "d": 463
+    },
+    {
+     "w": "til",
+     "t": 513,
+     "d": 75
+    },
+    {
+     "w": "Folkethinget",
+     "t": 588,
+     "d": 588
+    },
+    {
+     "w": "har",
+     "t": 1175,
+     "d": 125
+    },
+    {
+     "w": "enhver",
+     "t": 1300,
+     "d": 300
+    },
+    {
+     "w": "uberygtet",
+     "t": 1600,
+     "d": 463
+    },
+    {
+     "w": "Mand",
+     "t": 2063,
+     "d": 313
+    },
+    {
+     "w": "som",
+     "t": 2600,
+     "d": 213
+    },
+    {
+     "w": "har",
+     "t": 2813,
+     "d": 75
+    },
+    {
+     "w": "Indfødsret",
+     "t": 2888,
+     "d": 750
+    },
+    {
+     "w": "naar",
+     "t": 3813,
+     "d": 250
+    },
+    {
+     "w": "han",
+     "t": 4063,
+     "d": 88
+    },
+    {
+     "w": "har",
+     "t": 4150,
+     "d": 50
+    },
+    {
+     "w": "fyldt",
+     "t": 4200,
+     "d": 263
+    },
+    {
+     "w": "sit",
+     "t": 4463,
+     "d": 138
+    },
+    {
+     "w": "30te",
+     "t": 4600,
+     "d": 525
+    },
+    {
+     "w": "Aar",
+     "t": 5125,
+     "d": 313
+    },
+    {
+     "w": "medmindre",
+     "t": 5563,
+     "d": 425
+    },
+    {
+     "w": "han",
+     "t": 5988,
+     "d": 275
+    },
+    {
+     "w": "a",
+     "t": 6738,
+     "d": 388
+    },
+    {
+     "w": "uden",
+     "t": 7325,
+     "d": 250
+    },
+    {
+     "w": "at",
+     "t": 7575,
+     "d": 50
+    },
+    {
+     "w": "have",
+     "t": 7625,
+     "d": 113
+    },
+    {
+     "w": "egen",
+     "t": 7738,
+     "d": 250
+    },
+    {
+     "w": "Huusstand",
+     "t": 7988,
+     "d": 438
+    },
+    {
+     "w": "staaer",
+     "t": 8425,
+     "d": 313
+    },
+    {
+     "w": "i",
+     "t": 8738,
+     "d": 63
+    },
+    {
+     "w": "privat",
+     "t": 8800,
+     "d": 375
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 9175,
+     "d": 838
+    },
+    {
+     "w": "b",
+     "t": 10438,
+     "d": 425
+    },
+    {
+     "w": "nyder",
+     "t": 11088,
+     "d": 388
+    },
+    {
+     "w": "eller",
+     "t": 11475,
+     "d": 163
+    },
+    {
+     "w": "har",
+     "t": 11638,
+     "d": 75
+    },
+    {
+     "w": "nydt",
+     "t": 11713,
+     "d": 263
+    },
+    {
+     "w": "Understøttelse",
+     "t": 11975,
+     "d": 588
+    },
+    {
+     "w": "af",
+     "t": 12563,
+     "d": 50
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 12613,
+     "d": 763
+    },
+    {
+     "w": "som",
+     "t": 13813,
+     "d": 225
+    },
+    {
+     "w": "ikke",
+     "t": 14038,
+     "d": 263
+    },
+    {
+     "w": "er",
+     "t": 14300,
+     "d": 63
+    },
+    {
+     "w": "enten",
+     "t": 14363,
+     "d": 350
+    },
+    {
+     "w": "eftergiven",
+     "t": 14713,
+     "d": 638
+    },
+    {
+     "w": "eller",
+     "t": 15350,
+     "d": 163
+    },
+    {
+     "w": "tilbagebetalt",
+     "t": 15513,
+     "d": 850
+    },
+    {
+     "w": "c",
+     "t": 16788,
+     "d": 538
+    },
+    {
+     "w": "er",
+     "t": 17588,
+     "d": 38
+    },
+    {
+     "w": "ude",
+     "t": 17625,
+     "d": 263
+    },
+    {
+     "w": "af",
+     "t": 17888,
+     "d": 38
+    },
+    {
+     "w": "Raadigheden",
+     "t": 17925,
+     "d": 525
+    },
+    {
+     "w": "over",
+     "t": 18450,
+     "d": 188
+    },
+    {
+     "w": "sit",
+     "t": 18638,
+     "d": 175
+    },
+    {
+     "w": "Bo",
+     "t": 18813,
+     "d": 388
+    },
+    {
+     "w": "d",
+     "t": 19625,
+     "d": 388
+    },
+    {
+     "w": "ikke",
+     "t": 20225,
+     "d": 225
+    },
+    {
+     "w": "har",
+     "t": 20450,
+     "d": 113
+    },
+    {
+     "w": "havt",
+     "t": 20563,
+     "d": 225
+    },
+    {
+     "w": "fast",
+     "t": 20788,
+     "d": 200
+    },
+    {
+     "w": "Bopæl",
+     "t": 20988,
+     "d": 375
+    },
+    {
+     "w": "i",
+     "t": 21363,
+     "d": 125
+    },
+    {
+     "w": "eet",
+     "t": 21488,
+     "d": 263
+    },
+    {
+     "w": "Aar",
+     "t": 21750,
+     "d": 213
+    },
+    {
+     "w": "i",
+     "t": 21963,
+     "d": 63
+    },
+    {
+     "w": "den",
+     "t": 22025,
+     "d": 163
+    },
+    {
+     "w": "Valgkreds",
+     "t": 22188,
+     "d": 475
+    },
+    {
+     "w": "eller",
+     "t": 22663,
+     "d": 138
+    },
+    {
+     "w": "den",
+     "t": 22800,
+     "d": 150
+    },
+    {
+     "w": "Stad",
+     "t": 22950,
+     "d": 413
+    },
+    {
+     "w": "hvori",
+     "t": 23675,
+     "d": 313
+    },
+    {
+     "w": "han",
+     "t": 23988,
+     "d": 100
+    },
+    {
+     "w": "opholder",
+     "t": 24088,
+     "d": 338
+    },
+    {
+     "w": "sig",
+     "t": 24425,
+     "d": 113
+    },
+    {
+     "w": "paa",
+     "t": 24538,
+     "d": 88
+    },
+    {
+     "w": "den",
+     "t": 24625,
+     "d": 200
+    },
+    {
+     "w": "Tid",
+     "t": 24825,
+     "d": 325
+    },
+    {
+     "w": "Valget",
+     "t": 25425,
+     "d": 300
+    },
+    {
+     "w": "foregaaer",
+     "t": 25725,
+     "d": 613
+    }
+   ],
+   "aWords": [
+    {
+     "w": "Valgret",
+     "t": 50,
+     "d": 450
+    },
+    {
+     "w": "til",
+     "t": 500,
+     "d": 88
+    },
+    {
+     "w": "Folkethinget",
+     "t": 588,
+     "d": 550
+    },
+    {
+     "w": "har",
+     "t": 1138,
+     "d": 113
+    },
+    {
+     "w": "enhver",
+     "t": 1250,
+     "d": 313
+    },
+    {
+     "w": "uberygtet",
+     "t": 1563,
+     "d": 463
+    },
+    {
+     "w": "Mand",
+     "t": 2025,
+     "d": 300
+    },
+    {
+     "w": "som",
+     "t": 2538,
+     "d": 213
+    },
+    {
+     "w": "har",
+     "t": 2750,
+     "d": 75
+    },
+    {
+     "w": "Indfødsret",
+     "t": 2825,
+     "d": 750
+    },
+    {
+     "w": "naar",
+     "t": 3713,
+     "d": 250
+    },
+    {
+     "w": "han",
+     "t": 3963,
+     "d": 88
+    },
+    {
+     "w": "har",
+     "t": 4050,
+     "d": 50
+    },
+    {
+     "w": "fyldt",
+     "t": 4100,
+     "d": 250
+    },
+    {
+     "w": "sit",
+     "t": 4350,
+     "d": 138
+    },
+    {
+     "w": "30te",
+     "t": 4488,
+     "d": 538
+    },
+    {
+     "w": "Aar",
+     "t": 5025,
+     "d": 325
+    },
+    {
+     "w": "medmindre",
+     "t": 5500,
+     "d": 438
+    },
+    {
+     "w": "han",
+     "t": 5938,
+     "d": 313
+    },
+    {
+     "w": "a",
+     "t": 6363,
+     "d": 350
+    },
+    {
+     "w": "uden",
+     "t": 6950,
+     "d": 213
+    },
+    {
+     "w": "at",
+     "t": 7163,
+     "d": 38
+    },
+    {
+     "w": "have",
+     "t": 7200,
+     "d": 100
+    },
+    {
+     "w": "egen",
+     "t": 7300,
+     "d": 250
+    },
+    {
+     "w": "Huusstand",
+     "t": 7550,
+     "d": 375
+    },
+    {
+     "w": "staaer",
+     "t": 7925,
+     "d": 200
+    },
+    {
+     "w": "i",
+     "t": 8125,
+     "d": 38
+    },
+    {
+     "w": "privat",
+     "t": 8163,
+     "d": 363
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 8525,
+     "d": 863
+    },
+    {
+     "w": "b",
+     "t": 9625,
+     "d": 350
+    },
+    {
+     "w": "nyder",
+     "t": 10225,
+     "d": 413
+    },
+    {
+     "w": "eller",
+     "t": 10638,
+     "d": 150
+    },
+    {
+     "w": "har",
+     "t": 10788,
+     "d": 63
+    },
+    {
+     "w": "nydt",
+     "t": 10850,
+     "d": 250
+    },
+    {
+     "w": "Understøttelse",
+     "t": 11100,
+     "d": 550
+    },
+    {
+     "w": "af",
+     "t": 11650,
+     "d": 38
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 11688,
+     "d": 738
+    },
+    {
+     "w": "som",
+     "t": 12650,
+     "d": 225
+    },
+    {
+     "w": "ikke",
+     "t": 12875,
+     "d": 213
+    },
+    {
+     "w": "er",
+     "t": 13088,
+     "d": 38
+    },
+    {
+     "w": "enten",
+     "t": 13125,
+     "d": 350
+    },
+    {
+     "w": "eftergiven",
+     "t": 13475,
+     "d": 525
+    },
+    {
+     "w": "eller",
+     "t": 14000,
+     "d": 150
+    },
+    {
+     "w": "tilbagebetalt",
+     "t": 14150,
+     "d": 825
+    },
+    {
+     "w": "c",
+     "t": 15325,
+     "d": 450
+    },
+    {
+     "w": "er",
+     "t": 16113,
+     "d": 25
+    },
+    {
+     "w": "ude",
+     "t": 16138,
+     "d": 238
+    },
+    {
+     "w": "af",
+     "t": 16375,
+     "d": 25
+    },
+    {
+     "w": "Raadigheden",
+     "t": 16400,
+     "d": 475
+    },
+    {
+     "w": "over",
+     "t": 16875,
+     "d": 175
+    },
+    {
+     "w": "sit",
+     "t": 17050,
+     "d": 188
+    },
+    {
+     "w": "Bo",
+     "t": 17238,
+     "d": 350
+    },
+    {
+     "w": "d",
+     "t": 17813,
+     "d": 363
+    },
+    {
+     "w": "ikke",
+     "t": 18500,
+     "d": 213
+    },
+    {
+     "w": "har",
+     "t": 18713,
+     "d": 100
+    },
+    {
+     "w": "havt",
+     "t": 18813,
+     "d": 225
+    },
+    {
+     "w": "fast",
+     "t": 19038,
+     "d": 200
+    },
+    {
+     "w": "Bopæl",
+     "t": 19238,
+     "d": 363
+    },
+    {
+     "w": "i",
+     "t": 19600,
+     "d": 113
+    },
+    {
+     "w": "eet",
+     "t": 19713,
+     "d": 238
+    },
+    {
+     "w": "Aar",
+     "t": 19950,
+     "d": 200
+    },
+    {
+     "w": "i",
+     "t": 20150,
+     "d": 50
+    },
+    {
+     "w": "den",
+     "t": 20200,
+     "d": 150
+    },
+    {
+     "w": "Valgkreds",
+     "t": 20350,
+     "d": 500
+    },
+    {
+     "w": "eller",
+     "t": 20850,
+     "d": 213
+    },
+    {
+     "w": "den",
+     "t": 21063,
+     "d": 138
+    },
+    {
+     "w": "Stad",
+     "t": 21200,
+     "d": 388
+    },
+    {
+     "w": "hvori",
+     "t": 21825,
+     "d": 413
+    },
+    {
+     "w": "han",
+     "t": 22238,
+     "d": 138
+    },
+    {
+     "w": "opholder",
+     "t": 22375,
+     "d": 375
+    },
+    {
+     "w": "sig",
+     "t": 22750,
+     "d": 150
+    },
+    {
+     "w": "paa",
+     "t": 22900,
+     "d": 100
+    },
+    {
+     "w": "den",
+     "t": 23000,
+     "d": 213
+    },
+    {
+     "w": "Tid",
+     "t": 23213,
+     "d": 375
+    },
+    {
+     "w": "Valget",
+     "t": 23888,
+     "d": 325
+    },
+    {
+     "w": "foregaaer",
+     "t": 24213,
+     "d": 638
+    }
+   ]
+  },
+  {
+   "id": "B3",
+   "source": "P35",
+   "part": 2,
+   "parts": 2,
+   "include": [
+    "active"
+   ],
+   "aKey": "b32b65a6a4b1051fff6edd77967791ef513b77526a95c72a0f3b0105ca962f3d",
+   "bKey": "7fe8fbdc413c120c22b8036115cddbb577e5a9627e5aba6b5a0e3418b851b882",
+   "piece": "Ordforklaringer: uberygtet = ikke straffet for noget vanærende · Indfødsret = ret som dansk statsborger · Huusstand = eget hjem · privat Tjenesteforhold = arbejde som tjenestefolk hos en anden · Fattigvæsenet = den offentlige hjælp til fattige · eftergiven = eftergivet: han behøvede ikke at betale hjælpen tilbage · ude af Raadigheden over sit Bo = må ikke selv styre sine penge og ejendele · Valgkreds = det område, man stemmer i · Stad = by.",
+   "text": "Ordforklaringer: uberygtet = ikke straffet for noget vanærende · Indfødsret = ret som dansk statsborger · Huusstand = eget hjem · privat Tjenesteforhold = arbejde som tjenestefolk hos en anden · Fattigvæsenet = den offentlige hjælp til fattige · eftergiven = eftergivet: han behøvede ikke at betale hjælpen tilbage · ude af Raadigheden over sit Bo = må ikke selv styre sine penge og ejendele · Valgkreds = det område, man stemmer i · Stad = by.",
+   "fragment": "Ordforklaringer:<break time=\"300ms\"/> uberygtet <break time=\"300ms\"/> ikke straffet for noget vanærende <break time=\"450ms\"/> Indfødsret <break time=\"300ms\"/> ret som dansk statsborger <break time=\"450ms\"/> Huusstand <break time=\"300ms\"/> eget hjem <break time=\"450ms\"/> privat Tjenesteforhold <break time=\"300ms\"/> arbejde som tjenestefolk hos en anden <break time=\"450ms\"/> Fattigvæsenet <break time=\"300ms\"/> den offentlige hjælp til fattige <break time=\"450ms\"/> eftergiven <break time=\"300ms\"/> eftergivet: han behøvede ikke at betale hjælpen tilbage <break time=\"450ms\"/> ude af Raadigheden over sit Bo <break time=\"300ms\"/> må ikke selv styre sine penge og ejendele <break time=\"450ms\"/> Valgkreds <break time=\"300ms\"/> det område, man stemmer i <break time=\"450ms\"/> Stad <break time=\"300ms\"/> by.",
+   "azureWords": [
+    {
+     "w": "Ordforklaringer",
+     "t": 50,
+     "d": 1013
+    },
+    {
+     "w": "uberygtet",
+     "t": 1588,
+     "d": 813
+    },
+    {
+     "w": "ikke",
+     "t": 2863,
+     "d": 288
+    },
+    {
+     "w": "straffet",
+     "t": 3150,
+     "d": 463
+    },
+    {
+     "w": "for",
+     "t": 3613,
+     "d": 125
+    },
+    {
+     "w": "noget",
+     "t": 3738,
+     "d": 225
+    },
+    {
+     "w": "vanærende",
+     "t": 3963,
+     "d": 550
+    },
+    {
+     "w": "Indfødsret",
+     "t": 5150,
+     "d": 925
+    },
+    {
+     "w": "ret",
+     "t": 6538,
+     "d": 300
+    },
+    {
+     "w": "som",
+     "t": 6838,
+     "d": 175
+    },
+    {
+     "w": "dansk",
+     "t": 7013,
+     "d": 313
+    },
+    {
+     "w": "statsborger",
+     "t": 7325,
+     "d": 750
+    },
+    {
+     "w": "Huusstand",
+     "t": 8713,
+     "d": 700
+    },
+    {
+     "w": "eget",
+     "t": 9900,
+     "d": 388
+    },
+    {
+     "w": "hjem",
+     "t": 10288,
+     "d": 425
+    },
+    {
+     "w": "privat",
+     "t": 11350,
+     "d": 525
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 11875,
+     "d": 988
+    },
+    {
+     "w": "arbejde",
+     "t": 13350,
+     "d": 525
+    },
+    {
+     "w": "som",
+     "t": 13875,
+     "d": 175
+    },
+    {
+     "w": "tjenestefolk",
+     "t": 14050,
+     "d": 738
+    },
+    {
+     "w": "hos",
+     "t": 14788,
+     "d": 213
+    },
+    {
+     "w": "en",
+     "t": 15000,
+     "d": 113
+    },
+    {
+     "w": "anden",
+     "t": 15113,
+     "d": 463
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 16175,
+     "d": 888
+    },
+    {
+     "w": "den",
+     "t": 17538,
+     "d": 338
+    },
+    {
+     "w": "offentlige",
+     "t": 17875,
+     "d": 413
+    },
+    {
+     "w": "hjælp",
+     "t": 18288,
+     "d": 275
+    },
+    {
+     "w": "til",
+     "t": 18563,
+     "d": 100
+    },
+    {
+     "w": "fattige",
+     "t": 18663,
+     "d": 513
+    },
+    {
+     "w": "eftergiven",
+     "t": 19813,
+     "d": 788
+    },
+    {
+     "w": "eftergivet",
+     "t": 21063,
+     "d": 763
+    },
+    {
+     "w": "han",
+     "t": 21938,
+     "d": 163
+    },
+    {
+     "w": "behøvede",
+     "t": 22100,
+     "d": 375
+    },
+    {
+     "w": "ikke",
+     "t": 22475,
+     "d": 238
+    },
+    {
+     "w": "at",
+     "t": 22713,
+     "d": 25
+    },
+    {
+     "w": "betale",
+     "t": 22738,
+     "d": 388
+    },
+    {
+     "w": "hjælpen",
+     "t": 23125,
+     "d": 325
+    },
+    {
+     "w": "tilbage",
+     "t": 23450,
+     "d": 550
+    },
+    {
+     "w": "ude",
+     "t": 24638,
+     "d": 325
+    },
+    {
+     "w": "af",
+     "t": 24963,
+     "d": 88
+    },
+    {
+     "w": "Raadigheden",
+     "t": 25050,
+     "d": 600
+    },
+    {
+     "w": "over",
+     "t": 25650,
+     "d": 213
+    },
+    {
+     "w": "sit",
+     "t": 25863,
+     "d": 175
+    },
+    {
+     "w": "Bo",
+     "t": 26038,
+     "d": 413
+    },
+    {
+     "w": "må",
+     "t": 26925,
+     "d": 213
+    },
+    {
+     "w": "ikke",
+     "t": 27138,
+     "d": 213
+    },
+    {
+     "w": "selv",
+     "t": 27350,
+     "d": 225
+    },
+    {
+     "w": "styre",
+     "t": 27575,
+     "d": 325
+    },
+    {
+     "w": "sine",
+     "t": 27900,
+     "d": 225
+    },
+    {
+     "w": "penge",
+     "t": 28125,
+     "d": 400
+    },
+    {
+     "w": "og",
+     "t": 28525,
+     "d": 88
+    },
+    {
+     "w": "ejendele",
+     "t": 28613,
+     "d": 638
+    },
+    {
+     "w": "Valgkreds",
+     "t": 29888,
+     "d": 925
+    },
+    {
+     "w": "det",
+     "t": 31113,
+     "d": 200
+    },
+    {
+     "w": "område",
+     "t": 31313,
+     "d": 688
+    },
+    {
+     "w": "man",
+     "t": 32238,
+     "d": 163
+    },
+    {
+     "w": "stemmer",
+     "t": 32400,
+     "d": 388
+    },
+    {
+     "w": "i",
+     "t": 32788,
+     "d": 250
+    },
+    {
+     "w": "Stad",
+     "t": 33663,
+     "d": 638
+    },
+    {
+     "w": "by",
+     "t": 34775,
+     "d": 513
+    }
+   ],
+   "words": [
+    {
+     "w": "Ordforklaringer",
+     "t": 50,
+     "d": 1013
+    },
+    {
+     "w": "uberygtet",
+     "t": 1588,
+     "d": 813
+    },
+    {
+     "w": "ikke",
+     "t": 2863,
+     "d": 288
+    },
+    {
+     "w": "straffet",
+     "t": 3150,
+     "d": 463
+    },
+    {
+     "w": "for",
+     "t": 3613,
+     "d": 125
+    },
+    {
+     "w": "noget",
+     "t": 3738,
+     "d": 225
+    },
+    {
+     "w": "vanærende",
+     "t": 3963,
+     "d": 550
+    },
+    {
+     "w": "Indfødsret",
+     "t": 5150,
+     "d": 925
+    },
+    {
+     "w": "ret",
+     "t": 6538,
+     "d": 300
+    },
+    {
+     "w": "som",
+     "t": 6838,
+     "d": 175
+    },
+    {
+     "w": "dansk",
+     "t": 7013,
+     "d": 313
+    },
+    {
+     "w": "statsborger",
+     "t": 7325,
+     "d": 750
+    },
+    {
+     "w": "Huusstand",
+     "t": 8713,
+     "d": 700
+    },
+    {
+     "w": "eget",
+     "t": 9900,
+     "d": 388
+    },
+    {
+     "w": "hjem",
+     "t": 10288,
+     "d": 425
+    },
+    {
+     "w": "privat",
+     "t": 11350,
+     "d": 525
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 11875,
+     "d": 988
+    },
+    {
+     "w": "arbejde",
+     "t": 13350,
+     "d": 525
+    },
+    {
+     "w": "som",
+     "t": 13875,
+     "d": 175
+    },
+    {
+     "w": "tjenestefolk",
+     "t": 14050,
+     "d": 738
+    },
+    {
+     "w": "hos",
+     "t": 14788,
+     "d": 213
+    },
+    {
+     "w": "en",
+     "t": 15000,
+     "d": 113
+    },
+    {
+     "w": "anden",
+     "t": 15113,
+     "d": 463
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 16175,
+     "d": 888
+    },
+    {
+     "w": "den",
+     "t": 17538,
+     "d": 338
+    },
+    {
+     "w": "offentlige",
+     "t": 17875,
+     "d": 413
+    },
+    {
+     "w": "hjælp",
+     "t": 18288,
+     "d": 275
+    },
+    {
+     "w": "til",
+     "t": 18563,
+     "d": 100
+    },
+    {
+     "w": "fattige",
+     "t": 18663,
+     "d": 513
+    },
+    {
+     "w": "eftergiven",
+     "t": 19813,
+     "d": 788
+    },
+    {
+     "w": "eftergivet",
+     "t": 21063,
+     "d": 763
+    },
+    {
+     "w": "han",
+     "t": 21938,
+     "d": 163
+    },
+    {
+     "w": "behøvede",
+     "t": 22100,
+     "d": 375
+    },
+    {
+     "w": "ikke",
+     "t": 22475,
+     "d": 238
+    },
+    {
+     "w": "at",
+     "t": 22713,
+     "d": 25
+    },
+    {
+     "w": "betale",
+     "t": 22738,
+     "d": 388
+    },
+    {
+     "w": "hjælpen",
+     "t": 23125,
+     "d": 325
+    },
+    {
+     "w": "tilbage",
+     "t": 23450,
+     "d": 550
+    },
+    {
+     "w": "ude",
+     "t": 24638,
+     "d": 325
+    },
+    {
+     "w": "af",
+     "t": 24963,
+     "d": 88
+    },
+    {
+     "w": "Raadigheden",
+     "t": 25050,
+     "d": 600
+    },
+    {
+     "w": "over",
+     "t": 25650,
+     "d": 213
+    },
+    {
+     "w": "sit",
+     "t": 25863,
+     "d": 175
+    },
+    {
+     "w": "Bo",
+     "t": 26038,
+     "d": 413
+    },
+    {
+     "w": "må",
+     "t": 26925,
+     "d": 213
+    },
+    {
+     "w": "ikke",
+     "t": 27138,
+     "d": 213
+    },
+    {
+     "w": "selv",
+     "t": 27350,
+     "d": 225
+    },
+    {
+     "w": "styre",
+     "t": 27575,
+     "d": 325
+    },
+    {
+     "w": "sine",
+     "t": 27900,
+     "d": 225
+    },
+    {
+     "w": "penge",
+     "t": 28125,
+     "d": 400
+    },
+    {
+     "w": "og",
+     "t": 28525,
+     "d": 88
+    },
+    {
+     "w": "ejendele",
+     "t": 28613,
+     "d": 638
+    },
+    {
+     "w": "Valgkreds",
+     "t": 29888,
+     "d": 925
+    },
+    {
+     "w": "det",
+     "t": 31113,
+     "d": 200
+    },
+    {
+     "w": "område",
+     "t": 31313,
+     "d": 688
+    },
+    {
+     "w": "man",
+     "t": 32238,
+     "d": 163
+    },
+    {
+     "w": "stemmer",
+     "t": 32400,
+     "d": 388
+    },
+    {
+     "w": "i",
+     "t": 32788,
+     "d": 250
+    },
+    {
+     "w": "Stad",
+     "t": 33663,
+     "d": 638
+    },
+    {
+     "w": "by",
+     "t": 34775,
+     "d": 513
+    }
+   ],
+   "aWords": [
+    {
+     "w": "Ordforklaringer",
+     "t": 50,
+     "d": 963
+    },
+    {
+     "w": "uberygtet",
+     "t": 1163,
+     "d": 588
+    },
+    {
+     "w": "=",
+     "t": 1750,
+     "d": 350
+    },
+    {
+     "w": "ikke",
+     "t": 2100,
+     "d": 213
+    },
+    {
+     "w": "straffet",
+     "t": 2313,
+     "d": 375
+    },
+    {
+     "w": "for",
+     "t": 2688,
+     "d": 100
+    },
+    {
+     "w": "noget",
+     "t": 2788,
+     "d": 175
+    },
+    {
+     "w": "vanærende",
+     "t": 2963,
+     "d": 400
+    },
+    {
+     "w": "Indfødsret",
+     "t": 3425,
+     "d": 688
+    },
+    {
+     "w": "=",
+     "t": 4113,
+     "d": 325
+    },
+    {
+     "w": "ret",
+     "t": 4438,
+     "d": 250
+    },
+    {
+     "w": "som",
+     "t": 4688,
+     "d": 150
+    },
+    {
+     "w": "dansk",
+     "t": 4838,
+     "d": 263
+    },
+    {
+     "w": "statsborger",
+     "t": 5100,
+     "d": 663
+    },
+    {
+     "w": "Huusstand",
+     "t": 5763,
+     "d": 400
+    },
+    {
+     "w": "=",
+     "t": 6163,
+     "d": 388
+    },
+    {
+     "w": "eget",
+     "t": 6550,
+     "d": 238
+    },
+    {
+     "w": "hjem",
+     "t": 6788,
+     "d": 275
+    },
+    {
+     "w": "privat",
+     "t": 7063,
+     "d": 375
+    },
+    {
+     "w": "Tjenesteforhold",
+     "t": 7438,
+     "d": 750
+    },
+    {
+     "w": "=",
+     "t": 8188,
+     "d": 338
+    },
+    {
+     "w": "arbejde",
+     "t": 8525,
+     "d": 488
+    },
+    {
+     "w": "som",
+     "t": 9013,
+     "d": 150
+    },
+    {
+     "w": "tjenestefolk",
+     "t": 9163,
+     "d": 650
+    },
+    {
+     "w": "hos",
+     "t": 9813,
+     "d": 350
+    },
+    {
+     "w": "en",
+     "t": 10163,
+     "d": 113
+    },
+    {
+     "w": "anden",
+     "t": 10275,
+     "d": 213
+    },
+    {
+     "w": "Fattigvæsenet",
+     "t": 10525,
+     "d": 613
+    },
+    {
+     "w": "=",
+     "t": 11138,
+     "d": 375
+    },
+    {
+     "w": "den",
+     "t": 11513,
+     "d": 175
+    },
+    {
+     "w": "offentlige",
+     "t": 11688,
+     "d": 375
+    },
+    {
+     "w": "hjælp",
+     "t": 12063,
+     "d": 250
+    },
+    {
+     "w": "til",
+     "t": 12313,
+     "d": 100
+    },
+    {
+     "w": "fattige",
+     "t": 12413,
+     "d": 388
+    },
+    {
+     "w": "eftergiven",
+     "t": 12838,
+     "d": 538
+    },
+    {
+     "w": "=",
+     "t": 13375,
+     "d": 325
+    },
+    {
+     "w": "eftergivet",
+     "t": 13700,
+     "d": 725
+    },
+    {
+     "w": "han",
+     "t": 14550,
+     "d": 363
+    },
+    {
+     "w": "behøvede",
+     "t": 14913,
+     "d": 363
+    },
+    {
+     "w": "ikke",
+     "t": 15275,
+     "d": 213
+    },
+    {
+     "w": "at",
+     "t": 15488,
+     "d": 25
+    },
+    {
+     "w": "betale",
+     "t": 15513,
+     "d": 375
+    },
+    {
+     "w": "hjælpen",
+     "t": 15888,
+     "d": 313
+    },
+    {
+     "w": "tilbage",
+     "t": 16200,
+     "d": 513
+    },
+    {
+     "w": "ude",
+     "t": 16850,
+     "d": 263
+    },
+    {
+     "w": "af",
+     "t": 17113,
+     "d": 50
+    },
+    {
+     "w": "Raadigheden",
+     "t": 17163,
+     "d": 550
+    },
+    {
+     "w": "over",
+     "t": 17713,
+     "d": 213
+    },
+    {
+     "w": "sit",
+     "t": 17925,
+     "d": 175
+    },
+    {
+     "w": "Bo = må ",
+     "t": 18100,
+     "d": 1588
+    },
+    {
+     "w": "ikke",
+     "t": 19688,
+     "d": 213
+    },
+    {
+     "w": "selv",
+     "t": 19900,
+     "d": 213
+    },
+    {
+     "w": "styre",
+     "t": 20113,
+     "d": 288
+    },
+    {
+     "w": "sine",
+     "t": 20400,
+     "d": 213
+    },
+    {
+     "w": "penge",
+     "t": 20613,
+     "d": 325
+    },
+    {
+     "w": "og",
+     "t": 20938,
+     "d": 38
+    },
+    {
+     "w": "ejendele",
+     "t": 20975,
+     "d": 513
+    },
+    {
+     "w": "Valgkreds",
+     "t": 21500,
+     "d": 438
+    },
+    {
+     "w": "=",
+     "t": 21938,
+     "d": 350
+    },
+    {
+     "w": "det",
+     "t": 22288,
+     "d": 75
+    },
+    {
+     "w": "område",
+     "t": 22363,
+     "d": 638
+    },
+    {
+     "w": "man",
+     "t": 23275,
+     "d": 163
+    },
+    {
+     "w": "stemmer",
+     "t": 23438,
+     "d": 350
+    },
+    {
+     "w": "i",
+     "t": 23788,
+     "d": 88
+    },
+    {
+     "w": "Stad",
+     "t": 23913,
+     "d": 325
+    },
+    {
+     "w": "=",
+     "t": 24238,
+     "d": 313
+    },
+    {
+     "w": "by",
+     "t": 24550,
+     "d": 413
+    }
+   ]
+  },
+  {
+   "id": "B4",
+   "source": "P2",
+   "part": 1,
+   "parts": 1,
+   "include": [
+    "active",
+    "experiment"
+   ],
+   "aKey": "0ad82fd917507ebc8bd462ad4ecd343b24e495a6ee656361a6261f8a0e7bbd39",
+   "bKey": "6c85f0bc3f4a1c3da1e2fb9a2d50f75d9cb425504d73bdf7cdb6ea3cc5b5506d",
+   "piece": "§ 2: Den lovgivende magt er hos kongen og Rigsdagen i forening. Den udøvende magt er hos kongen. Den dømmende magt er hos domstolene.\n\nOrdforklaringer: lovgivende = som vedtager lovene · udøvende = som sørger for, at lovene bliver ført ud i livet · dømmende = som dømmer efter lovene · i forening = sammen · domstolene = rettens dommere.",
+   "text": "§ 2: Den lovgivende magt er hos kongen og Rigsdagen i forening. Den udøvende magt er hos kongen. Den dømmende magt er hos domstolene. Ordforklaringer: lovgivende = som vedtager lovene · udøvende = som sørger for, at lovene bliver ført ud i livet · dømmende = som dømmer efter lovene · i forening = sammen · domstolene = rettens dommere.",
+   "fragment": "§ 2: Den lovgivende magt er hos kongen og Rigsdagen i forening.<break time=\"400ms\"/> Den udøvende magt er hos kongen.<break time=\"400ms\"/> Den dømmende magt er hos domstolene.<break time=\"400ms\"/> Ordforklaringer:<break time=\"300ms\"/> lovgivende <break time=\"300ms\"/> som vedtager lovene <break time=\"450ms\"/> udøvende <break time=\"300ms\"/> som sørger for, at lovene bliver ført ud i livet <break time=\"450ms\"/> dømmende <break time=\"300ms\"/> som dømmer efter lovene <break time=\"450ms\"/> i forening <break time=\"300ms\"/> sammen <break time=\"450ms\"/> domstolene <break time=\"300ms\"/> rettens dommere.",
+   "azureWords": [
+    {
+     "w": "§",
+     "t": 50,
+     "d": 525
+    },
+    {
+     "w": "2",
+     "t": 575,
+     "d": 425
+    },
+    {
+     "w": "Den",
+     "t": 1138,
+     "d": 225
+    },
+    {
+     "w": "lovgivende",
+     "t": 1363,
+     "d": 425
+    },
+    {
+     "w": "magt",
+     "t": 1788,
+     "d": 275
+    },
+    {
+     "w": "er",
+     "t": 2063,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 2113,
+     "d": 150
+    },
+    {
+     "w": "kongen",
+     "t": 2263,
+     "d": 338
+    },
+    {
+     "w": "og",
+     "t": 2600,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 2663,
+     "d": 475
+    },
+    {
+     "w": "i",
+     "t": 3138,
+     "d": 50
+    },
+    {
+     "w": "forening",
+     "t": 3188,
+     "d": 575
+    },
+    {
+     "w": "Den",
+     "t": 5088,
+     "d": 263
+    },
+    {
+     "w": "udøvende",
+     "t": 5350,
+     "d": 475
+    },
+    {
+     "w": "magt",
+     "t": 5825,
+     "d": 325
+    },
+    {
+     "w": "er",
+     "t": 6150,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 6200,
+     "d": 163
+    },
+    {
+     "w": "kongen",
+     "t": 6363,
+     "d": 513
+    },
+    {
+     "w": "Den",
+     "t": 8138,
+     "d": 238
+    },
+    {
+     "w": "dømmende",
+     "t": 8375,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 8688,
+     "d": 313
+    },
+    {
+     "w": "er",
+     "t": 9000,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 9050,
+     "d": 163
+    },
+    {
+     "w": "domstolene",
+     "t": 9213,
+     "d": 675
+    },
+    {
+     "w": "Ordforklaringer",
+     "t": 11225,
+     "d": 1000
+    },
+    {
+     "w": "lovgivende",
+     "t": 12750,
+     "d": 825
+    },
+    {
+     "w": "som",
+     "t": 14063,
+     "d": 275
+    },
+    {
+     "w": "vedtager",
+     "t": 14338,
+     "d": 450
+    },
+    {
+     "w": "lovene",
+     "t": 14788,
+     "d": 488
+    },
+    {
+     "w": "udøvende",
+     "t": 15913,
+     "d": 763
+    },
+    {
+     "w": "som",
+     "t": 17163,
+     "d": 263
+    },
+    {
+     "w": "sørger",
+     "t": 17425,
+     "d": 313
+    },
+    {
+     "w": "for",
+     "t": 17738,
+     "d": 338
+    },
+    {
+     "w": "at",
+     "t": 18413,
+     "d": 100
+    },
+    {
+     "w": "lovene",
+     "t": 18513,
+     "d": 375
+    },
+    {
+     "w": "bliver",
+     "t": 18888,
+     "d": 125
+    },
+    {
+     "w": "ført",
+     "t": 19013,
+     "d": 313
+    },
+    {
+     "w": "ud",
+     "t": 19325,
+     "d": 188
+    },
+    {
+     "w": "i",
+     "t": 19513,
+     "d": 75
+    },
+    {
+     "w": "livet",
+     "t": 19588,
+     "d": 425
+    },
+    {
+     "w": "dømmende",
+     "t": 20638,
+     "d": 513
+    },
+    {
+     "w": "som",
+     "t": 21625,
+     "d": 300
+    },
+    {
+     "w": "dømmer",
+     "t": 21925,
+     "d": 338
+    },
+    {
+     "w": "efter",
+     "t": 22263,
+     "d": 250
+    },
+    {
+     "w": "lovene",
+     "t": 22513,
+     "d": 500
+    },
+    {
+     "w": "i",
+     "t": 23650,
+     "d": 125
+    },
+    {
+     "w": "forening",
+     "t": 23775,
+     "d": 638
+    },
+    {
+     "w": "sammen",
+     "t": 24875,
+     "d": 663
+    },
+    {
+     "w": "domstolene",
+     "t": 25988,
+     "d": 838
+    },
+    {
+     "w": "rettens",
+     "t": 27313,
+     "d": 513
+    },
+    {
+     "w": "dommere",
+     "t": 27825,
+     "d": 538
+    }
+   ],
+   "words": [
+    {
+     "w": "§",
+     "t": 50,
+     "d": 525
+    },
+    {
+     "w": "2",
+     "t": 575,
+     "d": 425
+    },
+    {
+     "w": "Den",
+     "t": 1138,
+     "d": 225
+    },
+    {
+     "w": "lovgivende",
+     "t": 1363,
+     "d": 425
+    },
+    {
+     "w": "magt",
+     "t": 1788,
+     "d": 275
+    },
+    {
+     "w": "er",
+     "t": 2063,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 2113,
+     "d": 150
+    },
+    {
+     "w": "kongen",
+     "t": 2263,
+     "d": 338
+    },
+    {
+     "w": "og",
+     "t": 2600,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 2663,
+     "d": 475
+    },
+    {
+     "w": "i",
+     "t": 3138,
+     "d": 50
+    },
+    {
+     "w": "forening",
+     "t": 3188,
+     "d": 575
+    },
+    {
+     "w": "Den",
+     "t": 5088,
+     "d": 263
+    },
+    {
+     "w": "udøvende",
+     "t": 5350,
+     "d": 475
+    },
+    {
+     "w": "magt",
+     "t": 5825,
+     "d": 325
+    },
+    {
+     "w": "er",
+     "t": 6150,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 6200,
+     "d": 163
+    },
+    {
+     "w": "kongen",
+     "t": 6363,
+     "d": 513
+    },
+    {
+     "w": "Den",
+     "t": 8138,
+     "d": 238
+    },
+    {
+     "w": "dømmende",
+     "t": 8375,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 8688,
+     "d": 313
+    },
+    {
+     "w": "er",
+     "t": 9000,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 9050,
+     "d": 163
+    },
+    {
+     "w": "domstolene",
+     "t": 9213,
+     "d": 675
+    },
+    {
+     "w": "Ordforklaringer",
+     "t": 11225,
+     "d": 1000
+    },
+    {
+     "w": "lovgivende",
+     "t": 12750,
+     "d": 825
+    },
+    {
+     "w": "som",
+     "t": 14063,
+     "d": 275
+    },
+    {
+     "w": "vedtager",
+     "t": 14338,
+     "d": 450
+    },
+    {
+     "w": "lovene",
+     "t": 14788,
+     "d": 488
+    },
+    {
+     "w": "udøvende",
+     "t": 15913,
+     "d": 763
+    },
+    {
+     "w": "som",
+     "t": 17163,
+     "d": 263
+    },
+    {
+     "w": "sørger",
+     "t": 17425,
+     "d": 313
+    },
+    {
+     "w": "for",
+     "t": 17738,
+     "d": 338
+    },
+    {
+     "w": "at",
+     "t": 18413,
+     "d": 100
+    },
+    {
+     "w": "lovene",
+     "t": 18513,
+     "d": 375
+    },
+    {
+     "w": "bliver",
+     "t": 18888,
+     "d": 125
+    },
+    {
+     "w": "ført",
+     "t": 19013,
+     "d": 313
+    },
+    {
+     "w": "ud",
+     "t": 19325,
+     "d": 188
+    },
+    {
+     "w": "i",
+     "t": 19513,
+     "d": 75
+    },
+    {
+     "w": "livet",
+     "t": 19588,
+     "d": 425
+    },
+    {
+     "w": "dømmende",
+     "t": 20638,
+     "d": 513
+    },
+    {
+     "w": "som",
+     "t": 21625,
+     "d": 300
+    },
+    {
+     "w": "dømmer",
+     "t": 21925,
+     "d": 338
+    },
+    {
+     "w": "efter",
+     "t": 22263,
+     "d": 250
+    },
+    {
+     "w": "lovene",
+     "t": 22513,
+     "d": 500
+    },
+    {
+     "w": "i",
+     "t": 23650,
+     "d": 125
+    },
+    {
+     "w": "forening",
+     "t": 23775,
+     "d": 638
+    },
+    {
+     "w": "sammen",
+     "t": 24875,
+     "d": 663
+    },
+    {
+     "w": "domstolene",
+     "t": 25988,
+     "d": 838
+    },
+    {
+     "w": "rettens",
+     "t": 27313,
+     "d": 513
+    },
+    {
+     "w": "dommere",
+     "t": 27825,
+     "d": 538
+    }
+   ],
+   "aWords": [
+    {
+     "w": "§",
+     "t": 50,
+     "d": 525
+    },
+    {
+     "w": "2",
+     "t": 575,
+     "d": 425
+    },
+    {
+     "w": "Den",
+     "t": 1138,
+     "d": 225
+    },
+    {
+     "w": "lovgivende",
+     "t": 1363,
+     "d": 425
+    },
+    {
+     "w": "magt",
+     "t": 1788,
+     "d": 275
+    },
+    {
+     "w": "er",
+     "t": 2063,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 2113,
+     "d": 150
+    },
+    {
+     "w": "kongen",
+     "t": 2263,
+     "d": 338
+    },
+    {
+     "w": "og",
+     "t": 2600,
+     "d": 63
+    },
+    {
+     "w": "Rigsdagen",
+     "t": 2663,
+     "d": 475
+    },
+    {
+     "w": "i",
+     "t": 3138,
+     "d": 50
+    },
+    {
+     "w": "forening",
+     "t": 3188,
+     "d": 575
+    },
+    {
+     "w": "Den",
+     "t": 4688,
+     "d": 263
+    },
+    {
+     "w": "udøvende",
+     "t": 4950,
+     "d": 475
+    },
+    {
+     "w": "magt",
+     "t": 5425,
+     "d": 325
+    },
+    {
+     "w": "er",
+     "t": 5750,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 5800,
+     "d": 163
+    },
+    {
+     "w": "kongen",
+     "t": 5963,
+     "d": 500
+    },
+    {
+     "w": "Den",
+     "t": 7325,
+     "d": 238
+    },
+    {
+     "w": "dømmende",
+     "t": 7563,
+     "d": 313
+    },
+    {
+     "w": "magt",
+     "t": 7875,
+     "d": 313
+    },
+    {
+     "w": "er",
+     "t": 8188,
+     "d": 50
+    },
+    {
+     "w": "hos",
+     "t": 8238,
+     "d": 163
+    },
+    {
+     "w": "domstolene",
+     "t": 8400,
+     "d": 663
+    },
+    {
+     "w": "Ordforklaringer",
+     "t": 10000,
+     "d": 938
+    },
+    {
+     "w": "lovgivende",
+     "t": 11063,
+     "d": 563
+    },
+    {
+     "w": "=",
+     "t": 11625,
+     "d": 388
+    },
+    {
+     "w": "som",
+     "t": 12013,
+     "d": 175
+    },
+    {
+     "w": "vedtager",
+     "t": 12188,
+     "d": 363
+    },
+    {
+     "w": "lovene",
+     "t": 12550,
+     "d": 325
+    },
+    {
+     "w": "udøvende",
+     "t": 12875,
+     "d": 500
+    },
+    {
+     "w": "=",
+     "t": 13375,
+     "d": 363
+    },
+    {
+     "w": "som",
+     "t": 13738,
+     "d": 163
+    },
+    {
+     "w": "sørger",
+     "t": 13900,
+     "d": 288
+    },
+    {
+     "w": "for",
+     "t": 14188,
+     "d": 338
+    },
+    {
+     "w": "at",
+     "t": 14950,
+     "d": 113
+    },
+    {
+     "w": "lovene",
+     "t": 15063,
+     "d": 313
+    },
+    {
+     "w": "bliver",
+     "t": 15375,
+     "d": 113
+    },
+    {
+     "w": "ført",
+     "t": 15488,
+     "d": 250
+    },
+    {
+     "w": "ud",
+     "t": 15738,
+     "d": 175
+    },
+    {
+     "w": "i",
+     "t": 15913,
+     "d": 63
+    },
+    {
+     "w": "livet",
+     "t": 15975,
+     "d": 200
+    },
+    {
+     "w": "dømmende",
+     "t": 16213,
+     "d": 325
+    },
+    {
+     "w": "=",
+     "t": 16538,
+     "d": 375
+    },
+    {
+     "w": "som",
+     "t": 16913,
+     "d": 175
+    },
+    {
+     "w": "dømmer",
+     "t": 17088,
+     "d": 338
+    },
+    {
+     "w": "efter",
+     "t": 17425,
+     "d": 213
+    },
+    {
+     "w": "lovene",
+     "t": 17638,
+     "d": 325
+    },
+    {
+     "w": "i",
+     "t": 18125,
+     "d": 50
+    },
+    {
+     "w": "forening",
+     "t": 18175,
+     "d": 413
+    },
+    {
+     "w": "=",
+     "t": 18588,
+     "d": 400
+    },
+    {
+     "w": "sammen",
+     "t": 18988,
+     "d": 338
+    },
+    {
+     "w": "domstolene",
+     "t": 19363,
+     "d": 588
+    },
+    {
+     "w": "=",
+     "t": 19950,
+     "d": 363
+    },
+    {
+     "w": "rettens",
+     "t": 20313,
+     "d": 363
+    },
+    {
+     "w": "dommere",
+     "t": 20675,
+     "d": 488
+    }
+   ]
+  },
+  {
+   "id": "B5",
+   "source": "S1",
+   "part": 1,
+   "parts": 1,
+   "include": [
+    "active",
+    "trial",
+    "experiment"
+   ],
+   "aKey": "163b0d44d858983855fd1c58eb66dc5bd8227dce5a10bd36e9260347a22b1cee",
+   "bKey": "d90e042d9324fac6f4371715d19e6baa5d86613b59fd18456f5f58e3860fc065",
+   "piece": "Lodret tidslinje fra 1660 til 1849. En rød bjælke mærket 'Enevælde' går fra 1660 til 1849. En grøn bjælke mærket 'Mod folkestyre' begynder i 1849. 1660: enevælden indføres, og kongen får al magt. 1788: stavnsbåndets ophævelse begynder. 5. juni 1849: Grundloven underskrives – på vej mod folkestyre.",
+   "text": "Lodret tidslinje fra 1660 til 1849. En rød bjælke mærket 'Enevælde' går fra 1660 til 1849. En grøn bjælke mærket 'Mod folkestyre' begynder i 1849. 1660: enevælden indføres, og kongen får al magt. 1788: stavnsbåndets ophævelse begynder. 5. juni 1849: Grundloven underskrives – på vej mod folkestyre.",
+   "fragment": "Lodret tidslinje fra 1660 til 1849.<break time=\"400ms\"/> En rød bjælke mærket &apos;Enevælde&apos; går fra 1660 til 1849.<break time=\"400ms\"/> En grøn bjælke mærket &apos;Mod folkestyre&apos; begynder i 1849.<break time=\"400ms\"/> 1660: enevælden indføres, og kongen får al magt.<break time=\"400ms\"/> 1788: <phoneme alphabet=\"ipa\" ph=\"ˈsdɑwʔns.bɒnʔəðs\">stavnsbåndets</phoneme> ophævelse begynder.<break time=\"400ms\"/> 5. juni 1849: Grundloven underskrives <break time=\"250ms\"/> på vej mod folkestyre.",
+   "azureWords": [
+    {
+     "w": "Lodret",
+     "t": 50,
+     "d": 488
+    },
+    {
+     "w": "tidslinje",
+     "t": 538,
+     "d": 525
+    },
+    {
+     "w": "fra 1660",
+     "t": 1063,
+     "d": 1213
+    },
+    {
+     "w": "til 1849",
+     "t": 2275,
+     "d": 1300
+    },
+    {
+     "w": "En",
+     "t": 4913,
+     "d": 225
+    },
+    {
+     "w": "rød",
+     "t": 5138,
+     "d": 250
+    },
+    {
+     "w": "bjælke",
+     "t": 5388,
+     "d": 300
+    },
+    {
+     "w": "mærket",
+     "t": 5688,
+     "d": 475
+    },
+    {
+     "w": "Enevælde",
+     "t": 6350,
+     "d": 663
+    },
+    {
+     "w": "går",
+     "t": 7238,
+     "d": 288
+    },
+    {
+     "w": "fra 1660",
+     "t": 7525,
+     "d": 1175
+    },
+    {
+     "w": "til 1849",
+     "t": 8700,
+     "d": 1250
+    },
+    {
+     "w": "En",
+     "t": 11275,
+     "d": 225
+    },
+    {
+     "w": "grøn",
+     "t": 11500,
+     "d": 288
+    },
+    {
+     "w": "bjælke",
+     "t": 11788,
+     "d": 313
+    },
+    {
+     "w": "mærket",
+     "t": 12100,
+     "d": 488
+    },
+    {
+     "w": "Mod",
+     "t": 12700,
+     "d": 163
+    },
+    {
+     "w": "folkestyre",
+     "t": 12863,
+     "d": 825
+    },
+    {
+     "w": "begynder",
+     "t": 13900,
+     "d": 488
+    },
+    {
+     "w": "i 1849",
+     "t": 14388,
+     "d": 1263
+    },
+    {
+     "w": "1660",
+     "t": 16975,
+     "d": 1488
+    },
+    {
+     "w": "enevælden",
+     "t": 18600,
+     "d": 500
+    },
+    {
+     "w": "indføres",
+     "t": 19100,
+     "d": 663
+    },
+    {
+     "w": "og",
+     "t": 20038,
+     "d": 113
+    },
+    {
+     "w": "kongen",
+     "t": 20150,
+     "d": 350
+    },
+    {
+     "w": "får",
+     "t": 20500,
+     "d": 138
+    },
+    {
+     "w": "al",
+     "t": 20638,
+     "d": 200
+    },
+    {
+     "w": "magt",
+     "t": 20838,
+     "d": 425
+    },
+    {
+     "w": "1788",
+     "t": 22525,
+     "d": 1775
+    },
+    {
+     "w": "stavnsbåndets",
+     "t": 24450,
+     "d": 775
+    },
+    {
+     "w": "ophævelse",
+     "t": 25225,
+     "d": 488
+    },
+    {
+     "w": "begynder",
+     "t": 25713,
+     "d": 513
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 27475,
+     "d": 1975
+    },
+    {
+     "w": "Grundloven",
+     "t": 29575,
+     "d": 625
+    },
+    {
+     "w": "underskrives",
+     "t": 30200,
+     "d": 800
+    },
+    {
+     "w": "på",
+     "t": 31300,
+     "d": 175
+    },
+    {
+     "w": "vej",
+     "t": 31475,
+     "d": 250
+    },
+    {
+     "w": "mod",
+     "t": 31725,
+     "d": 188
+    },
+    {
+     "w": "folkestyre",
+     "t": 31913,
+     "d": 788
+    }
+   ],
+   "words": [
+    {
+     "w": "Lodret",
+     "t": 50,
+     "d": 488
+    },
+    {
+     "w": "tidslinje",
+     "t": 538,
+     "d": 525
+    },
+    {
+     "w": "fra 1660",
+     "t": 1063,
+     "d": 1213
+    },
+    {
+     "w": "til 1849",
+     "t": 2275,
+     "d": 1300
+    },
+    {
+     "w": "En",
+     "t": 4913,
+     "d": 225
+    },
+    {
+     "w": "rød",
+     "t": 5138,
+     "d": 250
+    },
+    {
+     "w": "bjælke",
+     "t": 5388,
+     "d": 300
+    },
+    {
+     "w": "mærket",
+     "t": 5688,
+     "d": 475
+    },
+    {
+     "w": "Enevælde",
+     "t": 6350,
+     "d": 663
+    },
+    {
+     "w": "går",
+     "t": 7238,
+     "d": 288
+    },
+    {
+     "w": "fra 1660",
+     "t": 7525,
+     "d": 1175
+    },
+    {
+     "w": "til 1849",
+     "t": 8700,
+     "d": 1250
+    },
+    {
+     "w": "En",
+     "t": 11275,
+     "d": 225
+    },
+    {
+     "w": "grøn",
+     "t": 11500,
+     "d": 288
+    },
+    {
+     "w": "bjælke",
+     "t": 11788,
+     "d": 313
+    },
+    {
+     "w": "mærket",
+     "t": 12100,
+     "d": 488
+    },
+    {
+     "w": "Mod",
+     "t": 12700,
+     "d": 163
+    },
+    {
+     "w": "folkestyre",
+     "t": 12863,
+     "d": 825
+    },
+    {
+     "w": "begynder",
+     "t": 13900,
+     "d": 488
+    },
+    {
+     "w": "i 1849",
+     "t": 14388,
+     "d": 1263
+    },
+    {
+     "w": "1660",
+     "t": 16975,
+     "d": 1488
+    },
+    {
+     "w": "enevælden",
+     "t": 18600,
+     "d": 500
+    },
+    {
+     "w": "indføres",
+     "t": 19100,
+     "d": 663
+    },
+    {
+     "w": "og",
+     "t": 20038,
+     "d": 113
+    },
+    {
+     "w": "kongen",
+     "t": 20150,
+     "d": 350
+    },
+    {
+     "w": "får",
+     "t": 20500,
+     "d": 138
+    },
+    {
+     "w": "al",
+     "t": 20638,
+     "d": 200
+    },
+    {
+     "w": "magt",
+     "t": 20838,
+     "d": 425
+    },
+    {
+     "w": "1788",
+     "t": 22525,
+     "d": 1775
+    },
+    {
+     "w": "stavnsbåndets",
+     "t": 24450,
+     "d": 775
+    },
+    {
+     "w": "ophævelse",
+     "t": 25225,
+     "d": 488
+    },
+    {
+     "w": "begynder",
+     "t": 25713,
+     "d": 513
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 27475,
+     "d": 1975
+    },
+    {
+     "w": "Grundloven",
+     "t": 29575,
+     "d": 625
+    },
+    {
+     "w": "underskrives",
+     "t": 30200,
+     "d": 800
+    },
+    {
+     "w": "på",
+     "t": 31300,
+     "d": 175
+    },
+    {
+     "w": "vej",
+     "t": 31475,
+     "d": 250
+    },
+    {
+     "w": "mod",
+     "t": 31725,
+     "d": 188
+    },
+    {
+     "w": "folkestyre",
+     "t": 31913,
+     "d": 788
+    }
+   ],
+   "aWords": [
+    {
+     "w": "Lodret",
+     "t": 50,
+     "d": 488
+    },
+    {
+     "w": "tidslinje",
+     "t": 538,
+     "d": 525
+    },
+    {
+     "w": "fra 1660",
+     "t": 1063,
+     "d": 1213
+    },
+    {
+     "w": "til 1849",
+     "t": 2275,
+     "d": 1288
+    },
+    {
+     "w": "En",
+     "t": 4500,
+     "d": 225
+    },
+    {
+     "w": "rød",
+     "t": 4725,
+     "d": 250
+    },
+    {
+     "w": "bjælke",
+     "t": 4975,
+     "d": 300
+    },
+    {
+     "w": "mærket",
+     "t": 5275,
+     "d": 475
+    },
+    {
+     "w": "Enevælde",
+     "t": 5938,
+     "d": 663
+    },
+    {
+     "w": "går",
+     "t": 6825,
+     "d": 288
+    },
+    {
+     "w": "fra 1660",
+     "t": 7113,
+     "d": 1175
+    },
+    {
+     "w": "til 1849",
+     "t": 8288,
+     "d": 1238
+    },
+    {
+     "w": "En",
+     "t": 10450,
+     "d": 225
+    },
+    {
+     "w": "grøn",
+     "t": 10675,
+     "d": 288
+    },
+    {
+     "w": "bjælke",
+     "t": 10963,
+     "d": 300
+    },
+    {
+     "w": "mærket",
+     "t": 11263,
+     "d": 488
+    },
+    {
+     "w": "Mod",
+     "t": 11850,
+     "d": 150
+    },
+    {
+     "w": "folkestyre",
+     "t": 12000,
+     "d": 813
+    },
+    {
+     "w": "begynder",
+     "t": 13000,
+     "d": 475
+    },
+    {
+     "w": "i 1849",
+     "t": 13475,
+     "d": 1488
+    },
+    {
+     "w": "1660",
+     "t": 14963,
+     "d": 1413
+    },
+    {
+     "w": "enevælden",
+     "t": 16513,
+     "d": 513
+    },
+    {
+     "w": "indføres",
+     "t": 17025,
+     "d": 638
+    },
+    {
+     "w": "og",
+     "t": 17925,
+     "d": 113
+    },
+    {
+     "w": "kongen",
+     "t": 18038,
+     "d": 363
+    },
+    {
+     "w": "får",
+     "t": 18400,
+     "d": 125
+    },
+    {
+     "w": "al",
+     "t": 18525,
+     "d": 188
+    },
+    {
+     "w": "magt",
+     "t": 18713,
+     "d": 425
+    },
+    {
+     "w": "1788",
+     "t": 20000,
+     "d": 1788
+    },
+    {
+     "w": "stavnsbåndets",
+     "t": 21950,
+     "d": 775
+    },
+    {
+     "w": "ophævelse",
+     "t": 22725,
+     "d": 500
+    },
+    {
+     "w": "begynder",
+     "t": 23225,
+     "d": 513
+    },
+    {
+     "w": "5. juni 1849",
+     "t": 24588,
+     "d": 1925
+    },
+    {
+     "w": "Grundloven",
+     "t": 26650,
+     "d": 625
+    },
+    {
+     "w": "underskrives",
+     "t": 27275,
+     "d": 650
+    },
+    {
+     "w": "på",
+     "t": 27925,
+     "d": 138
+    },
+    {
+     "w": "vej",
+     "t": 28063,
+     "d": 238
+    },
+    {
+     "w": "mod",
+     "t": 28300,
+     "d": 163
+    },
+    {
+     "w": "folkestyre",
+     "t": 28463,
+     "d": 725
+    }
+   ]
+  }
+ ]
+}
