@@ -3,7 +3,12 @@
   SHA-låst manuel merge af én pull request (merge commit) med fuld preflight og efterkontrol.
 
 .DESCRIPTION
-  Ejerværktøj. Køres manuelt i Windows PowerShell 5.1 eller PowerShell 7. Agenter må ikke bruge det til at merge.
+  Køres i Windows PowerShell 5.1 eller PowerShell 7, enten manuelt af ejeren eller (merge-ask, fra 2026-12-04) af
+  hovedagenten efter ejerens særskilte GO til den konkrete merge og ejerens personlige godkendelse i Claude Codes
+  dialog. Kun den faste form fra C:/lw/tools-main kan godkendes. Underagenter og direkte `gh pr merge` er afvist.
+  Merge-ask er en overgangsordning og ikke en permanent sikkerhedsgrænse. Se docs/operations/manual-merge-procedure.md
+  (afsnittet "Merge-ask") for proceduren og de kendte restrisici: filintegritet efter godkendelsen, ingen atomisk lås
+  af main, check-identitet ved navn og alternative adgangsveje.
 
   Uden -Merge er kørslen en egentlig read-only dry-run: kun læsende GitHub-kald (gh pr view og gh api GET),
   og til sidst vises det præcise merge-kald, der VILLE blive sendt. Med -Merge sendes merge-kaldet kun, hvis

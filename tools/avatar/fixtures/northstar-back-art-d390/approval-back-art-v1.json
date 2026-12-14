@@ -1,0 +1,61 @@
+{
+  "decision": "D-390",
+  "what": "Nye tegninger til Rød Kappe, Galakskappe og Dragevinger på den nye figur (Northstar): ét ryglag pr. genstand bag figuren",
+  "approvedOn": "2026-12-03",
+  "ownerText": "Efter gennemgangen vælger vi variant A af Rød Kappe, Galakskappe og Dragevinger som vist på vurderingssiden. Rød Kappe skal være uden spænder.",
+  "approvedPage": {
+    "path": "ryg-nye-tegninger/godkendt-a/vurdering.html",
+    "sha256": "20148e780cf5e297e09c1a46e2cb23831117942260219258fad51311b6967f1e"
+  },
+  "drawTool": {
+    "path": "ryg-nye-tegninger/godkendt-a/draw.js",
+    "sha256": "4b6e8ed158c2932658b61ba53eb8ccbf889103e5d7e3678862a3599f02d82fa4",
+    "note": "lokalt, deterministisk tegneværktøj; 0 billedkald"
+  },
+  "results": {
+    "path": "ryg-nye-tegninger/godkendt-a/results.json",
+    "sha256": "f9b55f2ce07d78530728a824f1db0344a151af3ecc075227b9b4f55141358aa9"
+  },
+  "items": [
+    {
+      "id": "cape-red",
+      "name": "Rød Kappe",
+      "variant": "red-a",
+      "note": "uden spænder",
+      "legacy": "/assets/avatar/shirt/cape-red.svg",
+      "layer": { "file": "assets/avatar-northstar-back/cape-red-back-v1.png", "sha256": "83f55fdfd26c2242b246138023068091ea8588c952382db677fa460a0e4c9b62", "bytes": 359395, "width": 1024, "height": 1536 },
+      "preview": { "file": "assets/avatar-northstar-back/cape-red-preview-v1.png", "sha256": "7ac7ffe35f31657f232fc86a629c26d575db5ca9b1f50dba4f98893fc1b2692c", "width": 240, "height": 360 },
+      "reserve": [
+        { "transform": "translate(21.2891%, 0.9766%) scale(0.57520, 0.77148)", "origin": "0 0", "clipPath": null }
+      ],
+      "fit": { "mode": "box", "x": 218, "y": 15, "w": 589, "h": 1185 }
+    },
+    {
+      "id": "galaxy-cape",
+      "name": "Galakskappe",
+      "variant": "galaxy-a",
+      "legacy": "/assets/avatar/shirt/galaxy-cape.svg",
+      "layer": { "file": "assets/avatar-northstar-back/galaxy-cape-back-v1.png", "sha256": "5f9f74c9d3d754f652a0a8d525675093841b45db6b6f8e1f3e45a60d5039124f", "bytes": 401510, "width": 1024, "height": 1536 },
+      "preview": { "file": "assets/avatar-northstar-back/galaxy-cape-preview-v1.png", "sha256": "d106bd2c8e1557aae6b5cf9ef67325c500ff121bddbc119aae5a6c9f7682d494", "width": 240, "height": 360 },
+      "reserve": [
+        { "transform": "translate(21.2891%, 4.6875%) scale(0.57813, 0.66406)", "origin": "0 0", "clipPath": null }
+      ],
+      "fit": { "mode": "box", "x": 218, "y": 72, "w": 592, "h": 1020 }
+    },
+    {
+      "id": "wings-dragon",
+      "name": "Dragevinger",
+      "variant": "wings-a",
+      "legacy": "/assets/avatar/body/wings-dragon.svg",
+      "layer": { "file": "assets/avatar-northstar-back/wings-dragon-back-v1.png", "sha256": "b35c0c84019ff6a8d9091d07c093bd5ac5298e036fbe8fae8ba1c3822ebc27d1", "bytes": 270939, "width": 1024, "height": 1536 },
+      "preview": { "file": "assets/avatar-northstar-back/wings-dragon-preview-v1.png", "sha256": "87e9af44d246926183c235960cde3a6ef372ae95a1115dfd1b838e8cccbf9e71", "width": 240, "height": 360 },
+      "reserve": [
+        { "transform": "translate(20.8984%, 1.9531%) scale(0.62500, 0.62500)", "origin": "0 0", "clipPath": "inset(0 50% 0 0)" },
+        { "transform": "translate(16.6016%, 1.9531%) scale(0.62500, 0.62500)", "origin": "0 0", "clipPath": "inset(0 0 0 50%)" }
+      ],
+      "fit": { "mode": "halves", "left": { "x": 214, "y": 30, "w": 320, "h": 960 }, "right": { "x": 490, "y": 30, "w": 320, "h": 960 } }
+    }
+  ],
+  "notChosen": ["red-b (med spænder)", "galaxy-b", "wings-b"],
+  "imageCalls": 0
+}
