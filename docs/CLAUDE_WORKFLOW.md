@@ -60,7 +60,7 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   — verifies the core flow (login → Hub → "Spil" → question → answer).
 - **Production-facing suite:** `npx playwright test` — all specs on Chromium, Firefox, WebKit
   (1 worker, no parallelism), against the **live** production URL. Runs only under the existing
-  mandate (manual dispatch in `e2e-prod`, D-261); it is NOT part of the local or the offline gate (§3a/§3b).
+  mandate (manual dispatch in `e2e-prod`, D-261); it is NOT part of the local or the offline gate (§3e/§3f).
 - **Every `playwright.config.ts` run resets live test accounts — even for a single offline spec.**
   `tests/global-setup.ts` runs first and deletes `question_instances` and rewrites the profile of
   the E2E slot's accounts (slot 0 unless `E2E_SLOT` is set). Slot 0 is the account set every
@@ -99,7 +99,7 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   `test.use` (agent memory `project_repo_sync_model`).
 - **No deploy without green tests.**
 
-### 3a. Local gate — before commit and push (CLAUDE.md rule 38)
+### 3e. Local gate — before commit and push (CLAUDE.md rule 38)
 
 All of these must be green; commit and push are conditional on their exit codes:
 
@@ -115,10 +115,13 @@ All of these must be green; commit and push are conditional on their exit codes:
    - `tools/agents/risk-level.mjs`, with the level stated in the PR.
    - The diff contains no secrets or pupil data.
    - `git add -- <paths>` only, never the tracked `node_modules`.
-   - The push side-effect check (§3c).
+   - The push side-effect check (§3g).
 6. A local run that lacks a dependency is recorded as an **environment block**, never as a pass.
+7. Heavy local runs (full offline E2E, real PostgreSQL) follow the resource rules for automation
+   (CLAUDE.md rule 52 and its section here, once adopted): check free RAM and CPU first, pause instead of
+   forcing, one heavy part at a time, and resume from a recorded checkpoint.
 
-### 3b. CI gate — before merge
+### 3f. CI gate — before merge
 
 Required in the main ruleset, no bypass: `unit`, `isolated-e2e (run 1)` and `offline-e2e`.
 
@@ -137,7 +140,7 @@ Missing, aborted or unexpectedly skipped tests never count as green. CI is neces
 the owner's approval by risk level, the merge window and, once it exists, the merge controller's independent
 verification still apply.
 
-### 3c. Push side effects — before every push
+### 3g. Push side effects — before every push
 
 A push must not trigger an unauthorised production action. Check from the branch's own commit:
 - Which workflows have a `push` trigger for the branch (today: only `main`/`master`, and `d110/**` for
@@ -147,9 +150,9 @@ A push must not trigger an unauthorised production action. Check from the branch
 - That the branch changes nothing under `.github/`, `tools/cloudflare-*`, `worker/` or `wrangler*` without a
   separate GO.
 
-### 3d. Entry into force and transition permissions
+### 3h. Entry into force and transition permissions
 
-§3a–§3c and the new CLAUDE.md rule 38 apply only once `offline-e2e` is a required check in the main ruleset
+§3e–§3g and the new CLAUDE.md rule 38 apply only once `offline-e2e` is a required check in the main ruleset
 and the owner has confirmed that it runs the whole offline inventory on all three browsers and fails on missing,
 aborted and unexpectedly skipped tests. Until then, the previous rule 38 applies (commit only when all tests pass).
 The only exceptions are the transition permissions the owner has named:
@@ -157,7 +160,7 @@ The only exceptions are the transition permissions the owner has named:
 | Name | Applies to | Approved |
 |---|---|---|
 | E | `feat/a11y-boelge1-t56-t13-t34` (PR #799) | owner, 2026-12-14 |
-| F | `docs/testport-regel38` (this rule change) | pending owner approval |
+| F | `docs/testport-regel38` (this rule change) only | owner, conditionally, 2026-12-14 |
 
 Entry into force: _not yet_ (owner confirmation of `offline-e2e` pending).
 

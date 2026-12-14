@@ -356,13 +356,13 @@ TEST & AUTOMATION WORKFLOW
 
 IKRAFTTRÆDEN: Reglen nedenfor gælder først, når CI-jobbet `offline-e2e` er påkrævet i main-rulesettet,
 og når ejeren har bekræftet, at det kører hele offline-inventaret i alle tre browsere og fejler på manglende,
-afbrudte og uventet oversprungne tests (docs/CLAUDE_WORKFLOW.md §3b). Ejerens bekræftelse registreres i
-docs/CLAUDE_WORKFLOW.md §3d. Indtil da gælder den hidtidige regel: commit kun, hvis alle tests passer,
-og ingen commits med kendte fejl. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3d.
+afbrudte og uventet oversprungne tests (docs/CLAUDE_WORKFLOW.md §3f). Ejerens bekræftelse registreres i
+docs/CLAUDE_WORKFLOW.md §3h. Indtil da gælder den hidtidige regel: commit kun, hvis alle tests passer,
+og ingen commits med kendte fejl. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3h.
 
 - Før commit og push skal de målrettede lokale tests og de obligatoriske sikkerhedskontroller
-  være grønne (docs/CLAUDE_WORKFLOW.md §3a). Commit og push er betinget af deres exitkode.
-- Før merge skal den fulde relevante testsuite være grøn i CI (docs/CLAUDE_WORKFLOW.md §3b).
+  være grønne (docs/CLAUDE_WORKFLOW.md §3e). Commit og push er betinget af deres exitkode.
+- Før merge skal den fulde relevante testsuite være grøn i CI (docs/CLAUDE_WORKFLOW.md §3f).
   Manglende, afbrudte eller uventet oversprungne tests tæller ikke som grønne.
 - CI er en nødvendig, men ikke tilstrækkelig merge-port: ejerens godkendelse efter risikoniveau,
   merge-vinduet og, når den findes, merge-controllerens uafhængige verifikation gælder fortsat.
