@@ -66,7 +66,7 @@ function _loadImage(url) {
 }
 async function _composeNorthstarFigure(plan) {
   const { width: w, height: h } = NORTHSTAR_CANVAS;
-  const srcs = [...new Set(plan.flatMap((s) => (s.cut ? [s.src, s.cut] : [s.src])))];
+  const srcs = [...new Set(plan.flatMap((s) => [s.src, s.cut, s.atop].filter(Boolean)))];   // D-397: atop = a face item's fringe
   const imgs = new Map();
   await Promise.all(srcs.map(async (src) => {
     const img = await _loadImage(src);
@@ -320,18 +320,29 @@ export async function mountC2Avatar(rootEl, identity, { animate = false, layerCl
   // every supported cosmetic must load, or the WHOLE avatar takes today's path below (no item lost silently).
   // The student's stored identity and equipment are only read, never changed.
   let nsLayers = null;
-  let nsLeftOut = [];   // D-390: back items left out of this Northstar render because both their files failed
+  let nsLeftOut = [];   // D-390: back items left out of this Northstar render because both their files failed; D-397: face items whose files failed
   // D-357: the pupil's own stored choice, on the surfaces that can show the figure; shop previews and forced C2 name no account.
   if (!forceC2 && NORTHSTAR_SURFACES.indexOf(surface) !== -1) northstarUseAccount(identity);
   const ns = forceC2 ? null : northstarRenderFor(surface, cosmetics);
   if (ns) {
     try {
-      const url = await northstarFigureUrl(ns.key, ns.plan);
+      let url, faceLeftOut = [];
+      try {
+        url = await northstarFigureUrl(ns.key, ns.plan);
+      } catch (e) {
+        // D-397: a face item's front layer or its fringe failed to load → the figure without the face items (clothes and hairstyle
+        // stay; ownership and equipment untouched); nothing is cached, so the next render tries the files again
+        if (!Array.isArray(ns.faceItems) || ns.faceItems.length === 0 || !ns.planWithoutFace) throw e;
+        if (!isCurrent()) return "aborted";
+        try { console.warn("avatar-northstar: a face layer failed to load → face items left out of this render, figure kept (D-397): " + ns.faceItems.join(",")); } catch (_ee) {}
+        url = await northstarFigureUrl(ns.keyWithoutFace, ns.planWithoutFace);
+        faceLeftOut = ns.faceItems;
+      }
       if (!isCurrent()) return "aborted";
       const nsCos = await northstarCosmeticLayers(ns.cosmetics);   // D-390: per-item chain for the new back drawings
       if (!isCurrent()) return "aborted";
       nsLayers = [{ src: url, z: 0, isBase: true, inline: false, origin: true }, ...nsCos.layers];
-      nsLeftOut = nsCos.leftOut;
+      nsLeftOut = [...faceLeftOut, ...nsCos.leftOut];
     } catch (_e) {
       if (!isCurrent()) return "aborted";
       try { console.warn("avatar-northstar: a layer failed to load → today's avatar"); } catch (_ee) {}
