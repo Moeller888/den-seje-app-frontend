@@ -77,11 +77,20 @@ npx playwright test tests/example.spec.ts --project=chromium
 ```
 Kør dette under aktiv udvikling for hurtigt at verificere core flow (login → spørgsmål → svar).
 
-Fuld test-suite (før push/release, ~55 sek.):
+Produktionsrettet test-suite (`npx playwright test`, `playwright.config.ts`):
 ```
 npx playwright test
 ```
-Kører alle specs på Chromium, Firefox og WebKit. Skal altid køre og være grøn inden push.
+Kører mod live-produktionen og nulstiller testkonti. Køres KUN med det eksisterende mandat
+(manuel dispatch i miljøet `e2e-prod`, D-261). Den er hverken en del af den lokale port eller
+af offline-porten (regel 38).
+
+Offline-tests (`playwright.offline.config.ts`, listen i `tests/offline-specs.mjs`):
+```
+npx --no playwright test -c playwright.offline.config.ts <berørte specs>
+```
+Rører ingen database. Lokalt køres de berørte specs i Chromium, Firefox og WebKit; i CI kører
+jobbet `offline-e2e` hele listen før merge (docs/CLAUDE_WORKFLOW.md §3).
 
 Run a single test file:
 ```
@@ -343,10 +352,16 @@ TEST & AUTOMATION WORKFLOW
 - Ingen manuelle mellemtrin
 - Ingen copy/paste loops
 
-38. COMMIT KUN VED GRØNNE TESTS
+38. LOKAL PORT FØR COMMIT OG PUSH, FULD PORT I CI FØR MERGE
 
-- Commit må kun ske hvis alle tests passer
-- Ingen commits med kendte fejl
+- Før commit og push skal de målrettede lokale tests og de obligatoriske sikkerhedskontroller
+  være grønne (docs/CLAUDE_WORKFLOW.md §3a). Commit og push er betinget af deres exitkode.
+- Før merge skal den fulde relevante testsuite være grøn i CI (docs/CLAUDE_WORKFLOW.md §3b).
+  Manglende, afbrudte eller uventet oversprungne tests tæller ikke som grønne.
+- CI er en nødvendig, men ikke tilstrækkelig merge-port: ejerens godkendelse efter risikoniveau,
+  merge-vinduet og, når den findes, merge-controllerens uafhængige verifikation gælder fortsat.
+- Produktionsrettede tests holdes adskilt og kræver fortsat det eksisterende mandat.
+- Ingen commit, push eller merge med kendte fejl.
 - `fix-tests.ps1` committer og pusher aldrig selv; commit/push/PR/merge sker separat
   under permission-modellen i `.claude/settings.json`
 
