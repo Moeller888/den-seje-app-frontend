@@ -188,9 +188,12 @@ Kun med særskilt ejergodkendelse. Payload = de tre filer i `patched/`, med diss
 
 ## Tjek før deploy
 
-1. `list_edge_functions` (read-only): `request-password-help` skal stadig stå som **version 10**
+1. `list_edge_functions` (read-only): `request-password-help` skal stadig stå som **version 15**
    med `ezbr_sha256 = d5c06a16b06e11f5f9a7aaa3e6ed6f101b72f8fc4e6a841148f1baaceece9afa` og
    `updated_at = 1786206512705`. Har noget ændret sig, er pakken forældet: STOP og hent kilden igen.
+   Note (ejerbeslutning 2026-12-02): versionsnummeret steg fra 10 til 15 uden kodeændring. Det er
+   kontrolleret read-only 2026-12-02, at `ezbr_sha256` og `updated_at` er uændrede, så koden er
+   stadig v10's. Kilden i `deployed-v10/` gælder derfor fortsat.
 2. `node --test tests/unit/request-password-help-keys-patch.test.mjs` skal være grøn — den sikrer
    blandt andet, at `patched/functions/_shared/supabase-keys.ts` stadig er identisk med main.
 
