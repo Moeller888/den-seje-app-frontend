@@ -42,6 +42,7 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, unlinkSync, exists
 import { join, resolve } from "node:path";
 import { homedir, uptime } from "node:os";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import { checkBranch, describeCheck } from "../ci/migration-versions.mjs";
 
 export const EXIT = Object.freeze({
@@ -58,6 +59,28 @@ export const WINDOW_MAX_MINUTES = 120;
 // er mindre end ved åbningen, betyder genstart — ugyldigt.
 export const WINDOW_CLOCK_TOLERANCE_MS = 2 * 60_000;
 export const machineUptime = () => uptime();
+// Versionsstempel: hver skrivning af en lås registrerer, HVILKEN claim.mjs der skrev den (sha256 af filen og stien)
+// og hvornår (= lastActivity ved skrivningen). En ældre claim.mjs kender ikke feltet; skriver den låsen, bevares det
+// gamle stempel, men dets `at` passer ikke længere med lastActivity — så kan whois/list se, at den seneste skrivning
+// ikke kom fra en stemplende version. En sletning (release) med en ældre version efterlader intet spor.
+let selfWriter = null;
+export function writerIdentity() {
+  if (selfWriter) return selfWriter;
+  const path = fileURLToPath(import.meta.url);
+  let sha256 = null;
+  try { sha256 = createHash("sha256").update(readFileSync(path)).digest("hex"); } catch { /* ukendt */ }
+  selfWriter = { sha256, path };
+  return selfWriter;
+}
+const stampOf = (lastActivity) => ({ ...writerIdentity(), at: lastActivity });
+// "ok" | "anden-version" | "uden-stempel" | "seneste-skrivning-uden-stempel"
+export function writerState(claim, self = writerIdentity()) {
+  const w = claim && claim.writer;
+  if (!w || typeof w !== "object") return { state: "uden-stempel" };
+  if (w.at !== claim.lastActivity) return { state: "seneste-skrivning-uden-stempel", writer: w };
+  if (!self.sha256 || w.sha256 !== self.sha256) return { state: "anden-version", writer: w };
+  return { state: "ok", writer: w };
+}
 export const isWindowBranch = (branch) => typeof branch === "string" && /^merge-window\/[A-Za-z0-9._-]+$/.test(branch);
 export const ABSENT = "absent"; // verificeret: branchen findes ikke på remote
 const SCHEMA = 1;
@@ -315,6 +338,12 @@ export function describe(claim, { now = Date.now(), staleHours = DEFAULT_STALE_H
       ? `, vindue åbnet ${claim.windowOpenedAt}, udløber ${claim.windowExpiresAt} (${w.minutesLeft} min tilbage)`
       : `, VINDUE ${w.expired ? `UDLØBET ${claim.windowExpiresAt}` : `UGYLDIGT (${w.reason})`} — ingen mergeautorisation; frigiv og reservér på ny`;
   }
+  const ws = writerState(claim);
+  const sha12 = (w) => String(w?.sha256 ?? "ukendt").slice(0, 12);
+  win += ws.state === "ok" ? `, skrevet af denne claim.mjs (${sha12(ws.writer)})`
+    : ws.state === "anden-version" ? `, SKREVET AF EN ANDEN claim.mjs (${sha12(ws.writer)} fra ${ws.writer.path ?? "ukendt sti"}; denne er ${sha12(writerIdentity())})`
+    : ws.state === "seneste-skrivning-uden-stempel" ? `, SENESTE SKRIVNING UDEN VERSIONSSTEMPEL (en ældre claim.mjs; sidste stempel ${sha12(ws.writer)} ved ${ws.writer.at})`
+    : ", uden versionsstempel (skrevet af en ældre claim.mjs)";
   return `${claim.branch}: ejet af session ${claim.session} (opgave ${claim.task ?? "—"}, worktree ${claim.worktree ?? "—"}` +
     `${claim.pr ? `, PR #${claim.pr}` : ""}), seneste aktivitet ${claim.lastActivity} (${h.toFixed(1)} t siden)` +
     `, verificeret remote ${claim.verifiedRemote ?? "INGEN"}` + win +
@@ -455,7 +484,7 @@ export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = 
   const f = claimFile(dir, branch);
   return serialize(dir, branch, () => {
     const stamp = new Date(now).toISOString();
-    const fresh = { schema: SCHEMA, branch, session, createdAt: stamp, lastActivity: stamp };
+    const fresh = { schema: SCHEMA, branch, session, createdAt: stamp, lastActivity: stamp, writer: stampOf(stamp) };
     for (const k of FIELDS) if (rest[k] !== undefined) fresh[k] = rest[k];
     if (minutes !== null) {
       fresh.pr = String(rest.pr);
@@ -491,7 +520,8 @@ export function claim(dir, { branch, session, windowMinutes, ...rest }, { now = 
 // samme createdAt). Kaldes inden for serialize(); en ældre claim.mjs uden mutex kan stadig skrive imellem — så
 // opdages en udskiftning her (LOCK_REPLACED), en ny ejer (OWNED_BY_OTHER) eller en forsvundet lås (UNCLAIMED).
 export function update(dir, file, current, fields, now, extra = {}) {
-  const next = { ...current, ...extra, lastActivity: new Date(now).toISOString() };
+  const iso = new Date(now).toISOString();
+  const next = { ...current, ...extra, lastActivity: iso, writer: stampOf(iso) };
   for (const k of FIELDS) if (fields[k] !== undefined) next[k] = fields[k];
   const again = readClaim(dir, current.branch);
   if (!again || again.session !== current.session) {
