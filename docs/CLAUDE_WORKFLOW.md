@@ -118,7 +118,7 @@ All of these must be green; commit and push are conditional on their exit codes:
    - The push side-effect check (§3g).
 6. A local run that lacks a dependency is recorded as an **environment block**, never as a pass.
 7. Heavy local runs (full offline E2E, real PostgreSQL) follow the resource rules for automation
-   (CLAUDE.md rule 52 and its section here, once adopted): check free RAM and CPU first, pause instead of
+   (CLAUDE.md rule 52 and §3b, proposed in PR #761 — binding only once #761 is merged): check free RAM and CPU first, pause instead of
    forcing, one heavy part at a time, and resume from a recorded checkpoint.
 
 ### 3f. CI gate — before merge
