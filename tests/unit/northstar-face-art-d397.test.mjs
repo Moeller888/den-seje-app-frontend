@@ -1,5 +1,5 @@
 // D-397 — group 1 "Ansigt" on the new figure (Northstar): new drawings of Runde Briller, Heltemaske, Ninja-maske and Pandamaske A, behind
-// NORTHSTAR_FACE_ART (off by default; opt-in ?northstaransigt=1).
+// NORTHSTAR_FACE_ART (on since the opening PR; merged off in f038ffe9).
 // The approved front layers and the 29 fringe layers are served byte for byte and bound by sha256 in the fixture. The items keep their
 // ids, prices, ownership and equipped choices: no migration, shop_items.image_url still names the old SVG, and today's figure keeps
 // drawing it. On the Northstar path, with the drawings on, each face item is drawn INTO the composed figure after the head, with the
@@ -84,12 +84,11 @@ test("every one of the 31 heads has its fringe: 29 files, the top knot a bare fo
   for (const h of [null, undefined, "", "toString", "nh9-blue"]) assert.equal(L.northstarHairFrontSrc(h), null, String(h));
 });
 
-test("off by default; ?northstaransigt=1 opts this browser in, =0 removes it; icons only while on", () => {
-  assert.equal(L.NORTHSTAR_FACE_ART, false, "integration PR: the flag stays off");
+test("on for every pupil (the opening PR): no opt-in needed; ?northstaransigt=1 / =0 is still parsed but cannot turn it off; icons", () => {
+  assert.equal(L.NORTHSTAR_FACE_ART, true, "the drawings are open to every pupil on the new figure (D-397 opening)");
   assert.equal(L.NORTHSTAR_FACE_ART_OPT_IN_KEY, "avatar_northstar_face_art");
   STORE.clear();
-  assert.equal(L.isNorthstarFaceArtOn(), false);
-  for (const id of IDS) assert.equal(L.northstarItemIconFor(id), null, id + ": no icon while off");
+  assert.equal(L.isNorthstarFaceArtOn(), true, "on without any stored opt-in");
   assert.equal(L.applyNorthstarFaceArtUrlOptIn("?northstaransigt=1"), "1");
   assert.equal(L.isNorthstarFaceArtOn(), true);
   for (const it of FX.items) {
@@ -101,16 +100,20 @@ test("off by default; ?northstaransigt=1 opts this browser in, =0 removes it; ic
   assert.equal(L.applyNorthstarFaceArtUrlOptIn("?x=1"), null);
   assert.equal(L.isNorthstarFaceArtOn(), true);
   assert.equal(L.applyNorthstarFaceArtUrlOptIn("?northstaransigt=0"), "0");
-  assert.equal(L.isNorthstarFaceArtOn(), false);
+  assert.equal(L.isNorthstarFaceArtOn(), true, "=0 removes only a stored opt-in; the flag still decides");
+  assert.equal(STORE.has("avatar_northstar_face_art"), false);
+  for (const id of IDS) assert.ok(L.northstarItemIconFor(id), id + ": an icon without any opt-in");
+  const src = readFileSync(join(ROOT, "js/avatar-layers.js"), "utf8");
+  assert.match(src, /export function isNorthstarFaceArtOn\(\) \{\n  if \(NORTHSTAR_FACE_ART\) return true;/, "rollback = the flag false");
 });
 
 const cosOf = (id, z = 50) => ({ src: L.NORTHSTAR_FACE_ITEM_ART[id].legacy, z, slot: L.NORTHSTAR_FACE_ITEM_ART[id].slot, isBase: false, inline: false });
 const account = (hair) => L.northstarUseAccount({ v: 1, body_type: "neutral", northstar: { outfit: "FRI", top: "top-tee-hip-cream", pants: "bottom-capri-lightblue", shoes: "shoes-sneakers-beige", ...(hair ? { hair } : {}) } });
 
-test("off: a pupil on the new figure wearing a face item keeps today's behaviour (the whole avatar takes today's path)", () => {
+test("on without opt-in: an owner on the new figure wearing a face item gets it drawn into the figure; without one the figure is as before", () => {
   STORE.clear();
   account("standard");
-  for (const id of IDS) assert.equal(L.northstarRenderFor("avatar", [cosOf(id)]), null, id);
+  for (const id of IDS) assert.deepEqual(L.northstarRenderFor("avatar", [cosOf(id)]).faceItems, [id], id);
   const plain = L.northstarRenderFor("avatar", []);
   assert.ok(plain && plain.plan, "without a face item: the figure as before");
   assert.deepEqual(plain.faceItems, []);
