@@ -91,9 +91,10 @@ npx --no playwright test -c playwright.offline.config.ts <berørte specs>
 ```
 Rører ingen database. Lokalt køres de berørte specs i Chromium, Firefox og WebKit. CI-jobbet
 `offline-e2e`, der skal køre hele listen før merge, findes endnu ikke. Indtil regel 38 er trådt i kraft
-(docs/CLAUDE_WORKFLOW.md §3h), gælder den hidtidige regel 38: alle relevante tests, herunder hele
-offline-listen i tre browsere, skal være grønne før commit, medmindre ejeren har navngivet en
-overgangstilladelse.
+(docs/CLAUDE_WORKFLOW.md §3h), gælder de hidtidige krav uændret: commit kun, hvis alle tests passer
+(hele unit-suiten og hele offline-listen i Chromium, Firefox og WebKit), ingen commits med kendte fejl,
+og den fulde test-suite skal være grøn inden push. Den produktionsrettede del kræver som hidtil mandat
+(D-261). Kan et krav ikke opfyldes, kræves en overgangstilladelse, som ejeren har navngivet i §3h.
 
 Run a single test file:
 ```
@@ -361,7 +362,8 @@ IKRAFTTRÆDEN: Reglen nedenfor gælder først, når CI-jobbet `offline-e2e` er p
 og når ejeren har bekræftet, at det kører hele offline-inventaret i alle tre browsere og fejler på manglende,
 afbrudte og uventet oversprungne tests (docs/CLAUDE_WORKFLOW.md §3f). Ejerens bekræftelse registreres i
 docs/CLAUDE_WORKFLOW.md §3h. Indtil da gælder den hidtidige regel: commit kun, hvis alle tests passer,
-og ingen commits med kendte fejl. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3h.
+og ingen commits med kendte fejl; den fulde test-suite (hele unit-suiten og hele offline-listen i tre
+browsere) skal være grøn inden push. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3h.
 
 - Før commit og push skal de målrettede lokale tests og de obligatoriske sikkerhedskontroller
   være grønne (docs/CLAUDE_WORKFLOW.md §3e). Commit og push er betinget af deres exitkode.
