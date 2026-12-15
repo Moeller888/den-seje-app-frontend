@@ -1,6 +1,9 @@
-// D-397 — group 1 "Ansigt" on the new figure: Runde Briller, Heltemaske, Ninja-maske and Pandamaske A, behind NORTHSTAR_FACE_ART (off by
-// default), in the app's UI with a fictitious pupil (every Supabase call answered here; no real account, nothing written).
-//   - Off (no opt-in): a pupil on the new figure wearing one of the four keeps today's behaviour; today's figure keeps the old picture.
+// D-397 — group 1 "Ansigt" on the new figure: Runde Briller, Heltemaske, Ninja-maske and Pandamaske A, opened to every pupil
+// (NORTHSTAR_FACE_ART = true, the opening PR; merged off in f038ffe9), in the app's UI with a fictitious pupil (every Supabase call
+// answered here; no real account, nothing written).
+//   - No opt-in, even ?northstaransigt=0: an owner already wearing one on the new figure gets the new drawing by default on every surface,
+//     with no call at all; today's figure keeps the old picture and never loads the new files.
+//   - The remaining tests still set the (now ineffective) browser opt-in; they hold with or without it.
 //   - Opt-in (?northstaransigt=1): an existing owner puts each on under Ansigt (equip_item only, never a purchase); the item is drawn INTO the
 //     new figure after the head with the hairstyle's fringe on top; outfit and hairstyle unchanged; the same figure on Avatar, Hub, quiz and
 //     Samling; a reload keeps it; Fjern takes it off.
@@ -154,25 +157,37 @@ async function iconOn(page: Page, box: string) {
   });
 }
 
-test("D-397 off by default: a pupil on the new figure wearing a face item keeps today's behaviour; today's figure keeps the old picture", async ({ browser, browserName }) => {
+test("D-397 on by default: an owner already wearing a face item on the new figure gets the new drawing with no action (even ?northstaransigt=0); today's figure keeps the old picture", async ({ browser, browserName }) => {
   test.skip(browserName !== "chromium", "UI dedup");
   test.setTimeout(300000);
   for (const northstar of [{ ...START }, null]) {
-    const pupil: Pupil = { northstar, coins: 0, owned: ITEMS.map((i) => i.id), equipped: { face: "panda-mask" }, calls: [] };
+    const pupil: Pupil = { northstar, coins: 0, owned: ITEMS.map((i) => i.id), equipped: { face: "panda-mask", eyes: "glasses-round" }, calls: [] };
     const { ctx, page, errs } = await openPage(browser, pupil);
     const asked: string[] = [];
-    page.on("request", (r) => { if (r.url().includes("/assets/avatar-northstar-face/")) asked.push(r.url()); });
-    await openAvatar(page, "", "Pandamaske");
-    expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_face_art"))).toBe(null);
-    for (const [url, el] of [["", "avatar-preview"], ...SURFACES] as [string, string][]) {
-      const d = await drawnOn(page, url, el);
-      expect(d.path, (url || "avatar") + ": not the new figure while the flag is off (as on main)").not.toBe("northstar");
+    page.on("request", (r) => { if (r.url().includes("/assets/avatar-northstar-face/")) asked.push(new URL(r.url()).pathname); });
+    await openAvatar(page, "?northstaransigt=0", "Pandamaske");
+    expect(await page.evaluate(() => localStorage.getItem("avatar_northstar_face_art")), "no opt-in").toBe(null);
+    if (northstar) {
+      const first = await drawnOn(page, "", "avatar-preview");
+      expect(first).toMatchObject({ path: "northstar", leftOut: null, faceImgs: 0 });
+      for (const [url, el] of SURFACES) {
+        expect(await drawnOn(page, url, el), url + ": the same figure, with the mask and the glasses drawn in").toEqual(first);
+        expect(await outfitOf(page), url).toBe(OUTFIT);
+      }
+      expect(asked).toEqual(expect.arrayContaining(["/assets/avatar-northstar-face/panda-mask-front-v1.png", "/assets/avatar-northstar-face/glasses-round-front-v1.png", "/assets/avatar-northstar-face/hairfront/head-h25n2-brown-v1.png"]));
+      await openAvatar(page, "", "Pandamaske");
+      await expect(page.locator("#inventoryGrid .ns-item-icon[data-northstar-icon='panda-mask'] img")).toHaveAttribute("src", "/assets/avatar-northstar-face/panda-mask-front-v1.png");
+    } else {
+      for (const [url, el] of [["", "avatar-preview"], ...SURFACES] as [string, string][]) {
+        expect((await drawnOn(page, url, el)).path, (url || "avatar") + ": today's figure").not.toBe("northstar");
+      }
+      await openAvatar(page, "", "Pandamaske");
+      await expect(page.locator("#inventoryGrid .ns-item-icon")).toHaveCount(0);
+      expect(await invCard(page, "Pandamaske").locator("img.item-thumb").evaluate((i: HTMLImageElement) => new URL(i.src).pathname)).toBe("/assets/avatar/mask/panda-mask.svg");
+      expect(asked, "today's figure never loads the new files").toEqual([]);
     }
-    await openAvatar(page, "", "Pandamaske");
-    await expect(page.locator("#inventoryGrid .ns-item-icon")).toHaveCount(0);
-    expect(await invCard(page, "Pandamaske").locator("img.item-thumb").evaluate((i: HTMLImageElement) => new URL(i.src).pathname)).toBe("/assets/avatar/mask/panda-mask.svg");
-    expect(asked, "no new file is requested while off").toEqual([]);
-    expect(pupil.calls).toEqual([]);
+    expect(pupil.calls, "no purchase, no equip, no figure change").toEqual([]);
+    expect(pupil.equipped).toEqual({ face: "panda-mask", eyes: "glasses-round" });
     expect(errs).toEqual([]);
     await ctx.close();
   }
