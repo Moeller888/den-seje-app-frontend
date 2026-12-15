@@ -58,6 +58,11 @@ const T = "00000000-0000-4000-8000-0000000000a0", U = "00000000-0000-4000-8000-0
 const A1 = "00000000-0000-4000-8000-0000000000a1", A2 = "00000000-0000-4000-8000-0000000000a2", A3 = "00000000-0000-4000-8000-0000000000a3";
 const B1 = "00000000-0000-4000-8000-0000000000b1", NEW1 = "00000000-0000-4000-8000-0000000000a9", UNKNOWN = "00000000-0000-4000-8000-0000000000ff";
 
+// The effect of D-396's opening file (in #791), which gives teachers and super_admins EXECUTE only after verifying that both
+// leaderboards really follow the class boundary. Its verification is tested where it lives (#791); here only its grant is modelled.
+// Part 1 itself closes the setter for every API role: student-display-name-setter-closed-d395.test.mjs.
+const GRANT_AFTER_CLASS_BOUNDARY = "GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated;";
+
 async function world({ phase = "C" } = {}) {
   const pg = new PGlite();
   await pg.exec(`
@@ -118,6 +123,12 @@ test("D-395 phase A (part 1 only): the leaderboards are production's; names regi
   let n = await names(A1);
   assert.equal(n[A1], "anna"); assert.equal(n[A2], "bo.b");
   assert.equal((await names(A1, "get_leaderboard"))[A1], "anna");
+  // owner order 2026-12-15: part 1 grants the setter to service_role ONLY — no teacher or super_admin can register a name
+  // while the name circle is still the whole teacher (across classes); not dependent on the order or speed of the windows
+  await assert.rejects(as(T, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]), /permission denied/, "teacher: no EXECUTE before the class boundary");
+  await assert.rejects(as(S, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]), /permission denied/, "super_admin: no EXECUTE either");
+  assert.equal(await stored(A1), null);
+  await pg.exec(GRANT_AFTER_CLASS_BOUNDARY);
   // phase B: the teacher registers names; still nothing pupil-facing reads them
   await as(T, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]);
   await as(T, "SELECT public.set_student_display_name($1, 'Bo')", [A2]);
@@ -145,6 +156,10 @@ test("D-395 runtime: no name from today's e-mail, write protection, e-mail and m
   let n = await names(A1);
   assert.equal(n[A1], "Elev"); assert.equal(n[A2], "Elev"); assert.equal(n[A3], "Elev", "R8: safe system fallback");
   assert.equal((await names(A1, "get_leaderboard"))[A1], "Elev");
+  // no teacher or super_admin can register a name before D-396's grant file (owner order 2026-12-15)
+  await assert.rejects(as(T, "SELECT public.set_student_display_name($1, 'anna')", [A1]), /permission denied/);
+  await assert.rejects(as(S, "SELECT public.set_student_display_name($1, 'anna')", [A1]), /permission denied/);
+  await pg.exec(GRANT_AFTER_CLASS_BOUNDARY);
   // the teacher registers the names (R5 is proven in full below)
   await as(T, "SELECT public.set_student_display_name($1, 'anna')", [A1]);
   await as(T, "SELECT public.set_student_display_name($1, 'bo.b')", [A2]);

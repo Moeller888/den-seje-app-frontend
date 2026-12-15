@@ -28,6 +28,16 @@
 --      login only as a suggestion the teacher must approve.
 --   4. public.set_student_display_name(p_student, p_display_name): the pupil's own teacher or a super_admin sets or clears it.
 --      An unknown id and another teacher's pupil give the same 'forbidden' (no existence oracle).
+--      CLOSED in this file (owner orders 2026-12-15): NO API role holds EXECUTE — not PUBLIC, anon, authenticated or service_role
+--      (production's default privileges grant every new public function to anon, authenticated and service_role, so each is
+--      revoked by name). service_role has no use for it either: the function authorises on auth.uid(), which is NULL for a
+--      service-role call, so it could only ever raise not_authenticated. Why closed: the leaderboards switch to the administrative
+--      name in phase A (200500, 201000) while the name circle is still every pupil of the same teacher, across that teacher's
+--      classes. A name a teacher registers must never be visible outside the pupil's class, whatever order or speed the windows
+--      are applied in. Teachers and super_admins get EXECUTE only from D-396's opening file, which first verifies that the class
+--      boundary is really in force on BOTH leaderboards and refuses otherwise. Until then the only names are the trigger's
+--      (point 2) — the local part of the address the administrator created the account with, the same string production shows
+--      today, frozen.
 --   5. public.student_display_name(p_student): the ONE rule for a socially visible name — the administrative value, else the
 --      system fallback 'Elev'. Not executable by anon/authenticated (no name oracle); SECURITY DEFINER read functions call it.
 --
@@ -140,4 +150,5 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated, service_role;
+-- Closed for every API role until D-396's opening file (see point 4). Owner-only (the function's owner keeps EXECUTE).
+REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM authenticated, service_role;
