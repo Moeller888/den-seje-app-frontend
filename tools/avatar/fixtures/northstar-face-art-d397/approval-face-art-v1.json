@@ -1,0 +1,393 @@
+{
+  "decision": "D-397",
+  "what": "Gruppe 1 · Ansigt på den nye figur (Northstar): nye tegninger af Runde Briller, Heltemaske, Ninja-maske og Pandamaske A som forlag over hovedet, med frisurens pandehår tegnet oven på genstanden",
+  "approvedOn": "2026-12-13",
+  "ownerText": "Jeg godkender Runde Briller, Heltemaske, Ninja-maske og Pandamaske A som vist på den seneste vurderingsside, inklusive standardhårets rettede overlap og sidehåret bag genstandene.",
+  "approvedPage": {
+    "path": "genstande-northstar/godkendt-g1/vurdering.html",
+    "revision": 3,
+    "sha256": "49324ed7a9240a9eff3b2c6b89e9022d1616eabd60a46252f6b6e5d0aae76012"
+  },
+  "tools": {
+    "draw-face.js": {
+      "path": "genstande-northstar/godkendt-g1/draw-face.js",
+      "sha256": "106b3f0ec8c9937a9b516ce91f188c65b1aa4dc151bdfd9a48497f079aabf4d3"
+    },
+    "hairfront-v4.cjs": {
+      "path": "genstande-northstar/godkendt-g1/hairfront-v4.cjs",
+      "sha256": "68a3f138ca3f04e49977308510094e694d3c166fd5ed07d12a865a051437eadd"
+    },
+    "hairfront-std.cjs": {
+      "path": "genstande-northstar/godkendt-g1/hairfront-std.cjs",
+      "sha256": "07090685b7074d8207f2f9d2405b2fbbbb1c91bfa26038482f9ce682793ad472"
+    },
+    "make-page.cjs": {
+      "path": "genstande-northstar/godkendt-g1/make-page.cjs",
+      "sha256": "70b091d2ea7d6d59b021cdfbc6e5cf65be4fd2e127417ae1f9bad2c766fe2041"
+    }
+  },
+  "results": {
+    "face-results.json": {
+      "path": "genstande-northstar/godkendt-g1/face-results.json",
+      "sha256": "9f2e631f6906b40c9273aa93fac593aae8d33cfed0f1bd8bbf15f2842d907786"
+    },
+    "std-eval.json": {
+      "path": "genstande-northstar/godkendt-g1/std-eval.json",
+      "sha256": "f71575471650f1d825dbaeae03d85670c690d188737191d541fcb2f722ee502b"
+    },
+    "hairfront-std.json": {
+      "path": "genstande-northstar/godkendt-g1/hairfront-std.json",
+      "sha256": "b7a79864ae170887eeadc1885a17021a21833509fef7848418a62a09e7722a4d"
+    }
+  },
+  "composition": "figur (med hovedfil) → genstandens forlag → pandehårslaget tegnet kun hvor genstanden er (source-atop). Flere genstande: face (maske) før eyes (briller); hver genstand får pandehåret oven på sig.",
+  "manualMasks": [
+    {
+      "hair": "standard",
+      "what": "venstre brynspids: kun hårspidsens trekant (405.5,260.5)–(416,260.5)–(409,270.5) er hår",
+      "box": {
+        "x0": 392,
+        "x1": 412,
+        "y0": 261,
+        "y1": 278
+      }
+    },
+    {
+      "hair": "standard",
+      "what": "højre tinding: kun sidehårets kontur, intet pandehår",
+      "box": {
+        "x0": 612,
+        "x1": 645,
+        "y0": 226,
+        "y1": 262
+      }
+    }
+  ],
+  "manualMasksTool": {
+    "path": "genstande-northstar/godkendt-g1/hairfront-std.cjs",
+    "sha256": "07090685b7074d8207f2f9d2405b2fbbbb1c91bfa26038482f9ce682793ad472"
+  },
+  "sideHair": "sidehår ved tindingerne, som også findes på hovedet med bar pande, ligger bag genstanden (godkendt af ejeren)",
+  "items": [
+    {
+      "id": "glasses-round",
+      "name": "Runde Briller",
+      "slot": "eyes",
+      "variant": "glasses-a",
+      "legacy": "/assets/avatar/glasses/glasses-round-basic-v1.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-face/glasses-round-front-v1.png",
+        "sha256": "31c2f0407abf8415d601aa6db737d8e34a839204e43edc8519328d4be242ff64",
+        "bytes": 55859,
+        "width": 1024,
+        "height": 1536,
+        "bbox": {
+          "x0": 384,
+          "x1": 634,
+          "y0": 263,
+          "y1": 370
+        }
+      },
+      "icon": {
+        "x": 509,
+        "y": 317,
+        "side": 270,
+        "rule": "kvadrat om tegningens boks + 8 % luft (D-390-reglen)"
+      }
+    },
+    {
+      "id": "hero-mask",
+      "name": "Heltemaske",
+      "slot": "face",
+      "variant": "hero-a",
+      "legacy": "/assets/avatar/mask/hero-mask.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-face/hero-mask-front-v1.png",
+        "sha256": "64b1059457146238485e00589f979d6790513aafba2901b23dd3399a93c34fab",
+        "bytes": 78752,
+        "width": 1024,
+        "height": 1536,
+        "bbox": {
+          "x0": 367,
+          "x1": 654,
+          "y0": 245,
+          "y1": 369
+        }
+      },
+      "icon": {
+        "x": 511,
+        "y": 307,
+        "side": 310,
+        "rule": "kvadrat om tegningens boks + 8 % luft (D-390-reglen)"
+      }
+    },
+    {
+      "id": "ninja-mask",
+      "name": "Ninja-maske",
+      "slot": "face",
+      "variant": "ninja-a",
+      "legacy": "/assets/avatar/mask/ninja-mask.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-face/ninja-mask-front-v1.png",
+        "sha256": "ca12baa0308e57becd5d998ce8ec62d820c796e32d71e72d19632aa775c11c3d",
+        "bytes": 74954,
+        "width": 1024,
+        "height": 1536,
+        "bbox": {
+          "x0": 389,
+          "x1": 703,
+          "y0": 335,
+          "y1": 453
+        }
+      },
+      "icon": {
+        "x": 546,
+        "y": 394,
+        "side": 339,
+        "rule": "kvadrat om tegningens boks + 8 % luft (D-390-reglen)"
+      }
+    },
+    {
+      "id": "panda-mask",
+      "name": "Pandamaske A (egne øjne)",
+      "slot": "face",
+      "variant": "panda-a",
+      "legacy": "/assets/avatar/mask/panda-mask.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-face/panda-mask-front-v1.png",
+        "sha256": "0ee680924be8f328451bf1abb1c00abd2a5a3cb8ba8d36db3353d8fcb11461f6",
+        "bytes": 100504,
+        "width": 1024,
+        "height": 1536,
+        "bbox": {
+          "x0": 371,
+          "x1": 652,
+          "y0": 204,
+          "y1": 455
+        }
+      },
+      "icon": {
+        "x": 512,
+        "y": 330,
+        "side": 303,
+        "rule": "kvadrat om tegningens boks + 8 % luft (D-390-reglen)"
+      }
+    }
+  ],
+  "hairFront": [
+    {
+      "hair": "h25d1-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d1-brown-v1.png",
+      "sha256": "ee4e3250cf3f35fd139b9a6f4dff07670015ac5702a6ab70f27aa83d77d4f371",
+      "bytes": 39092,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25d1-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d1-grey-v1.png",
+      "sha256": "2f3a1856151b24076cd11e08eaf821617abbc96d667d4720477ee22b5cc377be",
+      "bytes": 39080,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25d4-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d4-brown-v1.png",
+      "sha256": "371a81532cee1de4b280696d8a9657c8d1d689d2e357e000d97ce6184b44371d",
+      "bytes": 41801,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25d4-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d4-grey-v1.png",
+      "sha256": "df552d0e86c735cc169d9a57f570b96b25bf4e0d84612c57ba9685a1f4e0e1e3",
+      "bytes": 41919,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25d5-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d5-brown-v1.png",
+      "sha256": "ebb388063a18a080da799ce0d4a6d65bd3caf8bb1e3a972b24eadc2d0b4b2d64",
+      "bytes": 39246,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25d5-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25d5-grey-v1.png",
+      "sha256": "95157eeece2fb68411739854f29144f38be22e8bf70dda61de5734553be71d45",
+      "bytes": 39271,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n2-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n2-brown-v1.png",
+      "sha256": "7b889dcba2b4a42d1adba785f940fdb283932b9acacad30d50596d5aa01e5b22",
+      "bytes": 61429,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n2-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n2-grey-v1.png",
+      "sha256": "459ff2581185560ff296ba6af426739849243bdddfc043f113ae1f8649973156",
+      "bytes": 60268,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n3-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n3-brown-v1.png",
+      "sha256": "96d0bb3175a7c594c8148cbbdade0d0cce258d5b546bbbc60caed97bb77e443b",
+      "bytes": 53340,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n3-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n3-grey-v1.png",
+      "sha256": "f03ad2c9ea6c379e3f7636de8e35f8d313463d0e5c465e949b2fe57570bbb261",
+      "bytes": 52606,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n5-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n5-brown-v1.png",
+      "sha256": "5179f69ede240a833dbfe8b3545796f567176be632c45b428e4fdc6c122bcf10",
+      "bytes": 55356,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n5-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n5-grey-v1.png",
+      "sha256": "46c76ba5c5af272b24a05d4b922f6b94f1ec99969069c24e0ba11d1e86eeacfe",
+      "bytes": 53644,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n6-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n6-brown-v1.png",
+      "sha256": "3c4b029b73606c2f3c73682bff82643795dd3683257073c25c1e44c01a87bdaf",
+      "bytes": 42398,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n6-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n6-grey-v1.png",
+      "sha256": "037070d8d899c9ec48abf6a67e02b29f434cdb29b4b070f676ba5e3db68e2739",
+      "bytes": 42475,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n7-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n7-brown-v1.png",
+      "sha256": "7a272d456c3a3b9e98b75e04ae6bf24367488c15cdfd31e45489d00a488f7e97",
+      "bytes": 37666,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n7-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n7-grey-v1.png",
+      "sha256": "bcc8161a23115a75254585417e038b72be356772ccba5c5f973ad824c80a649c",
+      "bytes": 37601,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n9-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n9-brown-v1.png",
+      "sha256": "b25eb39e93f5daad3c9ff15fa5c7019eacde098f3f20aa2671c2c1602dbc65bc",
+      "bytes": 61321,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25n9-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25n9-grey-v1.png",
+      "sha256": "b5a4a8d7fd32038dec73e69501cb3db7ee140757d5c425611e2c894faa90a51e",
+      "bytes": 59095,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v1-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v1-brown-v1.png",
+      "sha256": "7721cd970b77d49c1bbd385b7e470257509c8b04377c7cc87b0fbaa85bb00d99",
+      "bytes": 52167,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v1-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v1-grey-v1.png",
+      "sha256": "af2dc951d01b74c2a8313f18dfbb709458f974d897be9944b4f75a02cfb8c254",
+      "bytes": 51582,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v2-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v2-brown-v1.png",
+      "sha256": "5bf578198622819b360c6a99a000848f271df63693a0ad523c4bf12254ff5cdc",
+      "bytes": 42540,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v2-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v2-grey-v1.png",
+      "sha256": "e5700fe4dc228630cb6386bc001fba97ccb5fef9a509f1f86fe33b8c99209209",
+      "bytes": 42776,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v5-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v5-brown-v1.png",
+      "sha256": "ceb7462b9dc5f01f5f0ee84adab1135af6a20fd7daf8042694b7132c28a5c7dd",
+      "bytes": 40825,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "h25v5-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-h25v5-grey-v1.png",
+      "sha256": "3fb5c35bc9893b51e4d3534d854421757df4e44b6a78b4a7b7c8732a559bab73",
+      "bytes": 40904,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "nh4-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-nh4-brown-v1.png",
+      "sha256": "110d3b41e76cc10ac1cd30aa43fdfd43cd688b1ee47f32c58c927403e3ea2b11",
+      "bytes": 58525,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "nh4-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-nh4-grey-v1.png",
+      "sha256": "9a95b1940d1c2b3b80136f823ee99548bc0771ee3f7ed32b0e727cbfd077045e",
+      "bytes": 57862,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "nh5c-brown",
+      "file": "assets/avatar-northstar-face/hairfront/head-nh5c-brown-v1.png",
+      "sha256": "73661f9bbef2e52a461b5a46aefcaaf311d6efec804a8b7ec82fbaaf7beba524",
+      "bytes": 49882,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "nh5c-grey",
+      "file": "assets/avatar-northstar-face/hairfront/head-nh5c-grey-v1.png",
+      "sha256": "f24f3ff46d5b55486b3bd538203345e5aa5e3ff8edf7492993f0aa61770279ee",
+      "bytes": 48803,
+      "source": "hairfront-v4.cjs (v4.1)"
+    },
+    {
+      "hair": "standard",
+      "file": "assets/avatar-northstar-face/hairfront/head-standard-v1.png",
+      "sha256": "2bcd0757f782642ed2862bfab77f7f2fc967926e50df4bb6ef1c5ea833cedb2e",
+      "bytes": 58181,
+      "source": "hairfront-std.cjs (privat prøve, eksplicit adskillelse)"
+    }
+  ],
+  "hairFrontNone": [
+    "nh5b-brown",
+    "nh5b-grey"
+  ],
+  "notChosen": [
+    "panda-b (pandaøjne)"
+  ],
+  "imageCalls": 0,
+  "notImageApprovalOf": [
+    "auraerne (næste særskilte gruppe)"
+  ]
+}
