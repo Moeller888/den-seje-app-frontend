@@ -990,13 +990,15 @@ export function northstarItemIconFor(id) {
 // (a mask) first, then eyes (the glasses), each with the fringe on top. Nothing in the database changes: the item ids, prices,
 // ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's figure (C2/R2) keeps
 // drawing the old pictures unchanged; only the Northstar path swaps the picture, matched on that old image_url. Icons in Avatar, Butik
-// and Samling are crops of the same approved layer (northstarItemIconFor). OFF by default (NORTHSTAR_FACE_ART = false): a pupil on the
-// new figure wearing one of the four keeps today's behaviour (the whole avatar takes today's path); a browser can opt in for testing:
-// localStorage avatar_northstar_face_art = "1" (or ?northstaransigt=1; =0 removes it). On: if a face layer or its fringe fails to load,
+// and Samling are crops of the same approved layer (northstarItemIconFor). ON for every pupil since the D-397 opening PR
+// (NORTHSTAR_FACE_ART = true; merged off in f038ffe9): every owner on the new figure gets the new drawing without buying again. The
+// browser opt-in (localStorage avatar_northstar_face_art = "1", or ?northstaransigt=1; =0 removes it) is kept but has no effect while the
+// flag is on. On: if a face layer or its fringe fails to load,
 // only the face items are left out of this render (the figure, clothes and hairstyle stay; ownership and equipment are untouched;
 // logged; data-northstar-left-out), and the next render tries again. A hairstyle without a fringe file (only the top knot, which has a
-// bare forehead) draws the item alone; an unknown head (hair choice off) keeps today's behaviour. Rollback: false.
-export const NORTHSTAR_FACE_ART = false;
+// bare forehead) draws the item alone; an unknown head (hair choice off) keeps today's behaviour. Rollback: false (a pupil on the new
+// figure wearing one of the four then takes today's path again; no data to change).
+export const NORTHSTAR_FACE_ART = true;
 export const NORTHSTAR_FACE_ART_OPT_IN_KEY = "avatar_northstar_face_art";
 export const NORTHSTAR_FACE_ART_BASE_PATH = "/assets/avatar-northstar-face";
 // The draw order of the face slots on the figure: a mask under the glasses.
