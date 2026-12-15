@@ -1,6 +1,6 @@
 // Mutationsprøve af testsuiten (FASE 0.4, DEL 7). Lokal kontrol: kopierer motoren, indsætter ÉN bevidst fejl pr.
 // kopi, kører alle testtilfælde mod kopien og sletter kopierne igen. Motoren selv ændres aldrig.
-//   node tools/mastery-fold/mutation.mjs [--extra] [--fase05]   (--extra: FASE 0.4-tests; --fase05: også FASE 0.5-tests
+//   node tools/mastery-fold/mutation.mjs [--extra] [--fase05] [--fase06]   (--extra: FASE 0.4-tests; --fase05: også FASE 0.5-tests
 //   og -mutanter). Motor 0.2.0: to søgetekster er tilpasset de ændrede linjer (samme fejl som i FASE 0.4).
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -13,7 +13,9 @@ const withExtra = process.argv.includes("--extra");
 const extra = withExtra ? (await import("../../tests/mastery/support/cases-fase04.mjs")).extraCases : [];
 const withF05 = process.argv.includes("--fase05");
 const f05 = withF05 ? (await import("../../tests/mastery/support/cases-fase05.mjs")).caseList : [];
-const all = [...cases.filter((c) => c.basis !== "åben"), ...extra, ...f05];
+const withF06 = process.argv.includes("--fase06");
+const f06 = withF06 ? (await import("../../tests/mastery/support/cases-fase06.mjs")).caseList : [];
+const all = [...cases.filter((c) => c.basis !== "åben"), ...extra, ...f05, ...f06];
 // Verificeret ækvivalente mutanter (kan ikke fanges af nogen test). Se rapporten FASE 0.5 §10 for begrundelsen.
 const EQUIVALENT = new Set(["misopfattelse_ignoreres"]);
 
@@ -78,8 +80,8 @@ const F05_MUTANTS = [
   ["streng_retention_egen_tid", "F05", "answerAnchor = lastAnswer;\n    lastAnswer = Math.max(lastAnswer, rec.t);", "lastAnswer = Math.max(lastAnswer, rec.t);\n    answerAnchor = lastAnswer;"],
   ["eksponering_nulstiller_ikke", "F05", "if (ev.kind === \"exposure\") {\n      lastActivity = Math.max(lastActivity, ev.t);", "if (ev.kind === \"exposure\") {"],
   ["hjælp_nulstiller_ikke", "F05", "if (rec.code === \"assisteret\" || rec.code === \"hints_ukendt\") {\n        lastActivity = Math.max(lastActivity, rec.t);", "if (rec.code === \"assisteret\" || rec.code === \"hints_ukendt\") {"],
-  ["genbrugt_fejl_ignoreres", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct;", "const repeatFail = false;"],
-  ["genbrugt_korrekt_tæller", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct;", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\";"],
+  ["genbrugt_fejl_ignoreres", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct && !(P.P_REPEAT_FAIL_DEDUP && wrongBefore);", "const repeatFail = false;"],
+  ["genbrugt_korrekt_tæller", "F05", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !rec.correct && !(P.P_REPEAT_FAIL_DEDUP && wrongBefore);", "const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === \"tjek\" && !(P.P_REPEAT_FAIL_DEDUP && wrongBefore);"],
   ["afstand_ignoreres", "F05", "if (delayed.length && rec.t - delayed.at(-1).t < P.P_DELAYED_MIN_SPACING) return false;", ""],
   ["kvalitet_altid_ét_tjek", "F05", "if (q === 2 && firstDelayed.strong) return 1;", "return 1;"],
   ["kvalitet_lav_som_middel", "F05", "return q === 0 ? Math.min(5, P.P_DELAYED_CHECKS + 1) : P.P_DELAYED_CHECKS;", "return P.P_DELAYED_CHECKS;"],
@@ -91,6 +93,16 @@ const F05_MUTANTS = [
   ["mangler_dækning_rapporteres_ikke", "F05", "insufficiency.push(\"mangler_dækning\")", "void 0"],
 ];
 if (withF05) MUTANTS.push(...F05_MUTANTS);
+// FASE 0.6 (motor 0.3.0): samme fejl på samme opgave (DEL 8 D) og vindue for modstridende evidens (DEL 9).
+const F06_MUTANTS = [
+  ["dedup_ignoreres", "F06", " && !(P.P_REPEAT_FAIL_DEDUP && wrongBefore);", ";"],
+  ["dedup_også_efter_korrekt", "F06", "!(P.P_REPEAT_FAIL_DEDUP && wrongBefore);", "!P.P_REPEAT_FAIL_DEDUP;"],
+  ["dedup_validering_mangler", "F06", "if (typeof dedup !== \"boolean\" || (dedup && !repeatFail)) return null;", ""],
+  ["vindue_ignoreres", "F06", "if (P.P_MASTERY_RECENT_WINDOW > 0) {", "if (false) {"],
+  ["vindue_hele_historikken", "F06", "const recent = outcomes.slice(-P.P_MASTERY_RECENT_WINDOW);", "const recent = outcomes;"],
+  ["vindue_validering_mangler", "F06", "if (!Number.isInteger(recentWin) || recentWin < 0 || recentWin > 50) return null;", ""],
+];
+if (withF06) MUTANTS.push(...F06_MUTANTS);
 
 const dir = join(here, ".mutants");
 mkdirSync(dir, { recursive: true });
@@ -102,24 +114,44 @@ const outcome = (c, f) => {
     return e?.code === "ERR_ASSERTION" ? "fejlet" : "kastede";
   }
 };
+// FASE 0.6 (færdiggørelse, DEL 9.1): basiskørslen mod den UMUTEREDE motor skal være grøn; ellers ville enhver mutant se
+// "fanget" ud. En mutant, der ikke kan indlæses (syntaksfejl, manglende afhængighed), er UGYLDIG og tælles ikke som
+// fanget. Mutanter, der kun fanges ved et kast (ingen assertion), vises for sig (KUNKAST).
 const results = [];
+let baseOk = false;
 try {
-  for (const [name, cat, from, to] of MUTANTS) {
+  const baseFile = join(dir, "_basis.mjs");
+  writeFileSync(baseFile, source);
+  const baseFold = (await import(pathToFileURL(baseFile).href)).foldMastery;
+  const baseFails = typeof baseFold === "function" ? all.filter((c) => outcome(c, baseFold) !== "bestået").map((c) => c.id) : ["foldMastery mangler"];
+  if (baseFails.length) console.error(`basiskørslen fejler (${baseFails.join(" ")}); mutationsprøven er ugyldig`);
+  else baseOk = true;
+  for (const [name, cat, from, to] of baseOk ? MUTANTS : []) {
     const n = source.split(from).length - 1;
     if (n !== 1) throw new Error(`${name}: søgeteksten findes ${n} gange`);
     const file = join(dir, `${name}.mjs`);
     writeFileSync(file, source.replace(from, to));
-    const fold = (await import(pathToFileURL(file).href)).foldMastery;
-    const killers = all.filter((c) => outcome(c, fold) !== "bestået").map((c) => c.id);
-    results.push({ name, cat, killed: killers.length > 0, killers });
+    let fold = null;
+    try { fold = (await import(pathToFileURL(file).href)).foldMastery; } catch { fold = null; }
+    if (typeof fold !== "function") { results.push({ name, cat, invalid: true, killed: false, killers: [], assertKillers: [] }); continue; }
+    const out = all.map((c) => [c.id, outcome(c, fold)]);
+    const killers = out.filter(([, o]) => o !== "bestået").map(([id]) => id);
+    const assertKillers = out.filter(([, o]) => o === "fejlet").map(([id]) => id);
+    results.push({ name, cat, invalid: false, killed: killers.length > 0, killers, assertKillers });
   }
 } finally {
   rmSync(dir, { recursive: true, force: true }); // midlertidige fejl fjernes igen
 }
-const survived = results.filter((r) => !r.killed);
-for (const r of results) console.log(`${r.killed ? "FANGET " : "OVERLEV"}  ${r.cat.padEnd(5)} ${r.name.padEnd(30)} ${r.killers.length} tests: ${r.killers.slice(0, 8).join(" ")}${r.killers.length > 8 ? " …" : ""}`);
-console.log(`\n${results.length} mutanter, ${results.length - survived.length} fanget, ${survived.length} overlevede${survived.length ? `: ${survived.map((r) => r.name).join(", ")}` : ""}. Tests: ${all.length}.`);
-const eq = results.filter((r) => EQUIVALENT.has(r.name));
-const nonEq = results.filter((r) => !EQUIVALENT.has(r.name));
-console.log(`Rå mutationsscore: ${(100 * (results.length - survived.length) / results.length).toFixed(1)} %. Uden ${eq.length} verificeret ækvivalent(e): ${(100 * nonEq.filter((r) => r.killed).length / nonEq.length).toFixed(1)} % (${nonEq.filter((r) => r.killed).length}/${nonEq.length}).`);
+if (!baseOk) process.exit(2);
+const invalid = results.filter((r) => r.invalid);
+const valid = results.filter((r) => !r.invalid);
+const survived = valid.filter((r) => !r.killed);
+const label = (r) => (r.invalid ? "UGYLDIG" : !r.killed ? "OVERLEV" : r.assertKillers.length ? "FANGET " : "KUNKAST");
+for (const r of results) console.log(`${label(r)}  ${r.cat.padEnd(5)} ${r.name.padEnd(30)} ${r.killers.length} tests: ${r.killers.slice(0, 8).join(" ")}${r.killers.length > 8 ? " …" : ""}`);
+console.log(`\nBasiskørsel grøn (${all.length} tests). Ugyldige mutanter (tælles ikke): ${invalid.length}${invalid.length ? `: ${invalid.map((r) => r.name).join(", ")}` : ""}. Kun fanget ved kast: ${valid.filter((r) => r.killed && !r.assertKillers.length).length}.`);
+console.log(`${valid.length} gyldige mutanter, ${valid.length - survived.length} fanget, ${survived.length} overlevede${survived.length ? `: ${survived.map((r) => r.name).join(", ")}` : ""}. Tests: ${all.length}.`);
+const eq = valid.filter((r) => EQUIVALENT.has(r.name));
+const nonEq = valid.filter((r) => !EQUIVALENT.has(r.name));
+console.log(`Rå mutationsscore: ${(100 * (valid.length - survived.length) / valid.length).toFixed(1)} %. Uden ${eq.length} verificeret ækvivalent(e): ${(100 * nonEq.filter((r) => r.killed).length / nonEq.length).toFixed(1)} % (${nonEq.filter((r) => r.killed).length}/${nonEq.length}).`);
 if (process.argv.includes("--json")) writeFileSync(process.argv.at(-1), JSON.stringify(results, null, 1));
+if (invalid.length) process.exitCode = 2; // en mutationsliste med ugyldige mutanter er selv defekt

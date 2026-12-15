@@ -8,7 +8,7 @@
 //
 // Tolkninger af huller i specifikationen er markeret "TOLKNING" og står i fase-0.4-rapporten.
 
-export const ENGINE_VERSION = "mastery-fold-0.2.0";
+export const ENGINE_VERSION = "mastery-fold-0.3.0";
 
 const STATES = ["ikke_påvist", "formodet_kendt", "øver", "klaret_i_dag", "mestret", "genopfrisk"];
 const CONF = ["ingen", "lav", "middel", "høj"];
@@ -70,11 +70,19 @@ export function readParams(p) {
   if (typeof spacing !== "number" || !Number.isFinite(spacing) || spacing < p.P_DELAY) return null;
   if (confModel !== "v1" && confModel !== "v2") return null;
   if (quality && waiver) return null; // to differentierede regler på én gang er tvetydigt
+  // FASE 0.6 (hypoteser, standard fra):
+  const dedup = p.P_REPEAT_FAIL_DEDUP ?? false; // samme fejl på samme opgave igen er ikke en ny, uafhængig observation
+  const recentWin = p.P_MASTERY_RECENT_WINDOW ?? 0; // 0 = fra. Ellers: antal seneste gyldige tjek, der skal vurderes
+  const recentMin = p.P_MASTERY_RECENT_MIN ?? 0; // mindste andel korrekte blandt dem, før mestring kan opnås
+  if (typeof dedup !== "boolean" || (dedup && !repeatFail)) return null; // dedup giver kun mening med P_REPEAT_FAIL_COUNTS
+  if (!Number.isInteger(recentWin) || recentWin < 0 || recentWin > 50) return null;
+  if (typeof recentMin !== "number" || !Number.isFinite(recentMin) || recentMin < 0 || recentMin > 1) return null;
   return {
     ...p, P_REVIEW_INTERVALS: [...iv].sort((a, b) => a - b),
     P_DELAYED_CHECKS: delayed, P_DELAYED_REQUIRE_STRONG: reqStrong, P_DELAYED_STRONG_WAIVER: waiver,
     P_REPEAT_FAIL_COUNTS: repeatFail, P_RETENTION_STRICT: strict, P_DELAYED_QUALITY_WAIVER: quality,
     P_DELAYED_MIN_SPACING: spacing, P_CONFIDENCE_MODEL: confModel,
+    P_REPEAT_FAIL_DEDUP: dedup, P_MASTERY_RECENT_WINDOW: recentWin, P_MASTERY_RECENT_MIN: recentMin,
   };
 }
 
@@ -266,6 +274,7 @@ export function foldMastery(input, params, now) {
   const stability = [];
   const outcomes = []; // alle gyldige, selvstændige tjek (også før mestring); bruges af sikkerhedsmodel v2
   const lastSeen = new Map();
+  const lastWrong = new Map(); // P_REPEAT_FAIL_DEDUP: var seneste besvarelse af opgaven forkert?
   let lastAnswer = -Infinity, answerAnchor = -Infinity; // P_RETENTION_STRICT: seneste besvarelse i målet
   // §6.3: en opgave tæller højst én gang som "forskellig opgave" i hele målets historik. Den kan senere bruges
   // som repetition (retention), men aldrig igen til at nå klaret_i_dag, formodet_kendt eller et forsinket tjek.
@@ -358,6 +367,12 @@ export function foldMastery(input, params, now) {
       : P.P_DELAYED_STRONG_WAIVER && delayed[0].strong ? 1 : P.P_DELAYED_CHECKS;
     if (delayed.length < needed) return true;
     const list = [...base.values(), ...delayed].sort((a, b) => a.t - b.t || byStr(a.id, b.id));
+    // P_MASTERY_RECENT_WINDOW (hypotese, FASE 0.6, DEL 9): mestring kræver også, at de seneste gyldige tjek i HELE
+    // historikken ikke modsiger vurderingen. Vinduet glider, så gamle fejl forsvinder, når der kommer nye korrekte svar.
+    if (P.P_MASTERY_RECENT_WINDOW > 0) {
+      const recent = outcomes.slice(-P.P_MASTERY_RECENT_WINDOW);
+      if (recent.filter((r) => r.correct).length < P.P_MASTERY_RECENT_MIN * recent.length) return true;
+    }
     if (masteryMet(base, list)) enterMastered(rec.t, rec.id, list, TEXT.mestret(round1(P.P_DELAY / 3_600_000)), true);
     return true;
   };
@@ -394,9 +409,13 @@ export function foldMastery(input, params, now) {
     // Samme opgave (§6.3): set inden for P_SAME_ITEM_WINDOW tæller ikke igen.
     const seen = lastSeen.get(rec.key);
     lastSeen.set(rec.key, rec.t);
+    const wrongBefore = lastWrong.get(rec.key) === true;
+    if (role) lastWrong.set(rec.key, !rec.correct);
     // P_REPEAT_FAIL_COUNTS: genkendelse kan kun puste et KORREKT svar op. Et forkert tjek på en kendt opgave er
     // modstridende evidens og udelukkes ikke (hypotese; spec §6.3 omtaler kun korrekte svar).
-    const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === "tjek" && !rec.correct;
+    // P_REPEAT_FAIL_DEDUP (mulighed D, FASE 0.6): et forkert svar efter et forkert svar på SAMME opgave i vinduet er ikke
+    // en ny, uafhængig observation og udelukkes som samme_opgave. Et forkert svar efter et korrekt tæller fortsat.
+    const repeatFail = P.P_REPEAT_FAIL_COUNTS && role === "tjek" && !rec.correct && !(P.P_REPEAT_FAIL_DEDUP && wrongBefore);
     if (role && role !== "øvelse" && !repeatFail && seen !== undefined && rec.t - seen < P.P_SAME_ITEM_WINDOW) {
       excluded.push({ attempt_id: rec.id, code: "samme_opgave" });
       rec.code = "samme_opgave";
