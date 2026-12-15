@@ -40,6 +40,13 @@
 --      today, frozen.
 --   5. public.student_display_name(p_student): the ONE rule for a socially visible name — the administrative value, else the
 --      system fallback 'Elev'. Not executable by anon/authenticated (no name oracle); SECURITY DEFINER read functions call it.
+--      CALLER-SCOPED until the class boundary is in force (owner decision 2026-12-15): the value is returned only to the pupil
+--      themself, the pupil's own teacher and a super_admin (auth.uid() is the API caller, also inside the SECURITY DEFINER
+--      leaderboards); every other caller — every other pupil, another teacher, a call without a user — gets 'Elev'. This holds
+--      for every name source (trigger and administrative) and for pupils created later, on every function that reads a name
+--      through here (both leaderboards, D-394, D-392's profile card). It is a display fallback, NOT anonymisation: rank, XP,
+--      title and avatar stay visible as before. D-396's opening file (20261203220460) widens it to pupils in the same class
+--      group (public.social_same_class) at the same moment the setter opens — never earlier.
 --
 -- NOT APPLIED. Apply ONLY via apply_migration with the owner's separate authorisation (D-110). Never `supabase db push`.
 --
@@ -80,7 +87,12 @@ LANGUAGE sql
 STABLE
 SET search_path TO ''
 AS $function$
-  SELECT COALESCE((SELECT p.display_name FROM public.profiles p WHERE p.id = p_student), 'Elev')
+  SELECT COALESCE((SELECT p.display_name FROM public.profiles p
+                   WHERE p.id = p_student AND p.role = 'student'
+                     AND (   p.id = auth.uid()
+                          OR EXISTS (SELECT 1 FROM public.profiles c
+                                     WHERE c.id = auth.uid()
+                                       AND (c.role = 'super_admin' OR (c.role = 'teacher' AND p.teacher_id = c.id))))), 'Elev')
 $function$;
 
 REVOKE ALL ON FUNCTION public.student_display_name(uuid) FROM PUBLIC, anon, authenticated;

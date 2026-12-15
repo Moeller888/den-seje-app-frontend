@@ -10,8 +10,9 @@
 //   - the behaviour: pupil, teacher, super_admin, another teacher, anon and service_role are all refused, and nothing is written;
 //   - no other write path to profiles.display_name: no column grant, no INSERT policy, and no function other than the setter
 //     (closed) and the creation trigger writes the column;
-//   - what classmates can see in phase A: only the trigger's names (the creation address's local part, the string production
-//     shows today) or 'Elev' — never a registered name.
+//   - what classmates can see in phase A: only 'Elev' (owner decision 2026-12-15: part 1's name read is caller-scoped until
+//     the class boundary) — never a registered name and never the trigger's name; the pupil themself and the own teacher see
+//     the trigger's name.
 // Mutation tests: the same checks run against altered copies of part 1 (the old grant restored, one role dropped from the
 // REVOKE, the REVOKE removed) and must fail. Synthetic accounts only; PGlite (real PostgreSQL).
 import { test } from "node:test";
@@ -151,14 +152,17 @@ for (const [label, steps] of [
     await pg.exec(`INSERT INTO public.student_progress VALUES ('${NEW1}', 70, 200)`);
     assert.equal((await pg.query("SELECT display_name FROM public.profiles WHERE id = $1", [NEW1])).rows[0].display_name, "ny.elev");
     if (steps.length === 3) {
-      // phase A complete: classmates see only trigger names or 'Elev' — never a registered name, and no e-mail any more
+      // phase A complete: classmates see only 'Elev' — never a registered name, never the trigger's name, no e-mail any more
       await pg.exec(`UPDATE auth.users SET email = 'kongen@x.dk' WHERE id = '${A1}'`);
       const cls = await names(as, A2, "get_classroom_leaderboard");
-      assert.equal(cls[A1], "Elev"); assert.equal(cls[C1], "Elev"); assert.equal(cls[NEW1], "ny.elev");
+      assert.equal(cls[A1], "Elev"); assert.equal(cls[C1], "Elev"); assert.equal(cls[NEW1], "Elev", "a new pupil's trigger name is not shown to classmates");
       assert.ok(!Object.values(cls).includes("kongen") && !Object.values(cls).includes("anna"), "no e-mail-derived name of an existing pupil");
       const all = await names(as, A2, "get_leaderboard");
       // the global list returns an id only for the caller's own row, so compare the set of names shown
-      assert.deepEqual([...new Set(Object.values(all))].sort(), ["Elev", "ny.elev"], "only the trigger name or Elev");
+      assert.deepEqual([...new Set(Object.values(all))].sort(), ["Elev"], "only Elev");
+      // the pupil themself and the own teacher keep the name (legitimate access)
+      assert.equal((await names(as, NEW1, "get_classroom_leaderboard"))[NEW1], "ny.elev", "the pupil themself");
+      assert.equal((await names(as, T, "get_classroom_leaderboard"))[NEW1], "ny.elev", "the own teacher");
     }
     await pg.close();
   });
