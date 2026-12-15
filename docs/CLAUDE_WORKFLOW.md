@@ -61,6 +61,9 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
 - **Production-facing suite:** `npx playwright test` — all specs on Chromium, Firefox, WebKit
   (1 worker, no parallelism), against the **live** production URL. Runs only under the existing
   mandate (manual dispatch in `e2e-prod`, D-261); it is NOT part of the local or the offline gate (§3e/§3f).
+  Until rule 38 enters into force (§3h), the previous rule still applies: all relevant tests, including
+  the full offline list in three browsers, must be green before commit, except under a named transition
+  permission. `offline-e2e` does not exist yet.
 - **Every `playwright.config.ts` run resets live test accounts — even for a single offline spec.**
   `tests/global-setup.ts` runs first and deletes `question_instances` and rewrites the profile of
   the E2E slot's accounts (slot 0 unless `E2E_SLOT` is set). Slot 0 is the account set every

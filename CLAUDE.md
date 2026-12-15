@@ -89,8 +89,11 @@ Offline-tests (`playwright.offline.config.ts`, listen i `tests/offline-specs.mjs
 ```
 npx --no playwright test -c playwright.offline.config.ts <berørte specs>
 ```
-Rører ingen database. Lokalt køres de berørte specs i Chromium, Firefox og WebKit; i CI kører
-jobbet `offline-e2e` hele listen før merge (docs/CLAUDE_WORKFLOW.md §3).
+Rører ingen database. Lokalt køres de berørte specs i Chromium, Firefox og WebKit. CI-jobbet
+`offline-e2e`, der skal køre hele listen før merge, findes endnu ikke. Indtil regel 38 er trådt i kraft
+(docs/CLAUDE_WORKFLOW.md §3h), gælder den hidtidige regel 38: alle relevante tests, herunder hele
+offline-listen i tre browsere, skal være grønne før commit, medmindre ejeren har navngivet en
+overgangstilladelse.
 
 Run a single test file:
 ```
