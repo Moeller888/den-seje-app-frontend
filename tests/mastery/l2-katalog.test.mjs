@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { validérKatalog, arv, fastfrysKobling, tilLæsemodelKatalog, pilotkrav, STEPS } from "../../tools/mastery-fold/l2-katalog.mjs";
+import { validérKatalog, arv, fastfrysKobling, tilLæsemodelKatalog, pilotkrav, berørtEvidens, STEPS } from "../../tools/mastery-fold/l2-katalog.mjs";
 import { læs, sha } from "../../tools/mastery-fold/laesemodel.mjs";
 import { CONFIGS } from "../../tools/mastery-fold/configs-fase06.mjs";
 import { at } from "./support/contract.mjs";
@@ -41,8 +41,8 @@ function forløb(k, svar) {
   }
   return { tilstand: "serverautoritativ", svarlog, instanser, runder, hintlog: [], eksponeringer: [] };
 }
-const vurder = (k, version, kilde, nu = at(30, 0)) => {
-  const { katalog, rapport } = tilLæsemodelKatalog(k, MÅL, version);
+const vurder = (k, version, kilde, nu = at(30, 0), opt = {}) => {
+  const { katalog, rapport } = tilLæsemodelKatalog(k, MÅL, version, opt);
   const ud = læs({ ...kilde, katalog }, P, nu);
   return { r: ud.resultater.find((x) => x.mål === MÅL), ud, rapport };
 };
@@ -99,8 +99,8 @@ test("K04 stærk evidens i én delkompetence er ikke mestring af målet; alle tr
   assert.deepEqual([...alle.resultat.attributes.dækkede_delmål].sort(), ["begrundelse", "identifikation", "valg"]);
 });
 
-test("K05 type A/B (præcisering): evidens under v1 arves fuldt af v2; v1-vurderingen er uændret", () => {
-  for (const type of ["A", "B"]) {
+test("K05 type A1/B (metadata, præcisering): evidens under v1 arves fuldt af v2; v1-vurderingen er uændret", () => {
+  for (const type of ["A1", "B"]) {
     const k = medV2(type);
     assert.deepEqual(validérKatalog(k).ok, true, JSON.stringify(validérKatalog(k).fejl));
     assert.equal(arv(k, MÅL, 1, 2).arv, "fuld");
@@ -149,26 +149,68 @@ test("K08 kæder og godkendelse: ikke-godkendt ændring giver ingen arv; v1→v2
   assert.equal(arv(k, MÅL, 2, 1).arv, "ingen", "ingen bagudrettet arv");
 });
 
-test("K09 koblingsfejl (A) rettes aldrig stiltiende: tilbagetrukket version bruges kun via en godkendt rettelsesrelation", () => {
+/** v1 havde en forkert delkompetence på be_a1 ("valg"); v2 retter den (A2). Rækkerne bærer stadig v1. */
+function medKoblingsfejl({ relation = true } = {}) {
   const k = kopi();
-  // v1 havde en forkert delkompetence på be_a1 (sagt "valg"); v2 retter den. Rækkerne bærer stadig v1.
   k.koblingsversioner[0].poster.find((p) => p.question_id === "be_a1").subgoal_id = "valg";
-  const kilde = forløb(k, ALLE_TRE);
-  assert.equal(vurder(k, 1, kilde).r.resultat.state, "mestret", "før tilbagetrækningen tolkes rækkerne under v1 (med fejlen)");
   k.koblingsversioner[0].status = "tilbagetrukket";
   k.koblingsversioner[0].tilbagetrækning = { årsag: "forkert delkompetence på be_a1", at: at(15, 0) };
-  const rettet = structuredClone(DEMO.koblingsversioner[0]);
-  k.koblingsversioner.push({ ...rettet, mapping_version: 2, godkendt_at: at(15, 0) });
-  const uden = vurder(k, 1, kilde);
-  assert.deepEqual(uden.r?.sporbarhed.brugte_rækker ?? [], [], "uden rettelsesrelation bruges v1-rækkerne ikke");
-  assert.match(uden.rapport[0].grund, /ingen godkendt rettelsesrelation/);
-  k.rettelsesrelationer.push({ fra_mapping_version: 1, til_mapping_version: 2, ændringstype: "A", godkendt: true, diff: ["be_a1: valg → begrundelse"] });
+  k.koblingsversioner.push({ ...structuredClone(DEMO.koblingsversioner[0]), mapping_version: 2, godkendt_at: at(15, 0) });
+  if (relation) k.rettelsesrelationer.push({ fra_mapping_version: 1, til_mapping_version: 2, ændringstype: "A2", godkendt: true, godkendt_at: at(15, 0),
+    berørte_poster: [{ question_id: "be_a1", question_content_sha256: "demo-be_a1-v1", objective_id: MÅL }], diff: ["be_a1: valg → begrundelse"] });
+  return k;
+}
+
+test("K09 A2 (koblingsfejl) rettes aldrig stiltiende: tilbagetrukket version bruges kun via en godkendt rettelsesrelation", () => {
+  const uden = medKoblingsfejl({ relation: false });
+  const kilde = forløb(uden, ALLE_TRE);
+  const u = vurder(uden, 1, kilde);
+  assert.deepEqual(u.r?.sporbarhed.brugte_rækker ?? [], [], "uden rettelsesrelation bruges v1-rækkerne ikke");
+  assert.match(u.rapport[0].grund, /ingen godkendt rettelsesrelation/);
+  const k = medKoblingsfejl();
   assert.equal(validérKatalog(k).ok, true, JSON.stringify(validérKatalog(k).fejl));
   const med = vurder(k, 1, kilde);
   assert.equal(med.rapport[0].genfortolket_af, 2);
+  assert.equal(med.rapport[0].berørte_poster, 1);
   assert.equal(med.r.resultat.state, "mestret");
-  const k2 = structuredClone(k); k2.rettelsesrelationer[0].ændringstype = "C";
-  assert.ok(koder(k2).includes("rettelsesrelation_ikke_type_a"), "kun type A må genfortolke historiske rækker");
+  const forkertType = structuredClone(k); forkertType.rettelsesrelationer[0].ændringstype = "C";
+  assert.ok(koder(forkertType).includes("rettelsesrelation_ikke_a2"), "kun A2 må genfortolke historiske rækker");
+});
+
+test("K11 A1 må ikke ændre faglig betydning, og B må ikke ændre delkompetencer", () => {
+  const a1 = medV2("A1"); a1.mål[1].definition += " Også film.";
+  assert.ok(koder(a1).includes("a1_ændrer_fagligt_indhold"));
+  const a1ok = medV2("A1"); a1ok.mål[1].titel = "Kildens ophav og anvendelighed (rettet stavning)";
+  assert.equal(validérKatalog(a1ok).ok, true, "en ren titelrettelse er A1");
+  const b = medV2("B", { tilføj: ["kildetype"] });
+  assert.ok(koder(b).includes("b_ændrer_delkompetencer"), "en ny delkompetence er D, ikke B");
+  assert.ok(koder(medV2("A")).includes("ugyldig_ændring"), "den gamle samlede type A findes ikke længere");
+});
+
+test("K12 A2 kræver listede berørte poster; den berørte evidens kan identificeres præcist", () => {
+  const k = medKoblingsfejl();
+  const kilde = forløb(k, ALLE_TRE);
+  const be = kilde.svarlog.find((x) => kilde.instanser[x.question_instance_id].question_id === "be_a1");
+  assert.deepEqual(berørtEvidens(k, 1, kilde.svarlog, kilde.instanser), [be.id], "kun be_a1-rækken revurderes");
+  const tom = structuredClone(k); tom.rettelsesrelationer[0].berørte_poster = [];
+  assert.ok(koder(tom).includes("a2_uden_berørte_poster"));
+  const skjult = structuredClone(k); skjult.koblingsversioner[1].poster.find((p) => p.question_id === "va_a1").subgoal_id = "begrundelse";
+  assert.ok(koder(skjult).includes("a2_ulistet_ændring"), "en ændring, der ikke er listet, afvises");
+  const uændret = structuredClone(k); uændret.rettelsesrelationer[0].berørte_poster.push({ question_id: "id_a1", question_content_sha256: "demo-id_a1-v1", objective_id: MÅL });
+  assert.ok(koder(uændret).includes("a2_berørt_post_uændret"));
+});
+
+test("K13 historikken kan genskabes under sit oprindelige grundlag (grundlag_at før rettelsen)", () => {
+  const før = kopi(); før.koblingsversioner[0].poster.find((p) => p.question_id === "be_a1").subgoal_id = "valg";
+  const efter = medKoblingsfejl();
+  const kilde = forløb(før, ALLE_TRE);
+  const original = vurder(før, 1, kilde).r;
+  const genskabt = vurder(efter, 1, kilde, at(30, 0), { grundlag_at: at(10, 0) });
+  assert.equal(genskabt.r.grundlag_sha256, original.grundlag_sha256, "samme grundlag som før rettelsen fandtes");
+  assert.equal(genskabt.r.udfald_sha256, original.udfald_sha256);
+  assert.match(genskabt.rapport[1].grund, /ikke godkendt på grundlagstidspunktet/);
+  const nu = vurder(efter, 1, kilde).r;
+  assert.notEqual(nu.grundlag_sha256, original.grundlag_sha256, "den rettede vurdering er en ny vurdering, ikke en omskrivning");
 });
 
 test("K10 determinisme og sporbarhed: samme katalog og log giver samme katalog-hash og samme vurdering", () => {

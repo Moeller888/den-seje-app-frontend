@@ -287,7 +287,7 @@
   },
   {
    "fil": "l2-katalog.test.mjs",
-   "navn": "K05 type A/B (præcisering): evidens under v1 arves fuldt af v2; v1-vurderingen er uændret"
+   "navn": "K05 type A1/B (metadata, præcisering): evidens under v1 arves fuldt af v2; v1-vurderingen er uændret"
   },
   {
    "fil": "l2-katalog.test.mjs",
@@ -303,7 +303,19 @@
   },
   {
    "fil": "l2-katalog.test.mjs",
-   "navn": "K09 koblingsfejl (A) rettes aldrig stiltiende: tilbagetrukket version bruges kun via en godkendt rettelsesrelation"
+   "navn": "K09 A2 (koblingsfejl) rettes aldrig stiltiende: tilbagetrukket version bruges kun via en godkendt rettelsesrelation"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K11 A1 må ikke ændre faglig betydning, og B må ikke ændre delkompetencer"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K12 A2 kræver listede berørte poster; den berørte evidens kan identificeres præcist"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K13 historikken kan genskabes under sit oprindelige grundlag (grundlag_at før rettelsen)"
   },
   {
    "fil": "l2-katalog.test.mjs",

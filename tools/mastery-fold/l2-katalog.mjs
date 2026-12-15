@@ -21,14 +21,24 @@
 // Koblingsfejl (type A på en KOBLINGSVERSION, fx forkert delkompetence på en post) rettes aldrig stiltiende: den fejlbehæftede
 // version trækkes tilbage, og gamle rækker genfortolkes KUN gennem en eksplicit, godkendt rettelsesrelation. Uden den bruges
 // rækkerne ikke (læsemodellen: koblingsversion_ukendt).
-export const L2_VERSION = "l2-katalog-0.1.0";
+export const L2_VERSION = "l2-katalog-0.2.0";
+// 0.2.0 (FASE 1.0 DEL 7): A deles i A1 og A2.
+//   A1  administrativ metadatarettelse uden faglig betydning (målversion): fuld arv, men KUN hvis definition,
+//       afgrænsning og delkompetencer er uændrede; ellers afvises versionen (a1_ændrer_fagligt_indhold).
+//   A2  rettelse af en forkert opgave- eller læringsmålskobling (rettelsesrelation mellem koblingsversioner): de
+//       berørte poster skal være listet; den berørte evidens kan identificeres (`berørtEvidens`) og revurderes.
+//   B   sproglig præcisering: delkompetencerne skal være de samme (ellers er det D).
+//   Historik: `tilLæsemodelKatalog(..., { grundlag_at })` ignorerer godkendelser, tilbagetrækninger og rettelser efter
+//   grundlag_at, så en historisk vurdering kan genskabes under sit oprindelige grundlag.
 
 /** Serverens trin (kopi af supabase/functions/_shared/learning-sequence.ts STEPS på origin/main). */
 export const STEPS = Object.freeze({
   guided_practice: "practice", revision: "practice", independent_application: "check", transfer: "application", revisit: "review",
 });
 const ID = /^[a-z][a-z0-9_]{0,63}$/; // D-329
-const ÆNDRING = new Set(["A", "B", "C", "D"]);
+const ÆNDRING = new Set(["A1", "B", "C", "D"]);
+const fagligt = (m) => JSON.stringify([m?.definition ?? null, arr(m?.afgrænsning), arr(m?.delkompetencer).map((d) => [d?.id, d?.kritisk === true, d?.beskrivelse ?? null])]);
+const delIds = (m) => arr(m?.delkompetencer).map((d) => d?.id).sort(byStr).join("\u0000");
 const MAP_STATUS = new Set(["udkast", "godkendt", "tilbagetrukket"]);
 const ITEM_STATUS = new Set(["udkast", "godkendt", "tilbagetrukket"]);
 const arr = (a) => (Array.isArray(a) ? a : []);
@@ -79,6 +89,11 @@ export function validérKatalog(k) {
       const æ = m.ændring;
       if (!obj(æ) || !ÆNDRING.has(æ.type) || æ.fra_version !== m.version - 1 || !str(æ.begrundelse)) f("ugyldig_ændring", sti);
       else if (æ.type === "D" && !arr(æ.delkompetencer_tilføjet).length && !arr(æ.delkompetencer_fjernet).length) f("d_uden_delkompetenceændring", sti);
+      else {
+        const forrige = arr(k.mål).find((x) => obj(x) && x.objective_id === m.objective_id && x.version === m.version - 1);
+        if (forrige && æ.type === "A1" && fagligt(forrige) !== fagligt(m)) f("a1_ændrer_fagligt_indhold", sti);
+        if (forrige && æ.type === "B" && delIds(forrige) !== delIds(m)) f("b_ændrer_delkompetencer", sti);
+      }
     }
   }
   for (const [id, vs] of versioner) {
@@ -140,8 +155,23 @@ export function validérKatalog(k) {
   }
   for (const r of arr(k.rettelsesrelationer)) {
     const sti = `rettelse:${r?.fra_mapping_version}->${r?.til_mapping_version}`;
-    if (!obj(r) || r.ændringstype !== "A") { f("rettelsesrelation_ikke_type_a", sti); continue; }
-    if (!mv.has(r.fra_mapping_version) || !mv.has(r.til_mapping_version)) f("ukendt_koblingsversion", sti);
+    if (!obj(r) || r.ændringstype !== "A2") { f("rettelsesrelation_ikke_a2", sti); continue; }
+    if (!mv.has(r.fra_mapping_version) || !mv.has(r.til_mapping_version)) { f("ukendt_koblingsversion", sti); continue; }
+    if (r.godkendt === true && tid(r.godkendt_at) === null) f("mangler_godkendelsestid", sti);
+    const fra = arr(k.koblingsversioner).find((c) => c?.mapping_version === r.fra_mapping_version);
+    const til = arr(k.koblingsversioner).find((c) => c?.mapping_version === r.til_mapping_version);
+    const post = (c, b) => arr(c?.poster).find((p) => p.question_id === b?.question_id && p.question_content_sha256 === b?.question_content_sha256 && p.objective_id === b?.objective_id);
+    if (!arr(r.berørte_poster).length) f("a2_uden_berørte_poster", sti);
+    for (const b of arr(r.berørte_poster)) {
+      const a = post(fra, b), c = post(til, b);
+      if (JSON.stringify(a ?? null) === JSON.stringify(c ?? null)) f("a2_berørt_post_uændret", `${sti}:${b?.question_id}`);
+    }
+    // Alle ændrede poster skal være listet: ingen stiltiende ændringer ud over de berørte.
+    const nøgler = new Set(arr(r.berørte_poster).map((b) => `${b?.question_id}\u0000${b?.question_content_sha256}\u0000${b?.objective_id}`));
+    for (const p of [...arr(fra?.poster), ...arr(til?.poster)]) {
+      const n = `${p.question_id}\u0000${p.question_content_sha256}\u0000${p.objective_id}`;
+      if (!nøgler.has(n) && JSON.stringify(post(fra, p) ?? null) !== JSON.stringify(post(til, p) ?? null)) f("a2_ulistet_ændring", `${sti}:${p.question_id}`);
+    }
   }
   return { ok: fejl.length === 0, fejl: fejl.sort((a, b) => byStr(a.sti, b.sti) || byStr(a.kode, b.kode)) };
 }
@@ -169,7 +199,7 @@ export function arv(k, objective_id, fra, til) {
       fælles = fælles.filter((s) => nye.has(s) && !ændrede.has(s));
     }
   }
-  if (!delvis) return { arv: "fuld", delkompetencer: null, kæde, grund: "kun A/B: betydningen er uændret" };
+  if (!delvis) return { arv: "fuld", delkompetencer: null, kæde, grund: "kun A1/B: betydningen er uændret" };
   return { arv: fælles.length ? "delvis" : "ingen", delkompetencer: fælles.sort(byStr), kæde, grund: "D: kun uændrede delkompetencer arves" };
 }
 
@@ -201,17 +231,20 @@ export function fastfrysKobling(k, question_id, question_content_sha256, servere
  * nummer (rækker tolkes under deres egen version); poster filtreres efter arv fra koblingsversionens målversion.
  * @returns {{ katalog: object, rapport: Array<object> }}
  */
-export function tilLæsemodelKatalog(k, objective_id, version) {
+export function tilLæsemodelKatalog(k, objective_id, version, { grundlag_at = null } = {}) {
+  const gT = grundlag_at === null ? Infinity : tid(grundlag_at);
+  if (gT === null) return { katalog: { mål: [], koblingsversioner: [] }, rapport: [{ fejl: "ugyldigt_grundlag_at" }] };
+  const kendt = (at) => tid(at) !== null && tid(at) <= gT; // kun det, der var godkendt på grundlagstidspunktet
   const m = målVersion(k, objective_id, version);
   if (!m) return { katalog: { mål: [], koblingsversioner: [] }, rapport: [{ fejl: "ukendt_målversion" }] };
   const rapport = [];
   const koblingsversioner = [];
-  const rettelser = arr(k.rettelsesrelationer).filter((r) => obj(r) && r.ændringstype === "A" && r.godkendt === true);
+  const rettelser = arr(k.rettelsesrelationer).filter((r) => obj(r) && r.ændringstype === "A2" && r.godkendt === true && kendt(r.godkendt_at));
   for (const c of arr(k.koblingsversioner).filter(obj).sort((a, b) => a.mapping_version - b.mapping_version)) {
-    if (c.status === "udkast") { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: "udkast" }); continue; }
+    if (c.status === "udkast" || !kendt(c.godkendt_at)) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: c.status === "udkast" ? "udkast" : "ikke godkendt på grundlagstidspunktet" }); continue; }
     let kilde = c;
     let genfortolket = null;
-    if (c.status === "tilbagetrukket") {
+    if (c.status === "tilbagetrukket" && kendt(c.tilbagetrækning?.at)) {
       const r = rettelser.find((x) => x.fra_mapping_version === c.mapping_version);
       if (!r) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: `tilbagetrukket: ${c.tilbagetrækning?.årsag}; ingen godkendt rettelsesrelation` }); continue; }
       kilde = arr(k.koblingsversioner).find((x) => x.mapping_version === r.til_mapping_version);
@@ -234,12 +267,24 @@ export function tilLæsemodelKatalog(k, objective_id, version) {
       });
     }
     koblingsversioner.push({ mapping_version: c.mapping_version, godkendt: true, poster });
-    rapport.push({ mapping_version: c.mapping_version, brugt: true, mål_version: fraV, arv: a.arv, kæde: a.kæde, poster: poster.length, udeladt, genfortolket_af: genfortolket });
+    rapport.push({ mapping_version: c.mapping_version, brugt: true, mål_version: fraV, arv: a.arv, kæde: a.kæde, poster: poster.length, udeladt, genfortolket_af: genfortolket,
+      ...(genfortolket !== null ? { berørte_poster: arr(rettelser.find((x) => x.fra_mapping_version === c.mapping_version)?.berørte_poster).length } : {}) });
   }
   return {
     katalog: { mål: [{ objective_id, objective_version: version, critical_subgoals: kritiske(m) }], koblingsversioner },
     rapport,
   };
+}
+
+/**
+ * A2: identificér den evidens, en godkendt rettelsesrelation berører: rækker tolket under den fejlbehæftede
+ * koblingsversion, hvis (opgave, indholdshash, mål) står i relationens `berørte_poster`. De revurderes; ingen andre.
+ */
+export function berørtEvidens(k, fra_mapping_version, svarlog, instanser) {
+  const r = arr(k?.rettelsesrelationer).find((x) => obj(x) && x.ændringstype === "A2" && x.fra_mapping_version === fra_mapping_version);
+  if (!r) return [];
+  const b = new Set(arr(r.berørte_poster).map((p) => `${p.question_id}\u0000${p.question_content_sha256}`));
+  return arr(svarlog).filter((x) => obj(x) && x.objective_mapping_version === fra_mapping_version && b.has(`${instanser?.[x.question_instance_id]?.question_id}\u0000${x.question_content_sha256}`)).map((x) => x.id).sort(byStr);
 }
 
 /** Pilotkrav til ét mål (DEL 3-4): det, der skal være opfyldt, før målet kan bære en afgrænset pilot. */
