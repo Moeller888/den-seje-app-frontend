@@ -100,7 +100,7 @@ export function nyTestserver() {
       return { udfald: "served", instance_id: id, round: 1, tekst: v.tekst };
     },
     _registrérRunde(inst) {
-      runder[`${inst.id}#${inst.round}`] = { served_mode: inst.served_mode, served_content_sha256: inst.served_sha, objective_ids: inst.obj, objective_mapping_version: inst.ver };
+      runder[`${inst.id}#${inst.round}`] = { student_id: inst.student, presented_at: null, served_mode: inst.served_mode, served_content_sha256: inst.served_sha, objective_ids: inst.obj, objective_mapping_version: inst.ver };
     },
     /** Genåbning (gentagelse): ny runde; L5: served_mode NULL, K9: presented_at NULL. */
     genåbn(student, instance_id, nu) {
@@ -120,6 +120,7 @@ export function nyTestserver() {
       if (i.presented_at) return { udfald: "replay", presented_at: i.presented_at };
       if (t(nu) < t(i.served_at)) return { udfald: "invalid_request" };
       i.presented_at = nu;
+      runder[`${i.id}#${i.round}`].presented_at = nu;
       return { udfald: "recorded", presented_at: nu };
     },
     /** L3 request_question_hint. */
@@ -171,8 +172,9 @@ export function nyTestserver() {
     // --------------------------------------------------------------------------- udtræk (det læsemodellen ser)
     udtræk() {
       return structuredClone({
+        tilstand: "serverautoritativ", // testserverens udtræk har rundekontrol og binding; adapteren er stadig ikke produktion
         svarlog: forsøg.map(({ _svar, _klient_ignoreret, ...r }) => r),
-        instanser: Object.fromEntries([...instanser.values()].map((i) => [i.id, { question_id: i.question_id }])),
+        instanser: Object.fromEntries([...instanser.values()].map((i) => [i.id, { question_id: i.question_id, student_id: i.student }])),
         runder,
         katalog: {
           mål: [...mål.values()],
@@ -180,6 +182,7 @@ export function nyTestserver() {
         },
         eksponeringer: introduktioner,
         rettelser,
+        hintlog: hints.map((h) => ({ student_id: h.student_id, question_instance_id: h.instance, round: h.round, hint_level: h.level })),
       });
     },
     koblingsversioner: () => koblinger.map((k) => ({ mapping_version: k.mapping_version, sha256: k.sha256 })),

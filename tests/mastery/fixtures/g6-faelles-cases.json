@@ -1,0 +1,309 @@
+{
+ "beskrivelse": "FASE 0.9 DEL 8: fælles syntetiske kontraktcases. Samme observation vurderes af D-277-kæden (læsemodel + mestringsmotor: tæller den som selvstændig evidens?) og af Lærligversets evidenceEligibility (D-330, origin/main). Formålet er at OPDAGE uenighed, ikke at skjule den.",
+ "laerligverse_kilde": {
+  "fil": "adventure-engine/packages/learning-bridge/src/evidence.ts",
+  "ref": "origin/main",
+  "sha256": "3d4a7c1c269c1e96c715e2c0752ccd91fd37e9abfd699c23e8a7be47cd270b98"
+ },
+ "cases": [
+  {
+   "id": "G6-01",
+   "beskrivelse": "Selvstændigt tjek uden hjælp, gyldig opgave, introduktion registreret",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": true,
+    "laerligverse_main_eligible": true
+   },
+   "laerligverse_grunde": []
+  },
+  {
+   "id": "G6-02",
+   "beskrivelse": "Samme tjek, men ingen registreret introduktion",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": false
+   },
+   "forventet": {
+    "d277_gyldig_evidens": true,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "ingen registreret introduktion til målet (LPD §5.3, ikke bygget)"
+   ]
+  },
+  {
+   "id": "G6-03",
+   "beskrivelse": "Øvelse (practice)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "practice",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "læringstrinnet practice er øvelse, ikke vurdering (K4)"
+   ]
+  },
+  {
+   "id": "G6-04",
+   "beskrivelse": "Tjek løst med ét hint",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 1,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "løst med hjælp (K4)"
+   ]
+  },
+  {
+   "id": "G6-05",
+   "beskrivelse": "Gammelt quizsvar efter K1 (quiz_v1)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "quiz_v1",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "læringstrinnet quiz_v1 er øvelse, ikke vurdering (K4)"
+   ]
+  },
+  {
+   "id": "G6-06",
+   "beskrivelse": "Mode ikke registreret (null)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": null,
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "læringstrin (mode) er ikke registreret på serveren (L1 K1, PR #536)"
+   ]
+  },
+  {
+   "id": "G6-07",
+   "beskrivelse": "Hjælp ikke registreret (null)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": null,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "brugt hjælp er ikke registreret på serveren (L1 K1, PR #536)"
+   ]
+  },
+  {
+   "id": "G6-08",
+   "beskrivelse": "Kilden er testadapteren",
+   "observation": {
+    "source": "testadapter",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "kilden er testadapter, ikke serveren"
+   ]
+  },
+  {
+   "id": "G6-09",
+   "beskrivelse": "Lærerbedømt svar, godkendt som korrekt",
+   "observation": {
+    "source": "server",
+    "grading": "teacher",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "lærerbedømt opgave: afventer bedømmelse og en beslutning om lange svar (D-266 H4)"
+   ]
+  },
+  {
+   "id": "G6-10",
+   "beskrivelse": "Opgavens evidensgyldighed ikke fastslået (K5 null)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": null,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "opgavens evidensgyldighed er ikke fastslået (K5)"
+   ]
+  },
+  {
+   "id": "G6-11",
+   "beskrivelse": "Opgaven er ugyldig (K5 false)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": false,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "opgavens evidensgyldighed er ikke fastslået (K5)"
+   ]
+  },
+  {
+   "id": "G6-12",
+   "beskrivelse": "Repetition (review) uden hjælp, introduktion registreret",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "review",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": true,
+    "laerligverse_main_eligible": true
+   },
+   "laerligverse_grunde": []
+  },
+  {
+   "id": "G6-13",
+   "beskrivelse": "Repetition (review) uden registreret introduktion",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": true,
+    "mode": "review",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": false
+   },
+   "forventet": {
+    "d277_gyldig_evidens": true,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "ingen registreret introduktion til målet (LPD §5.3, ikke bygget)"
+   ]
+  },
+  {
+   "id": "G6-14",
+   "beskrivelse": "Ingen dom endnu (wasCorrect null)",
+   "observation": {
+    "source": "server",
+    "grading": "auto",
+    "wasCorrect": null,
+    "mode": "check",
+    "hintsUsed": 0,
+    "evidenceValid": true,
+    "exposed": true
+   },
+   "forventet": {
+    "d277_gyldig_evidens": false,
+    "laerligverse_main_eligible": false
+   },
+   "laerligverse_grunde": [
+    "ingen dom endnu"
+   ]
+  }
+ ],
+ "kendte_uenigheder": [
+  {
+   "id": "G6-02",
+   "konflikt": "introduktion som betingelse for evidens",
+   "d277": "tæller (C4/E27; D-277 rev. 2 §4.4)",
+   "laerligverse": "afvist: ingen registreret introduktion (D-330 K4)",
+   "retning": "Ejerens retning (fase 0.9 DEL 8): manglende registrering af introduktion må ikke alene gøre ellers gyldig evidens ugyldig. Løses i Lærligverse-sporet."
+  },
+  {
+   "id": "G6-13",
+   "konflikt": "samme som G6-02 for review",
+   "d277": "tæller",
+   "laerligverse": "afvist: ingen registreret introduktion",
+   "retning": "Som G6-02."
+  }
+ ],
+ "løst_i_fase_09": [
+  {
+   "id": "G6-09",
+   "fund": "læsemodellen talte lærerbedømte rækker; Lærligverset afventer D-266 H4",
+   "løsning": "læsemodel 0.3.0 afviser grading ≠ auto i serverautoritativ tilstand (bedømmelse_ikke_endelig), indtil H4/G7 er besluttet"
+  }
+ ]
+}

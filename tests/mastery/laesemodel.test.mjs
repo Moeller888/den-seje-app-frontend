@@ -66,7 +66,7 @@ test("L03 manglende metadata overføres som ukendt, aldrig som et gæt (mode, hj
     række("r3", "s3", 0, 1.2, true, { question_content_sha256: null }),
   ], { katalog: k }), P, NU));
   assert.deepEqual(koder(r), ["r1:ukendt_mode", "r2:hints_ukendt", "r3:ukendt_version"]);
-  assert.deepEqual(r.mangler, ["hjælp_ukendt", "mode_ukendt", "opgaveversion_ukendt", "rundekontrol_ikke_udført"]);
+  assert.deepEqual(r.mangler, ["hjælp_ukendt", "mode_ukendt", "opgaveversion_ukendt", "rundekontrol_ikke_udført", "hjælp_ikke_krydstjekket"]);
   assert.ok(INGEN_PÅVISNING(r.resultat.state), r.resultat.state);
   assert.deepEqual(r.resultat.counted_evidence, []);
 });
@@ -239,10 +239,11 @@ test("L16 alle koder er dokumenterede og adskilt fra motorens koder", () => {
   for (const a of [...ud.afvist_uden_mål, ...ud.resultater.flatMap((r) => r.sporbarhed.afvist_af_læsemodellen)]) assert.ok(a.kode in AFVISNINGSKODER, a.kode);
 });
 
-test("L17 isolation: modulet importerer kun motoren og node:crypto (ingen database, netværk eller filskrivning)", () => {
+test("L17 isolation: kun motoren, node:crypto og skrivebeskyttet node:fs til kodehashen (ingen database, netværk eller filskrivning)", () => {
   const src = readFileSync(new URL("../../tools/mastery-fold/laesemodel.mjs", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(imports, ["./fold.mjs", "node:crypto"]);
+  assert.deepEqual(imports, ["./fold.mjs", "node:crypto", "node:fs"]);
+  assert.match(src, /^import \{ readFileSync \} from "node:fs";$/m, "kun readFileSync");
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ""), /supabase|fetch\(|XMLHttpRequest|writeFile|process\.env/i);
 });
 
@@ -294,6 +295,52 @@ test("L21 dataminimering: felter uden betydning for resultatet ændrer hverken i
   assert.doesNotMatch(tekst, /elev-1|fritekst/);
 });
 
+test("L21b submission_id og created_at er ikke generelt irrelevante: grænsetilfælde ændrer udvælgelse og hash", () => {
+  // L21 viser kun, at felterne er irrelevante, NÅR udvælgelsen er uændret. Her er de tilfælde, hvor de betyder noget.
+  const base = læs(kilde(FORLØB), P, NU);
+  // created_at efter opgørelsestidspunktet: rækken var ikke registreret endnu og bruges ikke.
+  const sen = læs(kilde(FORLØB.map((r) => (r.id === "r4" ? { ...r, created_at: at(31, 0) } : r))), P, NU);
+  assert.ok(!ét(sen).sporbarhed.brugte_rækker.includes("r4"));
+  assert.deepEqual(sen.afvist_uden_mål.map((x) => `${x.kilde_id}:${x.kode}`), ["r4:endnu_ikke_modtaget"]);
+  assert.notEqual(sen.resultat_sha256, base.resultat_sha256);
+  assert.notEqual(ét(sen).input_sha256, ét(base).input_sha256);
+  // Samme created_at lige før og lige efter now: kun grænsen afgør.
+  const lige = læs(kilde(FORLØB.map((r) => (r.id === "r4" ? { ...r, created_at: NU } : r))), P, NU);
+  assert.ok(ét(lige).sporbarhed.brugte_rækker.includes("r4"), "created_at = now er registreret");
+  // submission_id: to forskellige rækker med samme (elev, submission_id) er en konflikt; ingen af dem bruges.
+  const konflikt = læs(kilde([...FORLØB, række("r9", "s5", 10, 1, false, { submission_id: "sub-r4" })]), P, NU);
+  assert.deepEqual(konflikt.afvist_uden_mål.map((x) => `${x.kilde_id}:${x.kode}`), ["r4:submission_konflikt", "r9:submission_konflikt"]);
+  assert.notEqual(konflikt.resultat_sha256, base.resultat_sha256);
+  // Samme submission_id hos to forskellige elever er ikke en konflikt (H5: UNIQUE (student_id, submission_id)).
+  const toElever = læs(kilde([...FORLØB, række("r9", "s5", 10, 1, false, { submission_id: "sub-r4", student_id: "elev-2" })]), P, NU);
+  assert.deepEqual(toElever.afvist_uden_mål, []);
+  assert.equal(ét(toElever).input_sha256, ét(base).input_sha256, "elev-1 er upåvirket af elev-2");
+});
+
+test("L23 tre hashes: motorinput, vurderingsgrundlag og udfald skelner hver sin ændring", () => {
+  const base = ét(læs(kilde(FORLØB), P, NU));
+  for (const f of ["input_sha256", "grundlag_sha256", "udfald_sha256"]) assert.match(base[f], /^[0-9a-f]{64}$/);
+  // (a) Rundekontrol slået til: samme motorinput og udfald, men et andet vurderingsgrundlag.
+  const medKontrol = ét(læs(kilde(FORLØB, { runder: runderFor(FORLØB) }), P, NU));
+  assert.equal(medKontrol.input_sha256, base.input_sha256);
+  assert.equal(medKontrol.udfald_sha256, base.udfald_sha256);
+  assert.notEqual(medKontrol.grundlag_sha256, base.grundlag_sha256);
+  // (b) En afvist ekstra række: samme motorinput, andet grundlag (afvisningen er en del af sporet).
+  const afvist = ét(læs(kilde([...FORLØB, række("t9", "s5", 10, 1, true, { objective_mapping_version: 99 })]), P, NU));
+  assert.equal(afvist.input_sha256, base.input_sha256);
+  assert.notEqual(afvist.grundlag_sha256, base.grundlag_sha256);
+  // (c) Et senere opgørelsestidspunkt med samme tilstand: samme input, andet grundlag; udfaldet kan ændre sig (alder).
+  const senere = ét(læs(kilde(FORLØB), P, at(31, 0)));
+  assert.equal(senere.input_sha256, base.input_sha256);
+  assert.notEqual(senere.grundlag_sha256, base.grundlag_sha256);
+  // (d) Kodehashes er en del af grundlaget og af det samlede resultat.
+  const ud = læs(kilde(FORLØB), P, NU);
+  assert.match(ud.motor_kode_sha256, /^[0-9a-f]{64}$/);
+  assert.match(ud.læsemodel_kode_sha256, /^[0-9a-f]{64}$/);
+  // (e) Grundlaget indeholder ingen elev-id.
+  assert.doesNotMatch(JSON.stringify(base.sporbarhed) + base.grundlag_sha256, /elev-1/);
+});
+
 test("L22 deterministisk replay: samme log, versioner og tidspunkt giver samme hash; rækkefølge og dubletter ændrer intet", () => {
   const rows = [...FORLØB, række("r5", "s5", 10, 1, false), FORLØB[1]];
   const a = læs(kilde(rows, { runder: runderFor(rows) }), P, NU);
@@ -307,7 +354,12 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
   const r = ét(ud);
   assert.equal(r.resultat.state, "mestret");
   assert.equal(kanonisk(r.sporbarhed.brugte_rækker), kanonisk(["r1", "r2", "r3", "r4", "r5", "r6"]));
-  assert.equal(ud.resultat_sha256, GOLD);
+  // 0.3.0: resultat_sha256 og grundlag_sha256 omfatter kodehashes og ændres derfor ved enhver kodeændring (bevidst).
+  // Regressionen låser derfor det funktionelle output uden kodehashes.
+  const { resultat_sha256, motor_kode_sha256, læsemodel_kode_sha256, ...funktionelt } = ud;
+  funktionelt.resultater = funktionelt.resultater.map(({ grundlag_sha256, ...x }) => x);
+  assert.equal(sha(funktionelt), GOLD);
 });
-// laesemodel-0.1.0: b2160d35…c508. Fastlagt for 0.2.0 ved første kørsel 2026-12-15 (mastery-fold-0.3.0, A_pilot).
-const GOLD = "c83ba2afec8e07cfeb72a88de39af737b56fb6d0f88a83f41723f0a9d91d1d67";
+// laesemodel-0.1.0: b2160d35…c508; 0.2.0: c83ba2af…1d67 (samlet hash). Fastlagt for 0.3.0 ved første kørsel
+// 2026-12-15 (mastery-fold-0.3.0, A_pilot), funktionelt output uden kodehashes.
+const GOLD = "73f9664a9fabb95369d6eef6e232efec0d3efd85c95253149a6328292de19416";

@@ -26,10 +26,28 @@
 // - Valgfri rundekontrol: rækkens mode/version/mål skal svare til serverens registrering af runden.
 // - Rettelser: kun rettelser til egne rækker og til og med `now` føres videre; andre rapporteres.
 // - Hash omfatter parametre, inputkontraktversion, målversion og koblingsversioner.
+//
+// 0.3.0 (FASE 0.9 DEL 9-10): TILLIDSGRÆNSE.
+// - `kilde.tilstand` er "udvikling" (standard) eller "serverautoritativ". Kun i "serverautoritativ" er outputtet
+//   markeret `autoritativ: true`. Et syntetisk `source: "server"` beviser ikke serverautoritet; det gør først
+//   bindingen til serverens egen registrering af runden (elev, opgave, runde, mode, indholdsversion, mål).
+// - "serverautoritativ" KRÆVER rundekontrol (ellers `fejl: "rundekontrol_påkrævet"`, ingen resultater) og afviser
+//   rækker, hvis proveniens mangler eller strider: forkert elev, ukendt opgaveversion, ugyldig mode eller hjælp,
+//   præsentation efter svaret. Intet manglende opgraderes stiltiende til gyldig evidens.
+// - "udvikling" bevarer 0.2.0-adfærden (simulation og testadaptere) og markeres `autoritativ: false`.
+// - Tre hashes pr. resultat: `input_sha256` (kanonisk motorinput), `grundlag_sha256` (vurderingsgrundlaget:
+//   versioner, kodehashes, parametre, tidspunkt, tilstand, kontroller, brugte og afviste rækker, rettelser,
+//   koblingsposter) og `udfald_sha256` (motorens resultat).
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { foldMastery, ENGINE_VERSION } from "./fold.mjs";
 
-export const LAESEMODEL_VERSION = "laesemodel-0.2.0";
+export const LAESEMODEL_VERSION = "laesemodel-0.3.0";
+const kodeSha = (navn) => createHash("sha256").update(readFileSync(new URL(navn, import.meta.url))).digest("hex");
+/** Hash af motorens og læsemodellens konkrete kode (versionsnavnet alene beviser ikke, hvilken kode der kørte). */
+export const KODE = Object.freeze({ motor_kode_sha256: kodeSha("./fold.mjs"), læsemodel_kode_sha256: kodeSha("./laesemodel.mjs") });
+export const TILSTANDE = Object.freeze(["udvikling", "serverautoritativ"]);
+const K1_MODES = new Set(["quiz_v1", "diagnostic", "practice", "check", "review", "application"]);
 /** Den inputkontrakt, motorinputtet følger. */
 export const INPUTKONTRAKT = "mestringsspecifikation-v0.2";
 
@@ -51,6 +69,15 @@ export const AFVISNINGSKODER = Object.freeze({
   rettelse_uden_række: "rettelsen peger på en række, der ikke bruges for nogen elev og mål",
   ugyldig_rettelse: "rettelsen mangler id, gyldigt udfald eller tidspunkt med tidszone",
   fremtidig_rettelse: "rettelsen er registreret efter opgørelsestidspunktet",
+  // 0.3.0, kun i tilstanden "serverautoritativ":
+  proveniens_mangler: "rækken eller runden mangler den binding til elev og instans, serveren skal registrere",
+  forkert_elev: "rækkens elev er ikke den elev, serveren registrerede instansen eller runden til",
+  opgaveversion_ukendt: "indholdsversionen (question_content_sha256) er ukendt på rækken eller runden",
+  mode_ugyldig: "mode mangler eller er ikke en K1-værdi",
+  hjælp_ugyldig: "hints_used mangler eller ligger uden for 0–3 (K1)",
+  præsentation_modstrid: "runden er registreret præsenteret efter svaret (K9)",
+  bedømmelse_ikke_endelig: "lærerbedømt række: bedømmelsen kan i dag overskrives (G7) og afventer D-266 H4; ikke evidens endnu",
+  hjælp_modstrid: "hints_used afviger fra antallet af forskellige hjælpeniveauer i serverens L3-log for runden",
 });
 
 const MOTOR_UDFALD = new Set(["correct", "incorrect", "partial", "ungraded"]);
@@ -115,6 +142,10 @@ function indeksér(version) {
 export function læs(kilde, params, now) {
   const nowT = tid(now);
   if (nowT === null) return { fejl: "ugyldig_now", læsemodel: LAESEMODEL_VERSION };
+  const tilstand = kilde?.tilstand ?? "udvikling";
+  if (!TILSTANDE.includes(tilstand)) return { fejl: "ukendt_tilstand", læsemodel: LAESEMODEL_VERSION, resultater: [] };
+  const streng = tilstand === "serverautoritativ";
+  if (streng && !obj(kilde?.runder)) return { fejl: "rundekontrol_påkrævet", læsemodel: LAESEMODEL_VERSION, tilstand, autoritativ: false, resultater: [] };
   const afvist = [];
   const kat = obj(kilde?.katalog) ? kilde.katalog : {};
   const målKat = new Map();
@@ -158,6 +189,21 @@ export function læs(kilde, params, now) {
     if (tA === null || tC === null) { afvist.push({ kilde_id: id, elev, kode: "tid_uden_zone" }); continue; }
     if (tC > nowT) { afvist.push({ kilde_id: id, elev, kode: "endnu_ikke_modtaget" }); continue; }
     if (str(r.submission_id) && subs.get(`${elev}\u0000${r.submission_id}`).size > 1) { afvist.push({ kilde_id: id, elev, kode: "submission_konflikt" }); continue; }
+    if (streng) {
+      const inst = kilde?.instanser?.[r.question_instance_id];
+      const rd0 = runder[`${r.question_instance_id}#${r.attempt_no}`];
+      if (!obj(inst) || !str(inst.student_id) || (obj(rd0) && !str(rd0.student_id))) { afvist.push({ kilde_id: id, elev, kode: "proveniens_mangler" }); continue; }
+      if (inst.student_id !== elev || (obj(rd0) && rd0.student_id !== elev)) { afvist.push({ kilde_id: id, elev, kode: "forkert_elev" }); continue; }
+      if (r.grading !== "auto") { afvist.push({ kilde_id: id, elev, kode: "bedømmelse_ikke_endelig" }); continue; }
+      if (!K1_MODES.has(r.mode)) { afvist.push({ kilde_id: id, elev, kode: "mode_ugyldig" }); continue; }
+      if (!Number.isInteger(r.hints_used) || r.hints_used < 0 || r.hints_used > 3) { afvist.push({ kilde_id: id, elev, kode: "hjælp_ugyldig" }); continue; }
+      if (!str(r.question_content_sha256) || (obj(rd0) && !str(rd0.served_content_sha256))) { afvist.push({ kilde_id: id, elev, kode: "opgaveversion_ukendt" }); continue; }
+      if (obj(rd0) && rd0.presented_at != null && !(tid(rd0.presented_at) !== null && tid(rd0.presented_at) <= tA)) { afvist.push({ kilde_id: id, elev, kode: "præsentation_modstrid" }); continue; }
+    }
+    if (streng && Array.isArray(kilde?.hintlog)) {
+      const niveauer = new Set(kilde.hintlog.filter((h) => obj(h) && h.question_instance_id === r.question_instance_id && h.round === r.attempt_no && h.student_id === elev).map((h) => h.hint_level));
+      if (Math.min(3, niveauer.size) !== r.hints_used) { afvist.push({ kilde_id: id, elev, kode: "hjælp_modstrid" }); continue; }
+    }
     if (runder) {
       const rd = runder[`${r.question_instance_id}#${r.attempt_no}`];
       if (!obj(rd)) { afvist.push({ kilde_id: id, elev, kode: "runde_ukendt" }); continue; }
@@ -264,20 +310,31 @@ export function læs(kilde, params, now) {
     if (egne.some((x) => x.post.question_hash === null)) mangler.push("opgaveversion_ukendt");
     if (egne.some((x) => x.post.derived)) mangler.push("afledt_kobling_kun_påvisning");
     if (!runder) mangler.push("rundekontrol_ikke_udført");
+    if (!Array.isArray(kilde?.hintlog)) mangler.push("hjælp_ikke_krydstjekket");
+    // DEL 7: i L1 er hints_used = 0 for quiz_v1 en serverkonstant (L1_ATTEMPT_CONTEXT), ikke en observation.
+    if (egne.some((x) => x.post.mode === "quiz_v1")) mangler.push("hjælp_ikke_observeret_quiz_v1");
     const versionsspor = {
       motor: ENGINE_VERSION, læsemodel: LAESEMODEL_VERSION, inputkontrakt: INPUTKONTRAKT, parametre_sha256,
       mål_version: m.objective_version, koblingsversioner: [...(brugteVersioner.get(k) ?? [])].sort(byStr),
     };
+    const resultat = r ?? { state: "ikke_påvist", ingen_evidensposter: true };
+    const sporbarhed = {
+      brugte_rækker: egne.map((x) => x.spor),
+      afvist_af_læsemodellen: afvist.filter((a) => a.elev === elev && a.mål === mål).map(({ kilde_id, kode }) => ({ kilde_id, kode })).sort((a, b) => byStr(String(a.kilde_id), String(b.kilde_id)) || byStr(a.kode, b.kode)),
+      rettelser: corrections.map((c) => c.attempt_id),
+      eksponeringer: exposures.length,
+    };
+    const input_sha256 = sha(input);
     resultater.push({
-      elev, mål, ...versionsspor, now,
-      input_sha256: sha(input),
-      resultat: r ?? { state: "ikke_påvist", ingen_evidensposter: true },
-      sporbarhed: {
-        brugte_rækker: egne.map((x) => x.spor),
-        afvist_af_læsemodellen: afvist.filter((a) => a.elev === elev && a.mål === mål).map(({ kilde_id, kode }) => ({ kilde_id, kode })).sort((a, b) => byStr(String(a.kilde_id), String(b.kilde_id)) || byStr(a.kode, b.kode)),
-        rettelser: corrections.map((c) => c.attempt_id),
-        eksponeringer: exposures.length,
-      },
+      elev, mål, ...versionsspor, now, tilstand, autoritativ: streng,
+      input_sha256,
+      // Vurderingsgrundlaget: alt, der skal være uændret, for at en historisk vurdering kan genskabes. Uden elev-id.
+      grundlag_sha256: sha({ ...versionsspor, ...KODE, now, tilstand, kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt }, input_sha256,
+        brugte_rækker: sporbarhed.brugte_rækker, afviste: sporbarhed.afvist_af_læsemodellen, rettelser: sporbarhed.rettelser,
+        koblingsposter: egne.map((x) => sha(Object.fromEntries(META.map((f2) => [f2, x.post[f2] ?? null])))) }),
+      udfald_sha256: sha(resultat),
+      resultat,
+      sporbarhed,
       // Mulighed A (G3): gamle svar foreslår et fagligt tjek; de er aldrig evidens og indgår ikke i motorinput.
       gammel_aktivitet: gamle ? { antal: gamle.ids.length, korrekte: gamle.korrekte, tjek_foreslået: gamle.korrekte > 0 && !(r && ["klaret_i_dag", "mestret"].includes(r.state)), kilde_ids: gamle.ids.sort(byStr) } : null,
       mangler,
@@ -285,8 +342,9 @@ export function læs(kilde, params, now) {
   }
   const sortér = (a, b) => byStr(String(a.kilde_id ?? a.attempt_id), String(b.kilde_id ?? b.attempt_id)) || byStr(a.kode, b.kode);
   const ud = {
-    læsemodel: LAESEMODEL_VERSION, motor: ENGINE_VERSION, inputkontrakt: INPUTKONTRAKT, parametre_sha256, now,
-    kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt },
+    læsemodel: LAESEMODEL_VERSION, motor: ENGINE_VERSION, inputkontrakt: INPUTKONTRAKT, parametre_sha256, now, ...KODE,
+    tilstand, autoritativ: streng,
+    kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt, hjælp_krydstjekket: Array.isArray(kilde?.hintlog) },
     resultater,
     afvist_uden_mål: afvist.filter((a) => !a.mål).map(({ kilde_id, elev, kode }) => ({ kilde_id, elev: elev ?? null, kode })).sort(sortér),
     afviste_rettelser: afvisteRettelser.sort(sortér),
