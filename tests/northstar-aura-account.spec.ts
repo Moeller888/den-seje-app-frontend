@@ -5,7 +5,8 @@
 //   bought for 150 and Himmel-aura for 350 (20 left), each owned once, the cards showing the new drawing; Udstyr puts Ember-aura in the
 //   aura slot, the outfit and hairstyle unchanged, the new layer drawn behind the figure; Udstyr on Himmel-aura switches (one aura slot);
 //   kept after a reload and after a new login on Avatar, Hub, the quiz and Samling; Fjern removes it; on today's figure the same aura is
-//   the old picture. Coins, ownership, equipped slots and the wardrobe choice are restored at the end, also when a step fails.
+//   the old picture. Coins, ownership, equipped slots and the wardrobe choice are restored at the end, also when a step fails. Only
+//   Ember-aura and Himmel-aura are bought and removed again; an aura the pupil already owns (the seed's aura-gold) is left untouched.
 import { test, expect, Page, BrowserContext, Browser } from "@playwright/test";
 import * as dotenv from "dotenv";
 import { fileURLToPath } from "url";
@@ -19,6 +20,8 @@ dotenv.config({ path: path.resolve(__dirname, "../.env") });
 const STUDENT_EMAIL = process.env.TEST_STUDENT_EMAIL!;
 const STUDENT_PASS  = process.env.TEST_STUDENT_PASSWORD!;
 const AURAS = ["aura-ember", "aura-sky", "aura-gold"];
+// the two this test buys; the seeded test pupil already owns aura-gold (tests/isolated/seed/primary-account.mjs, OWNED_ITEM_ID) and keeps it
+const BOUGHT = ["aura-ember", "aura-sky"];
 const NEW = (id: string) => `/assets/avatar-northstar-aura/${id}-aura-v1.png`;
 const OLD = (id: string) => `/assets/avatar/aura/${id}.svg`;
 const START = { outfit: "FRI", top: "top-tee-hip-cream", pants: "bottom-capri-lightblue", shoes: "shoes-sneakers-beige", hair: "h25v5-brown" };
@@ -82,13 +85,13 @@ test("D-398: Ember-aura and Himmel-aura are bought, owned, put on, switched and 
     const [{ data: p }, { data: s }, { data: u }] = await Promise.all([
       admin.from("profiles").select("equipped_slots, avatar_identity").eq("id", id).maybeSingle(),
       admin.from("student_progress").select("coins").eq("student_id", id).maybeSingle(),
-      admin.from("user_items").select("item_id").eq("user_id", id).in("item_id", AURAS),
+      admin.from("user_items").select("item_id").eq("user_id", id).in("item_id", BOUGHT),
     ]);
     return { coins: s?.coins as number, owned: (u || []).map((r: any) => r.item_id).sort(), equipped: p?.equipped_slots || {}, northstar: p?.avatar_identity?.northstar ?? null };
   };
   const setCoins = async (n: number) => { const { error } = await admin.from("student_progress").update({ coins: n }).eq("student_id", id); expect(error).toBe(null); };
   const original = await read();
-  expect(original.owned, "the test pupil owns none of the three before the test").toEqual([]);
+  expect(original.owned, "the test pupil owns neither Ember-aura nor Himmel-aura before the test").toEqual([]);
   try {
     expect(await saveChoice(page, START)).toBe(null);
 
@@ -159,8 +162,8 @@ test("D-398: Ember-aura and Himmel-aura are bought, owned, put on, switched and 
     expect(today.path).not.toBe("northstar");
     expect(today.aura).toBe(OLD("aura-sky"));
   } finally {
-    // restore: none of the three owned, the original coins, equipped slots and wardrobe choice
-    await admin.from("user_items").delete().eq("user_id", id).in("item_id", AURAS);
+    // restore: neither of the two bought ones owned, the original coins, equipped slots and wardrobe choice
+    await admin.from("user_items").delete().eq("user_id", id).in("item_id", BOUGHT);
     await admin.from("student_progress").update({ coins: original.coins }).eq("student_id", id);
     await admin.from("profiles").update({ equipped_slots: original.equipped }).eq("id", id);
     await saveChoice(page, original.northstar || {}).catch(() => null);
@@ -168,6 +171,6 @@ test("D-398: Ember-aura and Himmel-aura are bought, owned, put on, switched and 
   }
   const end = await (async () => { const [{ data: s }, { data: u }] = await Promise.all([
     admin.from("student_progress").select("coins").eq("student_id", id).maybeSingle(),
-    admin.from("user_items").select("item_id").eq("user_id", id).in("item_id", AURAS)]); return { coins: s?.coins, owned: (u || []).length }; })();
+    admin.from("user_items").select("item_id").eq("user_id", id).in("item_id", BOUGHT)]); return { coins: s?.coins, owned: (u || []).length }; })();
   expect(end, "restored").toEqual({ coins: original.coins, owned: 0 });
 });
