@@ -683,7 +683,7 @@
   import { supabase }             from "./supabaseClient.js";
   import { loadTheme }            from "./js/themeManager.js";
   import { calculateLevelFromXP } from "./js/progression.js";
-  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS, shopItemsShown, NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, isNorthstarBackArtOn, northstarItemIconFor, isAvatarV2 } from "./js/avatar-layers.js";
+  import { ALL_SLOTS, SLOT_Z, BASE_SRC, RARITY_ORDER, RARITY_ICONS, RARITY_LABELS, shopItemsShown, NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, isNorthstarBackArtOn, isNorthstarAuraArtOn, northstarItemIconFor, isAvatarV2 } from "./js/avatar-layers.js";
   import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
   import { ExpressionEngine } from "./js/avatar-expression-engine.js";
 
@@ -989,7 +989,8 @@
 
         // D-390 icon fix: on the new figure Rød Kappe, Galakskappe and Dragevinger show the item itself, cropped from the approved
         // layer the figure wears (the same icon as Avatar and Butik); today's figure keeps the paper doll with the old picture.
-        const nsIcon = onNewFigure && isNorthstarBackArtOn() ? northstarItemIconFor(item.id) : null;
+        // D-398: the three auras likewise (cropped from their approved layer) while the aura drawings are on.
+        const nsIcon = onNewFigure && (isNorthstarBackArtOn() || isNorthstarAuraArtOn()) ? northstarItemIconFor(item.id) : null;
         if (nsIcon) {
           const box = document.createElement("div");
           box.className = "ns-item-icon";

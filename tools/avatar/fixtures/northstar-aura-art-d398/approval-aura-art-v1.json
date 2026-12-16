@@ -1,0 +1,150 @@
+{
+  "decision": "D-398",
+  "what": "Nye tegninger til Ember-aura, Himmel-aura og Guld-aura på den nye figur (Northstar): ét auralag pr. genstand bag figuren",
+  "approvedOn": "2026-12-16",
+  "ownerText": "Jeg godkender de tre auraer på den private vurderingsside: C:\\Users\\Bruger\\Documents\\DenSejeApp-artefacts\\auraer-northstar\\vurdering.html. Godkendelsen gælder Ember-, Himmel- og Guld-auraen, inklusive deres stillestående udtryk.",
+  "approvedPage": {
+    "path": "auraer-northstar/godkendt-g2/vurdering.html",
+    "sha256": "e3afeddc3dfb9386f8ea59c7f72983825d9671464672fabba75ec5dc29bd593c"
+  },
+  "drawTool": {
+    "path": "auraer-northstar/godkendt-g2/draw-aura.js",
+    "sha256": "5a3b19959eb04218abc2e205a4a0c28f04d7e0e4f874493acda90ccab566aaab",
+    "note": "lokalt, deterministisk tegneværktøj; 0 billedkald"
+  },
+  "results": {
+    "path": "auraer-northstar/godkendt-g2/results.json",
+    "sha256": "cddf9df50b46ad0f932fec3af5f982032418a8a861e38fec2a42ddeb35439d05"
+  },
+  "imageCalls": 0,
+  "static": true,
+  "kept": "Arkane aura beholder sin tegning (ikke en del af gruppen)",
+  "items": [
+    {
+      "id": "aura-ember",
+      "name": "Ember-aura",
+      "look": "flammer fra gulvet langs benene og siderne, stigende gløder",
+      "legacy": "/assets/avatar/aura/aura-ember.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-aura/aura-ember-aura-v1.png",
+        "sha256": "0c3d1af00bbcf88e8641be1324e612737ff811f018d387f944a7fe25f5ffbe1d",
+        "bytes": 1123955,
+        "width": 1024,
+        "height": 1536
+      },
+      "preview": {
+        "file": "assets/avatar-northstar-aura/aura-ember-preview-v1.png",
+        "sha256": "3d0376dd2440a9e6ac23b0e3d4e7cff1150626a3fceac57ea751a1bcf86b5c2e",
+        "width": 240,
+        "height": 360
+      },
+      "bbox": {
+        "x0": 84,
+        "x1": 939,
+        "y0": 417,
+        "y1": 1531
+      },
+      "icon": {
+        "x": 512,
+        "y": 975,
+        "side": 1204
+      },
+      "reserve": [
+        {
+          "transform": null,
+          "origin": null,
+          "clipPath": null
+        }
+      ]
+    },
+    {
+      "id": "aura-sky",
+      "name": "Himmel-aura",
+      "look": "lyseblåt skær, skyer ved fødderne og siderne, vindbånd med krølle",
+      "legacy": "/assets/avatar/aura/aura-sky.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-aura/aura-sky-aura-v1.png",
+        "sha256": "dbb88630ac491767fdd6a6f2f38b361695e627fa0c0e107c64674c0be8ba429e",
+        "bytes": 1812990,
+        "width": 1024,
+        "height": 1536
+      },
+      "preview": {
+        "file": "assets/avatar-northstar-aura/aura-sky-preview-v1.png",
+        "sha256": "f92a5fc4072de8fb2c02edd643a5bdcc67155f5571e549c1ac27152f3aedcf17",
+        "width": 240,
+        "height": 360
+      },
+      "bbox": {
+        "x0": 57,
+        "x1": 970,
+        "y0": 62,
+        "y1": 1500
+      },
+      "icon": {
+        "x": 514,
+        "y": 782,
+        "side": 1554
+      },
+      "reserve": [
+        {
+          "transform": null,
+          "origin": null,
+          "clipPath": null
+        }
+      ]
+    },
+    {
+      "id": "aura-gold",
+      "name": "Guld-aura",
+      "look": "gyldne solstråler bag overkroppen, stjerneglimt, lysring under fødderne",
+      "legacy": "/assets/avatar/aura/aura-gold.svg",
+      "layer": {
+        "file": "assets/avatar-northstar-aura/aura-gold-aura-v1.png",
+        "sha256": "593c460c1e9611abc54671ecac556030f65a44ca1b23feaf0dd1e8ff05a8097e",
+        "bytes": 1891155,
+        "width": 1024,
+        "height": 1536
+      },
+      "preview": {
+        "file": "assets/avatar-northstar-aura/aura-gold-preview-v1.png",
+        "sha256": "061a7493a48f88b357a81d3dec684094bd7035428a1eb017b204f21e2a3ec482",
+        "width": 240,
+        "height": 360
+      },
+      "bbox": {
+        "x0": 4,
+        "x1": 1018,
+        "y0": 7,
+        "y1": 1531
+      },
+      "icon": {
+        "x": 512,
+        "y": 770,
+        "side": 1647
+      },
+      "reserve": [
+        {
+          "transform": null,
+          "origin": null,
+          "clipPath": null
+        }
+      ]
+    }
+  ],
+  "checks": {
+    "edgeAlpha": "0 på alle fire kanter for alle tre",
+    "figurePixelsChanged": 0,
+    "combos": [
+      "k07",
+      "bred",
+      "afro",
+      "nh4",
+      "v5"
+    ],
+    "backgrounds": [
+      "#f3f5f8",
+      "#1f2633"
+    ]
+  }
+}
