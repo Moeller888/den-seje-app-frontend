@@ -28,8 +28,25 @@
 --      login only as a suggestion the teacher must approve.
 --   4. public.set_student_display_name(p_student, p_display_name): the pupil's own teacher or a super_admin sets or clears it.
 --      An unknown id and another teacher's pupil give the same 'forbidden' (no existence oracle).
+--      CLOSED in this file (owner orders 2026-12-15): NO API role holds EXECUTE — not PUBLIC, anon, authenticated or service_role
+--      (production's default privileges grant every new public function to anon, authenticated and service_role, so each is
+--      revoked by name). service_role has no use for it either: the function authorises on auth.uid(), which is NULL for a
+--      service-role call, so it could only ever raise not_authenticated. Why closed: the leaderboards switch to the administrative
+--      name in phase A (200500, 201000) while the name circle is still every pupil of the same teacher, across that teacher's
+--      classes. A name a teacher registers must never be visible outside the pupil's class, whatever order or speed the windows
+--      are applied in. Teachers and super_admins get EXECUTE only from D-396's opening file, which first verifies that the class
+--      boundary is really in force on BOTH leaderboards and refuses otherwise. Until then the only names are the trigger's
+--      (point 2) — the local part of the address the administrator created the account with, the same string production shows
+--      today, frozen.
 --   5. public.student_display_name(p_student): the ONE rule for a socially visible name — the administrative value, else the
 --      system fallback 'Elev'. Not executable by anon/authenticated (no name oracle); SECURITY DEFINER read functions call it.
+--      CALLER-SCOPED until the class boundary is in force (owner decision 2026-12-15): the value is returned only to the pupil
+--      themself, the pupil's own teacher and a super_admin (auth.uid() is the API caller, also inside the SECURITY DEFINER
+--      leaderboards); every other caller — every other pupil, another teacher, a call without a user — gets 'Elev'. This holds
+--      for every name source (trigger and administrative) and for pupils created later, on every function that reads a name
+--      through here (both leaderboards, D-394, D-392's profile card). It is a display fallback, NOT anonymisation: rank, XP,
+--      title and avatar stay visible as before. D-396's opening file (20261203220460) widens it to pupils in the same class
+--      group (public.social_same_class) at the same moment the setter opens — never earlier.
 --
 -- NOT APPLIED. Apply ONLY via apply_migration with the owner's separate authorisation (D-110). Never `supabase db push`.
 --
@@ -70,7 +87,12 @@ LANGUAGE sql
 STABLE
 SET search_path TO ''
 AS $function$
-  SELECT COALESCE((SELECT p.display_name FROM public.profiles p WHERE p.id = p_student), 'Elev')
+  SELECT COALESCE((SELECT p.display_name FROM public.profiles p
+                   WHERE p.id = p_student AND p.role = 'student'
+                     AND (   p.id = auth.uid()
+                          OR EXISTS (SELECT 1 FROM public.profiles c
+                                     WHERE c.id = auth.uid()
+                                       AND (c.role = 'super_admin' OR (c.role = 'teacher' AND p.teacher_id = c.id))))), 'Elev')
 $function$;
 
 REVOKE ALL ON FUNCTION public.student_display_name(uuid) FROM PUBLIC, anon, authenticated;
@@ -140,4 +162,5 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated, service_role;
+-- Closed for every API role until D-396's opening file (see point 4). Owner-only (the function's owner keeps EXECUTE).
+REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM authenticated, service_role;

@@ -100,7 +100,11 @@ test("D-394 runtime (PGlite): a classmate no longer receives another pupil's mes
   assert.equal(rows[B1], undefined, "another class is still out of scope");
   const after = await as(A1);
   const strip = (rs) => rs.map(({ spotlight_message, ...r }) => r);
-  assert.deepEqual(strip(after), strip(before), "rank, (registered) names, prestige, xp, titles and labels are identical");
+  // D-395 part 1's caller-scoped name read (owner decision 2026-12-15): before the class boundary a classmate's registered
+  // name is 'Elev'; the own row keeps the name
+  const classmateFallback = (rs) => rs.map((r) => (r.user_id === A1 ? r : { ...r, display_name: "Elev" }));
+  assert.deepEqual(strip(after), strip(classmateFallback(before)), "rank, own name, prestige, xp, titles and labels are identical; classmates 'Elev'");
+  assert.equal(byId(await as(T))[A2].display_name, "bo", "the own teacher sees the registered name");
   assert.deepEqual(Object.keys(after[0]), Object.keys(before[0]), "same columns in the same order");
 
   rows = byId(await as(A2));
