@@ -7,7 +7,7 @@
 //   (a) reverting ONLY the allow-listed resolver lines reproduces the deployed source byte for byte
 //       (SHA-256 + length of the deployed file, ezbr 211d1834…, pinned in the runbook rollback table);
 //   (b) negative controls: any other change — super_admin check, role written, status code — breaks it;
-//   (c) main reads no legacy key variable and takes its privileged key from _shared/supabase-keys.ts;
+//   (c) main reads no legacy key variable and takes its privileged key from _shared/supabase-keys-strict.ts (no legacy fallback);
 //   (d) the access-control chain is intact (401 → super_admin-only 403 → createUser) and
 //       verify_jwt stays false; deno.json is the deployed one plus ONLY the pin lines (supabase-js +
 //       the transitive iceberg-js range);
@@ -26,7 +26,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FN_DIR = join(REPO, "supabase", "functions", "create-teacher");
 const INDEX = join(FN_DIR, "index.ts");
 const DENO_JSON = join(FN_DIR, "deno.json");
-const RESOLVER = join(REPO, "supabase", "functions", "_shared", "supabase-keys.ts");
+const RESOLVER = join(REPO, "supabase", "functions", "_shared", "supabase-keys-strict.ts");
 const CONFIG = join(REPO, "supabase", "config.toml");
 
 // Deployed create-teacher v19 (ezbr_sha256 211d183467f7cddc109241d0ed48e4793560ed6c70f079bc749c0db93cecbe57):
@@ -53,7 +53,7 @@ const TRANSITIVE_PINS = {
 const PIN_LINE = `,\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
   Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("");
 
-const RESOLVER_IMPORT = 'import { serviceKey } from "../_shared/supabase-keys.ts";\n';
+const RESOLVER_IMPORT = 'import { serviceKey } from "../_shared/supabase-keys-strict.ts";\n';
 const RESOLVED_KEY = "const SUPABASE_SERVICE_ROLE_KEY = serviceKey()\n";
 const LEGACY_KEY = 'const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!\n';
 
@@ -105,7 +105,7 @@ test("(c) main reads no legacy key variable and takes its privileged key from th
     "no Supabase key variable may be read outside the resolver");
   assert.equal(/\boptionalServiceKey\s*\(/.test(src), false, "the throwing resolver is used, never the empty-string variant");
   assert.equal(/\b(publishableKey|optionalPublishableKey)\s*\(/.test(src), false, "no public key is introduced");
-  assert.ok(existsSync(RESOLVER), "_shared/supabase-keys.ts must exist next to the function");
+  assert.ok(existsSync(RESOLVER), "_shared/supabase-keys-strict.ts must exist next to the function");
   assert.ok(/export function serviceKey\(/.test(text(RESOLVER)), "the resolver exports serviceKey()");
 });
 

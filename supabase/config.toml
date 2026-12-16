@@ -486,6 +486,7 @@ entrypoint = "./functions/equip-avatar/index.ts"
 [functions.get-reviewed-answers]
 enabled = true
 verify_jwt = false
+import_map = "./functions/get-reviewed-answers/deno.json"
 entrypoint = "./functions/get-reviewed-answers/index.ts"
 
 [functions.review-answer]
@@ -524,6 +525,7 @@ verify_jwt = true
 [functions.request-password-help]
 enabled = true
 verify_jwt = true
+import_map = "./functions/request-password-help/deno.json"
 
 # Live: verify_jwt = false. Authorisation is enforced inside the function, which re-checks
 # profiles.teacher_id server-side on every call.

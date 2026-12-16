@@ -8,7 +8,7 @@
 //   (a) reverting ONLY the allow-listed resolver lines reproduces the deployed source byte for byte
 //       (SHA-256 + length of the deployed file, ezbr 5652ff58…, pinned in the runbook rollback table);
 //   (b) negative controls: any other change — auth, status code, RPC — breaks that reproduction;
-//   (c) main reads no legacy key variable and takes its public key from _shared/supabase-keys.ts;
+//   (c) main reads no legacy key variable and takes its public key from _shared/supabase-keys-strict.ts (no legacy fallback);
 //   (d) the caller is still authenticated (forwarded JWT → auth.getUser → 401) and verify_jwt stays false;
 //   (e) deno.json is the deployed one (modulo line endings) plus ONLY the pin lines (supabase-js +
 //       the transitive iceberg-js range);
@@ -27,7 +27,7 @@ const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FN_DIR = join(REPO, "supabase", "functions", "buy-item");
 const INDEX = join(FN_DIR, "index.ts");
 const DENO_JSON = join(FN_DIR, "deno.json");
-const RESOLVER = join(REPO, "supabase", "functions", "_shared", "supabase-keys.ts");
+const RESOLVER = join(REPO, "supabase", "functions", "_shared", "supabase-keys-strict.ts");
 const CONFIG = join(REPO, "supabase", "config.toml");
 
 // Deployed buy-item v39 (ezbr_sha256 5652ff58796070cb74cbd0c122b8f980629cbf454afd472e10d623c4eb0763ac):
@@ -57,7 +57,7 @@ const PIN_LINE = `,\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
   Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("");
 
 // The ONLY lines the migration may add or change, and what each one was in the deployed source.
-const RESOLVER_IMPORT = 'import { publishableKey } from "../_shared/supabase-keys.ts";\n';
+const RESOLVER_IMPORT = 'import { publishableKey } from "../_shared/supabase-keys-strict.ts";\n';
 const RESOLVED_KEY = "      publishableKey(),\n";
 const LEGACY_KEY = '      Deno.env.get("SUPABASE_ANON_KEY")!,\n';
 
@@ -111,7 +111,7 @@ test("(c) main reads no legacy key variable and takes its public key from the sh
     "no Supabase key variable may be read outside the resolver");
   assert.equal(/\b(serviceKey|optionalServiceKey)\s*\(/.test(src), false, "buy-item must not gain a privileged key");
   assert.equal(/\boptionalPublishableKey\s*\(/.test(src), false, "the throwing resolver is used, never the empty-string variant");
-  assert.ok(existsSync(RESOLVER), "_shared/supabase-keys.ts must exist next to the function");
+  assert.ok(existsSync(RESOLVER), "_shared/supabase-keys-strict.ts must exist next to the function");
   assert.ok(/export function publishableKey\(/.test(text(RESOLVER)), "the resolver exports publishableKey()");
 });
 
