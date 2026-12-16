@@ -10,7 +10,11 @@
 //   (a) patched index.ts differs from deployed-v10 only in the allow-listed key-resolution lines;
 //   (b) no legacy key variable is read and no `?? ""` key fallback survives anywhere in patched/;
 //   (c) patched _shared/supabase-keys.ts is byte-identical to the repo resolver;
-//   (d) every relative import in patched/ resolves to a file inside patched/.
+//   (d) every relative import in patched/ resolves to a file inside patched/;
+//   (e) supabase-js is pinned: patched/functions/request-password-help/deno.json holds ONLY a remap of
+//       the exact URL `https://esm.sh/@supabase/supabase-js@2` to an exact version, and every remote
+//       specifier of BOTH index.ts files (deploy = patched, rollback = deployed-v10, each sent with
+//       that deno.json as import map) resolves to an exact x.y.z version.
 // Plus: deployed-v10 stays byte-exact (SHA-256 pins) and the untouched files stay untouched.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -112,10 +116,11 @@ test("deployed-v10 is the byte-exact deployed bundle (version 10) and holds noth
   assert.ok(bytes(join(DEPLOYED, MONITORING)).includes(Buffer.from("\r\n")), "monitoring.ts must keep its CRLF bytes");
 });
 
-test("patched/ is exactly the deployed bundle plus the resolver", () => {
+test("patched/ is exactly the deployed bundle plus the resolver and the supabase-js pin", () => {
   assert.deepEqual(filesUnder(PATCHED), [
     "functions/_shared/monitoring.ts",
     "functions/_shared/supabase-keys.ts",
+    "functions/request-password-help/deno.json",
     "functions/request-password-help/index.ts",
   ]);
   assert.ok(bytes(join(PATCHED, MONITORING)).equals(bytes(join(DEPLOYED, MONITORING))), "monitoring.ts must be untouched");
@@ -202,4 +207,71 @@ test("the README states the patch is not deployed and pins what it was based on"
   assert.match(readme, /functions\/request-password-help\/index\.ts/);
   assert.equal(readme.includes("�"), false);
   assert.equal(/Ã[¦¸¥†˜…]/.test(readme), false, "no mojibake");
+});
+
+// ---- (e) supabase-js pin (H10 fase A, ejerbeslutning 2026-12-02) ----
+// The same exact version as get-next-question (ejerbeslutning 2026-10-30,
+// docs/operations/level-engine-rollout.md §3.1). Both index.ts files keep the floating specifier
+// byte for byte; the import map (sent as import_map_path with the payload) pins it.
+const DENO_JSON = join("functions", "request-password-help", "deno.json");
+const FLOATING_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2";
+const PINNED_SUPABASE_JS = "https://esm.sh/@supabase/supabase-js@2.118.0";
+// Transitive pin (ejerbeslutning 2026-12-02, punkt 2): esm.sh's storage-js@2.118.0 build imports
+// `/iceberg-js@^0.8.1?target=denonext` (a range resolved by esm.sh at fetch time); the import map
+// applies to every module in the graph. Runtime pin: monitoring.ts lazy-loads the Sentry SDK with
+// `import(SDK_URL)`; Deno resolves that dynamic specifier through the same import map. Offline this
+// test proves the entries; that esm.sh still emits the iceberg specifier is checked online before
+// deploy (`deno info --json` → `redirects` must be {}).
+const TRANSITIVE_PINS = {
+  "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+};
+const SENTRY_SDK_URL = "https://esm.sh/@sentry/deno@8";
+const PINNED_SENTRY_SDK_URL = "https://esm.sh/@sentry/deno@8.55.2";
+const PIN_ONLY_DENO_JSON = `{\n  "imports": {\n    "${FLOATING_SUPABASE_JS}": "${PINNED_SUPABASE_JS}"` +
+  Object.entries(TRANSITIVE_PINS).map(([from, to]) => `,\n    "${from}": "${to}"`).join("") +
+  `,\n    "${SENTRY_SDK_URL}": "${PINNED_SENTRY_SDK_URL}"\n  }\n}\n`;
+const EXACT = /@\d+\.\d+\.\d+(?=[/?]|$)/;
+
+function specifiers(src) {
+  const out = [];
+  for (const m of src.matchAll(/(?:\bfrom\s*|\bimport\s*\(\s*|^\s*import\s+)["']([^"']+)["']/gm)) out.push(m[1]);
+  return out;
+}
+function unpinned(src, imports) {
+  return specifiers(src)
+    .filter((s) => !s.startsWith("./") && !s.startsWith("../"))
+    .map((s) => (Object.prototype.hasOwnProperty.call(imports, s) ? imports[s] : s))
+    .filter((target) => !(/^https:\/\//.test(target) && EXACT.test(target)));
+}
+
+test("(e) patched deno.json holds ONLY the pins, and deploy + rollback sources resolve exact versions", () => {
+  const json = text(join(PATCHED, DENO_JSON));
+  assert.equal(json, PIN_ONLY_DENO_JSON, "deno.json is exactly the pins, LF");
+  const imports = JSON.parse(json).imports;
+  assert.match(imports[FLOATING_SUPABASE_JS], EXACT);
+  for (const [from, to] of Object.entries(TRANSITIVE_PINS)) {
+    assert.equal(imports[from], to, `deno.json remaps the transitive ${from}`);
+    assert.match(to, EXACT);
+    assert.doesNotMatch(from, EXACT, `${from} is the ranged specifier it replaces`);
+  }
+  for (const [name, dir] of [["deploy (patched)", PATCHED], ["rollback (deployed-v10)", DEPLOYED]]) {
+    const src = text(join(dir, INDEX));
+    assert.equal(src.split(`"${FLOATING_SUPABASE_JS}"`).length - 1, 1, `${name}: keeps the deployed specifier byte for byte`);
+    assert.deepEqual(unpinned(src, imports), [], `${name}: every remote specifier resolves to an exact version`);
+    // The dynamic Sentry import goes through a constant, not a literal import(): check it explicitly.
+    const monitoring = text(join(dir, MONITORING));
+    assert.equal(monitoring.split(`const SDK_URL = "${SENTRY_SDK_URL}";`).length - 1, 1, `${name}: monitoring.ts keeps SDK_URL byte for byte`);
+    assert.equal(imports[SENTRY_SDK_URL], PINNED_SENTRY_SDK_URL, `${name}: the runtime Sentry import is remapped`);
+    assert.match(imports[SENTRY_SDK_URL], EXACT);
+  }
+});
+
+test("(e) negative control: a missing, floating or ranged pin — or a new unpinned import — is detected", () => {
+  const src = text(join(PATCHED, INDEX));
+  assert.deepEqual(unpinned(src, {}), [FLOATING_SUPABASE_JS], "without the mapping the floating specifier is reported");
+  for (const bad of ["https://esm.sh/@supabase/supabase-js@2", "https://esm.sh/@supabase/supabase-js@^2.118.0", "https://esm.sh/@supabase/supabase-js@2.118", "npm:@supabase/supabase-js@2"]) {
+    assert.equal(unpinned(src, { [FLOATING_SUPABASE_JS]: bad }).length, 1, `${bad} is not an exact pin`);
+  }
+  assert.deepEqual(unpinned('import { z } from "https://esm.sh/zod@3";\n' + src, { [FLOATING_SUPABASE_JS]: PINNED_SUPABASE_JS }),
+    ["https://esm.sh/zod@3"], "a new floating import is reported");
 });
