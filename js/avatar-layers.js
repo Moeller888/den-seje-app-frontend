@@ -1136,6 +1136,15 @@ export const NORTHSTAR_AB1_BOOT_COMBOS = Object.freeze([
 ]);
 // The opt-in's shoe choice: the 4 SV1-V5 shoes and the 2 AB-1 boots, each checked against its own approved list.
 export const NORTHSTAR_SHOE_CHOICES = Object.freeze({ ...NORTHSTAR_SV1_SHOES, ...NORTHSTAR_AB1_BOOTS });
+// The approved-combination lists are frozen arrays of strings, so whether a combination is on one is asked of a Set built once per list:
+// the same answer as list.indexOf(combo) !== -1, without scanning up to 1441 strings for every combination the wardrobe tries (D-359's
+// northstarApprovedOutfits asks this tens of thousands of times when a page opens).
+const _nsCombos = new WeakMap();
+function _nsApprovedCombo(list, combo) {
+  let set = _nsCombos.get(list);
+  if (!set) { set = new Set(list); _nsCombos.set(list, set); }
+  return set.has(combo);
+}
 function _nsShoeList(shoe) {
   if (typeof shoe !== "string") return null;
   if (Object.prototype.hasOwnProperty.call(NORTHSTAR_SV1_SHOES, shoe)) return NORTHSTAR_SV1_SHOE_COMBOS;
@@ -1371,7 +1380,7 @@ function _nsWithShoe(key, tee, pants, shoe) {
 function _nsSweaterFits(o, sweater) {
   const list = _nsTopList(sweater);
   if (!o || !list) return false;
-  return list.indexOf(NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes) !== -1;
+  return _nsApprovedCombo(list, NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes);
 }
 // D-337: the sweater stored in this browser — one of the 6 approved IDs or (D-348) the 6 approved tank top IDs or (D-355) one of the 33,
 // or null.
@@ -1403,7 +1412,7 @@ export function northstarShoeAllowed(key, tee, pants, shoe) {
   const list = _nsShoeList(shoe);
   if (!list) return false;
   const o = _nsWithPants(key, tee, pants);
-  return !!o && list.indexOf(o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item) !== -1;
+  return !!o && _nsApprovedCombo(list, o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item);
 }
 const _nsSrc = (file) => NORTHSTAR_BASE_PATH + "/" + file;
 // The ordered canvas plan for one K outfit, or null when it is not a complete, ready outfit (top AND
