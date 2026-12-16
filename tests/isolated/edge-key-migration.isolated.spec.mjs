@@ -88,11 +88,16 @@ test.beforeAll(async ({ request }, testInfo) => {
 
   avatarItems = await rows(request, "shop_items?select=id,price&type=eq.avatar&order=price,id&limit=3");
   expect(avatarItems.length, "the catalog must carry at least three avatar items").toBe(3);
-  otherItem = (await rows(request, "shop_items?select=id&type=neq.avatar&order=id&limit=1"))[0];
-  expect(otherItem, "the catalog must carry a non-avatar item").toBeTruthy();
+  // The isolated catalog carries avatar items only. A synthetic non-avatar item (this run only, removed
+  // again in afterAll) exercises equip-avatar's type check.
+  otherItem = await insert(request, "shop_items", { id: `keys-theme-${RUN}`, name: "Syntetisk tema (nøgletest)", price: 999999, type: "theme" });
 });
 
 test.afterAll(async ({ request }) => {
+  if (otherItem) {
+    const res = await request.delete(`${SUPA}/rest/v1/shop_items?id=eq.${encodeURIComponent(otherItem.id)}`, { headers: svc });
+    expect(res.status(), "cleanup of the synthetic non-avatar item").toBe(204);
+  }
   // Pupils first (profiles.teacher_id references the teachers), then everyone else.
   const order = [...created.filter((u) => u.role === "student"), ...created.filter((u) => u.role !== "student")];
   for (const u of order) {
