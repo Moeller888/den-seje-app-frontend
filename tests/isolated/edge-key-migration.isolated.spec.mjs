@@ -134,13 +134,15 @@ test("request-password-help: the gateway still requires a JWT (verify_jwt = true
 
 // ---- get-reviewed-answers: own rows only --------------------------------------------------------
 test("get-reviewed-answers: a pupil gets their own reviewed answers and never another pupil's", async ({ request }) => {
-  const q = (await rows(request, "questions?select=id,difficulty,content&is_active=eq.true&order=id&limit=1"))[0];
-  expect(q).toBeTruthy();
+  // Two questions: question_instances is unique per (student_id, question_id).
+  const qs = await rows(request, "questions?select=id,difficulty&is_active=eq.true&order=id&limit=2");
+  expect(qs.length, "the isolated seed must carry two active questions").toBe(2);
+  const [q, q2] = qs;
   const base = { question_id: q.id, correct_answer: "x", difficulty_at_time: q.difficulty, mastery_snapshot: q.difficulty,
     answered: true, user_answer: "svar", teacher_score: 7, teacher_feedback: "fint", reviewed_at: new Date().toISOString() };
   const own = await insert(request, "question_instances", { ...base, student_id: users.pupilA.id });
   const foreign = await insert(request, "question_instances", { ...base, student_id: users.pupilB.id });
-  const unreviewed = await insert(request, "question_instances", { ...base, student_id: users.pupilA.id, teacher_score: null, reviewed_at: null });
+  const unreviewed = await insert(request, "question_instances", { ...base, question_id: q2.id, difficulty_at_time: q2.difficulty, mastery_snapshot: q2.difficulty, student_id: users.pupilA.id, teacher_score: null, reviewed_at: null });
 
   // The body carries pupil B's id: the function must ignore it (it reads user.id from the token).
   const res = await fn(request, "get-reviewed-answers", as(users.pupilA), { student_id: users.pupilB.id });
