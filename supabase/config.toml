@@ -530,3 +530,4 @@ verify_jwt = true
 [functions.reset-student-password]
 enabled = true
 verify_jwt = false
+import_map = "./functions/reset-student-password/deno.json"
