@@ -21,7 +21,15 @@
 // Koblingsfejl (type A på en KOBLINGSVERSION, fx forkert delkompetence på en post) rettes aldrig stiltiende: den fejlbehæftede
 // version trækkes tilbage, og gamle rækker genfortolkes KUN gennem en eksplicit, godkendt rettelsesrelation. Uden den bruges
 // rækkerne ikke (læsemodellen: koblingsversion_ukendt).
-export const L2_VERSION = "l2-katalog-0.2.0";
+export const L2_VERSION = "l2-katalog-0.3.0";
+// 0.3.0 (K7, review af PR #804):
+//   F05  Fail-closed: `tilLæsemodelKatalog`, `fastfrysKobling`, `pilotkrav` og `berørtEvidens` validerer kataloget selv
+//        og bruger aldrig et ugyldigt katalog som grundlag. En tilbagetrukken koblingsversion uden gyldigt
+//        tilbagetrækningstidspunkt behandles som tilbagetrukket (aldrig som aktiv).
+//   F06  En A2-rettelsesrelation skal pege fra en tilbagetrukken version til en godkendt (eller selv korrekt rettet)
+//        version, der var godkendt senest samtidig med relationen, med samme målversion for de berørte mål. Højst én
+//        godkendt relation pr. kildeversion; ingen kredsløb. Kæder følges kun gennem godkendte relationer og kun med
+//        det, der var kendt på grundlagstidspunktet.
 // 0.2.0 (FASE 1.0 DEL 7): A deles i A1 og A2.
 //   A1  administrativ metadatarettelse uden faglig betydning (målversion): fuld arv, men KUN hvis definition,
 //       afgrænsning og delkompetencer er uændrede; ellers afvises versionen (a1_ændrer_fagligt_indhold).
@@ -153,13 +161,26 @@ export function validérKatalog(k) {
       set.set(nøgle, indhold);
     }
   }
+  const godkendteFra = new Map(); // F06: fra → [til] for godkendte relationer
   for (const r of arr(k.rettelsesrelationer)) {
     const sti = `rettelse:${r?.fra_mapping_version}->${r?.til_mapping_version}`;
     if (!obj(r) || r.ændringstype !== "A2") { f("rettelsesrelation_ikke_a2", sti); continue; }
     if (!mv.has(r.fra_mapping_version) || !mv.has(r.til_mapping_version)) { f("ukendt_koblingsversion", sti); continue; }
+    if (r.fra_mapping_version === r.til_mapping_version) { f("a2_selvrelation", sti); continue; }
     if (r.godkendt === true && tid(r.godkendt_at) === null) f("mangler_godkendelsestid", sti);
     const fra = arr(k.koblingsversioner).find((c) => c?.mapping_version === r.fra_mapping_version);
     const til = arr(k.koblingsversioner).find((c) => c?.mapping_version === r.til_mapping_version);
+    // F06: kilden skal være trukket tilbage; destinationen skal være godkendt senest samtidig med relationen.
+    if (fra?.status !== "tilbagetrukket") f("a2_kilde_ikke_tilbagetrukket", sti);
+    if (til?.status === "udkast" || !MAP_STATUS.has(til?.status)) f("a2_destination_ikke_godkendt", sti);
+    else if (tid(til.godkendt_at) !== null && tid(r.godkendt_at) !== null && tid(til.godkendt_at) > tid(r.godkendt_at)) f("a2_destination_godkendt_efter_relation", sti);
+    for (const o of new Set(arr(r.berørte_poster).map((b) => b?.objective_id))) {
+      if (fra?.mål_versioner?.[o] !== til?.mål_versioner?.[o]) f("a2_målversion_afviger", `${sti}:${o}`);
+    }
+    if (r.godkendt === true) {
+      if (!godkendteFra.has(r.fra_mapping_version)) godkendteFra.set(r.fra_mapping_version, []);
+      godkendteFra.get(r.fra_mapping_version).push(r.til_mapping_version);
+    }
     const post = (c, b) => arr(c?.poster).find((p) => p.question_id === b?.question_id && p.question_content_sha256 === b?.question_content_sha256 && p.objective_id === b?.objective_id);
     if (!arr(r.berørte_poster).length) f("a2_uden_berørte_poster", sti);
     for (const b of arr(r.berørte_poster)) {
@@ -171,6 +192,24 @@ export function validérKatalog(k) {
     for (const p of [...arr(fra?.poster), ...arr(til?.poster)]) {
       const n = `${p.question_id}\u0000${p.question_content_sha256}\u0000${p.objective_id}`;
       if (!nøgler.has(n) && JSON.stringify(post(fra, p) ?? null) !== JSON.stringify(post(til, p) ?? null)) f("a2_ulistet_ændring", `${sti}:${p.question_id}`);
+    }
+  }
+  // F06: højst én godkendt relation pr. kildeversion; en tilbagetrukken destination kræver selv en godkendt relation
+  // videre; ingen kredsløb.
+  for (const [fraV, tilV] of godkendteFra) {
+    if (tilV.length > 1) f("a2_modstridende_relationer", `rettelse:${fraV}`);
+    for (const t of tilV) {
+      const til = arr(k.koblingsversioner).find((c) => c?.mapping_version === t);
+      if (til?.status === "tilbagetrukket" && !godkendteFra.has(t)) f("a2_destination_tilbagetrukket", `rettelse:${fraV}->${t}`);
+    }
+  }
+  for (const start of [...godkendteFra.keys()].sort((a, b) => a - b)) {
+    const set = new Set([start]);
+    let cur = start;
+    while (godkendteFra.get(cur)?.length === 1) {
+      cur = godkendteFra.get(cur)[0];
+      if (set.has(cur)) { f("a2_kredsløb", `rettelse:${start}`); break; }
+      set.add(cur);
     }
   }
   return { ok: fejl.length === 0, fejl: fejl.sort((a, b) => byStr(a.sti, b.sti) || byStr(a.kode, b.kode)) };
@@ -207,9 +246,20 @@ export function arv(k, objective_id, fra, til) {
 function aktivVersion(k, t) {
   const tt = tid(t);
   if (tt === null) return null;
-  const kand = arr(k?.koblingsversioner).filter((c) => obj(c) && c.status !== "udkast" && tid(c.godkendt_at) !== null && tid(c.godkendt_at) <= tt
-    && !(c.status === "tilbagetrukket" && tid(c.tilbagetrækning?.at) !== null && tid(c.tilbagetrækning.at) <= tt));
+  const kand = arr(k?.koblingsversioner).filter((c) => obj(c) && MAP_STATUS.has(c.status) && c.status !== "udkast" && tid(c.godkendt_at) !== null && tid(c.godkendt_at) <= tt
+    && !trukketTilbage(c, tt));
   return kand.sort((a, b) => b.mapping_version - a.mapping_version)[0] ?? null;
+}
+/** F05: tilbagetrukket på tidspunktet `tt`. Et manglende eller ugyldigt tidspunkt tæller som tilbagetrukket (fail-closed). */
+function trukketTilbage(c, tt) {
+  if (c?.status !== "tilbagetrukket") return false;
+  const at = tid(c.tilbagetrækning?.at);
+  return at === null || at <= tt;
+}
+/** F05: et ugyldigt katalog bruges aldrig som grundlag. */
+function ugyldigt(k) {
+  const v = validérKatalog(k);
+  return v.ok ? null : v.fejl;
 }
 
 /**
@@ -217,6 +267,8 @@ function aktivVersion(k, t) {
  * (`served_objective_ids`, `served_mapping_version`), og som `process-event` kopierer til forsøget. Ukendt → null, aldrig et gæt.
  */
 export function fastfrysKobling(k, question_id, question_content_sha256, serveret_at) {
+  const fejl = ugyldigt(k);
+  if (fejl) return { objective_ids: null, objective_mapping_version: null, koblet_at: serveret_at, grund: "ugyldigt_katalog", valideringsfejl: fejl };
   const c = aktivVersion(k, serveret_at);
   const ov = opgaveVersion(k, question_id, question_content_sha256);
   if (!c || !ov || ov.status !== "godkendt") return { objective_ids: null, objective_mapping_version: null, koblet_at: serveret_at, grund: !c ? "ingen_aktiv_koblingsversion" : "opgaveversion_ikke_godkendt" };
@@ -234,22 +286,35 @@ export function fastfrysKobling(k, question_id, question_content_sha256, servere
 export function tilLæsemodelKatalog(k, objective_id, version, { grundlag_at = null } = {}) {
   const gT = grundlag_at === null ? Infinity : tid(grundlag_at);
   if (gT === null) return { katalog: { mål: [], koblingsversioner: [] }, rapport: [{ fejl: "ugyldigt_grundlag_at" }] };
+  const valideringsfejl = ugyldigt(k);
+  if (valideringsfejl) return { katalog: { mål: [], koblingsversioner: [] }, rapport: [{ fejl: "ugyldigt_katalog", valideringsfejl }] };
   const kendt = (at) => tid(at) !== null && tid(at) <= gT; // kun det, der var godkendt på grundlagstidspunktet
   const m = målVersion(k, objective_id, version);
   if (!m) return { katalog: { mål: [], koblingsversioner: [] }, rapport: [{ fejl: "ukendt_målversion" }] };
   const rapport = [];
   const koblingsversioner = [];
   const rettelser = arr(k.rettelsesrelationer).filter((r) => obj(r) && r.ændringstype === "A2" && r.godkendt === true && kendt(r.godkendt_at));
-  for (const c of arr(k.koblingsversioner).filter(obj).sort((a, b) => a.mapping_version - b.mapping_version)) {
+  const alle = arr(k.koblingsversioner).filter(obj);
+  for (const c of alle.slice().sort((a, b) => a.mapping_version - b.mapping_version)) {
     if (c.status === "udkast" || !kendt(c.godkendt_at)) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: c.status === "udkast" ? "udkast" : "ikke godkendt på grundlagstidspunktet" }); continue; }
     let kilde = c;
     let genfortolket = null;
-    if (c.status === "tilbagetrukket" && kendt(c.tilbagetrækning?.at)) {
-      const r = rettelser.find((x) => x.fra_mapping_version === c.mapping_version);
-      if (!r) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: `tilbagetrukket: ${c.tilbagetrækning?.årsag}; ingen godkendt rettelsesrelation` }); continue; }
-      kilde = arr(k.koblingsversioner).find((x) => x.mapping_version === r.til_mapping_version);
-      genfortolket = r.til_mapping_version;
+    // F05/F06: en tilbagetrukken version (også uden gyldigt tidspunkt) bruges kun gennem en kæde af godkendte
+    // rettelsesrelationer til en version, der var godkendt og ikke selv tilbagetrukket på grundlagstidspunktet.
+    let stop = null;
+    const besøgt = new Set([c.mapping_version]);
+    while (trukketTilbage(kilde, gT)) {
+      const rs = rettelser.filter((x) => x.fra_mapping_version === kilde.mapping_version);
+      if (!rs.length) { stop = kilde === c ? `tilbagetrukket: ${c.tilbagetrækning?.årsag}; ingen godkendt rettelsesrelation` : `rettelseskæden ender i en tilbagetrukken version (${kilde.mapping_version}); ingen godkendt rettelsesrelation`; break; }
+      if (rs.length > 1) { stop = "modstridende rettelsesrelationer"; break; }
+      const næste = alle.find((x) => x.mapping_version === rs[0].til_mapping_version);
+      if (!næste || næste.status === "udkast" || !kendt(næste.godkendt_at)) { stop = "rettelsens destination var ikke godkendt på grundlagstidspunktet"; break; }
+      if (besøgt.has(næste.mapping_version)) { stop = "kredsløb i rettelsesrelationer"; break; }
+      besøgt.add(næste.mapping_version);
+      kilde = næste;
+      genfortolket = næste.mapping_version;
     }
+    if (stop) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: stop }); continue; }
     const fraV = c.mål_versioner?.[objective_id];
     if (!Number.isInteger(fraV)) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: "målet indgår ikke" }); continue; }
     const a = arv(k, objective_id, fraV, version);
@@ -281,7 +346,11 @@ export function tilLæsemodelKatalog(k, objective_id, version, { grundlag_at = n
  * koblingsversion, hvis (opgave, indholdshash, mål) står i relationens `berørte_poster`. De revurderes; ingen andre.
  */
 export function berørtEvidens(k, fra_mapping_version, svarlog, instanser) {
-  const r = arr(k?.rettelsesrelationer).find((x) => obj(x) && x.ændringstype === "A2" && x.fra_mapping_version === fra_mapping_version);
+  // F05: et ugyldigt katalog kan ikke udpege berørt evidens; fejlen er synlig, ikke en tom liste.
+  const fejl = ugyldigt(k);
+  if (fejl) throw new Error(`ugyldigt_katalog: ${fejl.map((x) => x.kode).join(",")}`);
+  // F06: kun en godkendt relation udpeger evidens til revurdering.
+  const r = arr(k?.rettelsesrelationer).find((x) => obj(x) && x.ændringstype === "A2" && x.godkendt === true && x.fra_mapping_version === fra_mapping_version);
   if (!r) return [];
   const b = new Set(arr(r.berørte_poster).map((p) => `${p.question_id}\u0000${p.question_content_sha256}`));
   return arr(svarlog).filter((x) => obj(x) && x.objective_mapping_version === fra_mapping_version && b.has(`${instanser?.[x.question_instance_id]?.question_id}\u0000${x.question_content_sha256}`)).map((x) => x.id).sort(byStr);
@@ -295,6 +364,7 @@ export function pilotkrav(k, objective_id, version) {
   const ov = (p) => opgaveVersion(k, p.question_id, p.question_content_sha256);
   const krav = [];
   const tjek = (navn, ok) => krav.push({ krav: navn, ok: !!ok });
+  tjek("katalog_gyldigt", ugyldigt(k) === null); // F05
   tjek("mål_godkendt_fagligt", m?.status === "godkendt");
   tjek("definition_og_afgrænsning", str(m?.definition) && arr(m?.afgrænsning).length > 0);
   for (const s of kritiske(m)) {

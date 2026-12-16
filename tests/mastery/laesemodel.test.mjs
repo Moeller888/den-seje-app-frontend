@@ -361,5 +361,8 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
   assert.equal(sha(funktionelt), GOLD);
 });
 // laesemodel-0.1.0: b2160d35…c508; 0.2.0: c83ba2af…1d67 (samlet hash). Fastlagt for 0.3.0 ved første kørsel
-// 2026-12-15 (mastery-fold-0.3.0, A_pilot), funktionelt output uden kodehashes.
-const GOLD = "73f9664a9fabb95369d6eef6e232efec0d3efd85c95253149a6328292de19416";
+// 2026-12-15 (mastery-fold-0.3.0, A_pilot), funktionelt output uden kodehashes: 73f9664a…9416.
+// 0.4.0 (K7, 2026-12-16): KUN versionsteksten "laesemodel-0.4.0" i outputtet er ændret. Bevist ved at sætte
+// versionsteksten tilbage til "laesemodel-0.3.0" i 0.4.0-outputtet: hashen er da præcis 73f9664a…9416. Scenariet er i
+// tilstanden "udvikling", hvor rettelser stadig må demonstreres; K7's ændringer gælder den strenge tilstand.
+const GOLD = "eb89d864d58e7f1f8249432545458bcab0a4019be40667d275d20a2a29dd629b";

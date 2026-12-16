@@ -11,6 +11,7 @@
   "fase05.test.mjs",
   "fase06.test.mjs",
   "g6-faelles.test.mjs",
+  "k7-regression.test.mjs",
   "l2-katalog.test.mjs",
   "laesemodel.test.mjs",
   "mastery-spec.test.mjs",
@@ -972,6 +973,86 @@
   {
    "fil": "vaerktoej.test.mjs",
    "navn": "V07 simulationens mutationsprøve: rød basis giver kode 2; en mutant, der ikke kan indlæses, er UGYLDIG, ikke fanget"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-1 streng tilstand: en uverificeret rettelse kan ikke ændre forkert til korrekt eller skabe mestring"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-2 streng tilstand: en uverificeret rettelse kan ikke skabe negativ evidens eller fjerne mestring"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-3 streng tilstand: ingen rettelse påvirker tid, sikkerhed eller repetition (alle udfald, alle former)"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-4 udviklingstilstand: syntetiske rettelser kan stadig demonstreres, men aldrig autoritativt"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-5 en rettelse kan ikke anvendes på en anden elev (udviklingstilstand med genbrugt række-id)"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-6 en rettelse efter opgørelsestidspunktet påvirker ikke en tidligere vurdering; modstridende rettelser er deterministiske"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F01-7 afvisningskoderne for rettelser og tid er dokumenterede"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F04-1 svar 'besvaret' efter registreringen kan ikke fabrikere forsinkelse eller mestring"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F04-2 tidsmatrix: normale forløb bevares, umulige afvises"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F05-1 en tilbagetrukken koblingsversion uden gyldigt tidspunkt bruges aldrig (katalog, fastfrysning, pilotkrav)"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F05-2 manglende kritiske delkompetencer bliver aldrig et tomt krav"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F05-3 positive tilfælde: gyldigt katalog bruges; ukendt mål giver ingen standardværdier; tilbagetrækning gælder fra sit tidspunkt"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F06-1 en rettelse kan ikke føre til en udkastversion"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F06-2 ugyldige relationer: ukendt, tilbagetrukket, for sent godkendt destination, ikke-tilbagetrukket kilde, afvigende målversion, selvrelation"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F06-3 modstridende relationer og kredsløb afvises"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F06-4 rettelseskæde v1→v2→v3 følges; historisk genskabelse før og efter hvert led"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F08-1 samme input giver identisk resultat i forskellige maskintidszoner (også hen over sommertidsskiftet)"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F08-2 tidskontrakten afviser manglende og ugyldige zoner i alle tidsfelter og bevarer gyldige formater"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F08-3 samme øjeblik med forskellig offset giver samme tilstand og samme repetitionstidspunkt"
+  },
+  {
+   "fil": "k7-regression.test.mjs",
+   "navn": "K7-F08-4 tidskontrakten er isoleret: importerer kun den låste motor"
   }
  ]
 }

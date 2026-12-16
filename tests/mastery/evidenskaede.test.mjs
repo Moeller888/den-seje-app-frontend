@@ -187,10 +187,12 @@ test("E09 G1: en senere ændring af koblingen ændrer ikke betydningen af tidlig
 
 test("E10 G1: flere læringsmål på samme opgave; ukendt kobling giver NULL og ingen evidens", () => {
   const { s, sha } = opsæt();
-  s.opretMål("maal_2", 4, []);
+  // K7 (F05): i streng tilstand skal et mål have en ikke-tom liste af kritiske delkompetencer; et tomt krav antages
+  // ikke. maal_2 fik tidligere [] og en post uden delkompetence; testens formål (G1: flere mål på samme opgave) er uændret.
+  s.opretMål("maal_2", 4, ["Z"]);
   s.udgivKobling(2, [
     ...BANK.map((b) => ({ question_id: b.q, question_content_sha256: sha[b.q], objective_id: MÅL, ...meta(b.sub, b.stærk) })),
-    { question_id: "t1", question_content_sha256: sha.t1, objective_id: "maal_2", ...meta(null, true) },
+    { question_id: "t1", question_content_sha256: sha.t1, objective_id: "maal_2", ...meta("Z", true) },
   ]);
   besvar(s, "e1", "t1", "check", at(0, 1));
   const ud = vurder(s, at(1, 0));

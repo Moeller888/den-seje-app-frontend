@@ -38,11 +38,25 @@
 // - Tre hashes pr. resultat: `input_sha256` (kanonisk motorinput), `grundlag_sha256` (vurderingsgrundlaget:
 //   versioner, kodehashes, parametre, tidspunkt, tilstand, kontroller, brugte og afviste rækker, rettelser,
 //   koblingsposter) og `udfald_sha256` (motorens resultat).
+//
+// 0.4.0 (K7, review af PR #804):
+// - F01: i "serverautoritativ" afvises ALLE rettelser (`rettelse_uden_proveniens`). Ingen kontrakt registrerer i dag,
+//   hvem der rettede, hvornår og på hvilket grundlag (G7; D-266 H4 er ikke etableret), så en rettelse i inputtet er
+//   kun en påstand. En afvist rettelse når aldrig motoren og påvirker derfor hverken udfald, sikkerhed, tid eller
+//   repetition. I "udvikling" kan syntetiske rettelser stadig demonstreres (ikke-autoritativt), men en rettelse
+//   gælder kun én elevs række: `student_id` på rettelsen skal passe, og et række-id brugt af flere elever kræver det.
+// - F04: H5 sætter `answered_at = now()` (transaktionens start) og `created_at = clock_timestamp()` i samme
+//   transaktion (20261030211428_question_attempts_v2.sql), så `answered_at ≤ created_at` altid. En række, der påstår
+//   at være besvaret efter sin registrering, er et umuligt tidsforløb og afvises (`tid_svar_efter_registrering`).
+//   Det modsatte (registrering efter besvarelse) er normalt og afvises ikke. I "serverautoritativ" skal
+//   `created_at` findes (H5: NOT NULL), ellers kan invarianten ikke kontrolleres.
+// - F05 (læsemodellens del): i "serverautoritativ" skal et mål i kataloget have en ikke-tom liste af kritiske
+//   delkompetencer; et manglende eller tomt felt omdannes ikke stiltiende til "ingen krav" (`mål_ufuldstændigt`).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { foldMastery, ENGINE_VERSION } from "./fold.mjs";
 
-export const LAESEMODEL_VERSION = "laesemodel-0.3.0";
+export const LAESEMODEL_VERSION = "laesemodel-0.4.0";
 const kodeSha = (navn) => createHash("sha256").update(readFileSync(new URL(navn, import.meta.url))).digest("hex");
 /** Hash af motorens og læsemodellens konkrete kode (versionsnavnet alene beviser ikke, hvilken kode der kørte). */
 export const KODE = Object.freeze({ motor_kode_sha256: kodeSha("./fold.mjs"), læsemodel_kode_sha256: kodeSha("./laesemodel.mjs") });
@@ -78,6 +92,13 @@ export const AFVISNINGSKODER = Object.freeze({
   præsentation_modstrid: "runden er registreret præsenteret efter svaret (K9)",
   bedømmelse_ikke_endelig: "lærerbedømt række: bedømmelsen kan i dag overskrives (G7) og afventer D-266 H4; ikke evidens endnu",
   hjælp_modstrid: "hints_used afviger fra antallet af forskellige hjælpeniveauer i serverens L3-log for runden",
+  // 0.4.0 (K7):
+  rettelse_uden_proveniens: "serverautoritativ: rettelsen har ingen verificerbar proveniens (G7; afventer D-266 H4) og bruges ikke",
+  rettelse_forkert_elev: "rettelsens student_id ejer ikke en brugt række med dette id",
+  rettelse_tvetydig_elev: "række-id'et bruges af flere elever, og rettelsen angiver ikke student_id",
+  tid_svar_efter_registrering: "answered_at ligger efter created_at; H5 sætter begge i samme transaktion, så forløbet er umuligt",
+  tid_registrering_mangler: "serverautoritativ: created_at mangler (H5: NOT NULL), så tidsforløbet kan ikke kontrolleres",
+  mål_ufuldstændigt: "serverautoritativ: målet mangler en ikke-tom liste af kritiske delkompetencer i kataloget",
 });
 
 const MOTOR_UDFALD = new Set(["correct", "incorrect", "partial", "ungraded"]);
@@ -149,7 +170,12 @@ export function læs(kilde, params, now) {
   const afvist = [];
   const kat = obj(kilde?.katalog) ? kilde.katalog : {};
   const målKat = new Map();
-  for (const m of arr(kat.mål)) if (obj(m) && str(m.objective_id) && ver(m.objective_version) !== null) målKat.set(m.objective_id, m);
+  const ufuldstændige = new Set(); // F05: kun i streng tilstand; målet findes, men dets kritiske krav mangler
+  for (const m of arr(kat.mål)) {
+    if (!obj(m) || !str(m.objective_id) || ver(m.objective_version) === null) continue;
+    if (streng && !(Array.isArray(m.critical_subgoals) && m.critical_subgoals.length > 0 && m.critical_subgoals.every(str))) { ufuldstændige.add(m.objective_id); continue; }
+    målKat.set(m.objective_id, m);
+  }
   const versioner = new Map();
   for (const v of arr(kat.koblingsversioner)) if (obj(v) && ver(v.mapping_version) !== null && v.godkendt === true) versioner.set(String(v.mapping_version), indeksér(v));
   const afledt = obj(kat.afledt_kobling) && kat.afledt_kobling.godkendt === true && ver(kat.afledt_kobling.mapping_version) !== null ? kat.afledt_kobling : null;
@@ -187,7 +213,9 @@ export function læs(kilde, params, now) {
     if (r.source !== "server") { afvist.push({ kilde_id: id, elev, kode: "kilde_ikke_server" }); continue; }
     const tA = tid(r.answered_at), tC = r.created_at == null ? tA : tid(r.created_at);
     if (tA === null || tC === null) { afvist.push({ kilde_id: id, elev, kode: "tid_uden_zone" }); continue; }
+    if (streng && r.created_at == null) { afvist.push({ kilde_id: id, elev, kode: "tid_registrering_mangler" }); continue; }
     if (tC > nowT) { afvist.push({ kilde_id: id, elev, kode: "endnu_ikke_modtaget" }); continue; }
+    if (tA > tC) { afvist.push({ kilde_id: id, elev, kode: "tid_svar_efter_registrering" }); continue; } // F04 (H5)
     if (str(r.submission_id) && subs.get(`${elev}\u0000${r.submission_id}`).size > 1) { afvist.push({ kilde_id: id, elev, kode: "submission_konflikt" }); continue; }
     if (streng) {
       const inst = kilde?.instanser?.[r.question_instance_id];
@@ -224,6 +252,7 @@ export function læs(kilde, params, now) {
       derived = true; // K2 G3 / K8.3: kun påvisning
     }
     for (const o of [...new Set(mål)].sort(byStr)) {
+      if (ufuldstændige.has(o)) { afvist.push({ kilde_id: id, elev, kode: "mål_ufuldstændigt" }); continue; }
       if (!målKat.has(o)) { afvist.push({ kilde_id: id, elev, mål: o, kode: "mål_uden_katalog" }); continue; }
       elevMål.add(`${elev}\u0000${o}`);
       const idx = versionNøgle !== null ? versioner.get(versionNøgle) : undefined;
@@ -265,15 +294,25 @@ export function læs(kilde, params, now) {
     }
   }
 
-  // 4. Rettelser: valider relation og tidspunkt.
-  const alleBrugte = new Set([...poster.values()].flatMap((l) => l.map((x) => x.post.attempt_id)));
+  // 4. Rettelser: valider proveniens (F01), relation, elev og tidspunkt.
+  const ejere = new Map(); // brugt række-id → Set(elev)
+  for (const [k, l] of poster) {
+    const elev = k.split("\u0000")[0];
+    for (const x of l) { if (!ejere.has(x.post.attempt_id)) ejere.set(x.post.attempt_id, new Set()); ejere.get(x.post.attempt_id).add(elev); }
+  }
   const gyldigeRettelser = [];
   const afvisteRettelser = [];
   for (const c of arr(kilde?.rettelser)) {
-    if (!obj(c) || !str(c.attempt_id) || !MOTOR_UDFALD.has(c.outcome) || tid(c.at) === null) { afvisteRettelser.push({ attempt_id: obj(c) && str(c.attempt_id) ? c.attempt_id : null, kode: "ugyldig_rettelse" }); continue; }
-    if (tid(c.at) > nowT) { afvisteRettelser.push({ attempt_id: c.attempt_id, kode: "fremtidig_rettelse" }); continue; }
-    if (!alleBrugte.has(c.attempt_id)) { afvisteRettelser.push({ attempt_id: c.attempt_id, kode: "rettelse_uden_række" }); continue; }
-    gyldigeRettelser.push({ attempt_id: c.attempt_id, outcome: c.outcome, at: c.at });
+    const aid = obj(c) && str(c.attempt_id) ? c.attempt_id : null;
+    // F01: ingen kontrakt giver i dag en rettelse proveniens; i streng tilstand er den kun en påstand.
+    if (streng) { afvisteRettelser.push({ attempt_id: aid, kode: "rettelse_uden_proveniens" }); continue; }
+    if (!aid || !MOTOR_UDFALD.has(c.outcome) || tid(c.at) === null || (c.student_id != null && !str(c.student_id))) { afvisteRettelser.push({ attempt_id: aid, kode: "ugyldig_rettelse" }); continue; }
+    if (tid(c.at) > nowT) { afvisteRettelser.push({ attempt_id: aid, kode: "fremtidig_rettelse" }); continue; }
+    const ej = ejere.get(aid);
+    if (!ej) { afvisteRettelser.push({ attempt_id: aid, kode: "rettelse_uden_række" }); continue; }
+    if (str(c.student_id) && !ej.has(c.student_id)) { afvisteRettelser.push({ attempt_id: aid, kode: "rettelse_forkert_elev" }); continue; }
+    if (!str(c.student_id) && ej.size > 1) { afvisteRettelser.push({ attempt_id: aid, kode: "rettelse_tvetydig_elev" }); continue; }
+    gyldigeRettelser.push({ attempt_id: aid, outcome: c.outcome, at: c.at, elev: str(c.student_id) ? c.student_id : [...ej][0] });
   }
 
   // 5. Kør motoren pr. (elev, mål) i fast rækkefølge.
@@ -293,7 +332,8 @@ export function læs(kilde, params, now) {
       ? eksp.filter((e) => obj(e) && e.student_id === elev && e.objective_id === mål && e.source === "server" && tid(e.at) !== null && tid(e.at) <= nowT)
         .map((e) => ({ at: e.at, source: "app" })).sort((a, b) => byStr(a.at, b.at))
       : [];
-    const corrections = gyldigeRettelser.filter((c) => ids.has(c.attempt_id))
+    const corrections = gyldigeRettelser.filter((c) => c.elev === elev && ids.has(c.attempt_id))
+      .map(({ attempt_id, outcome, at }) => ({ attempt_id, outcome, at }))
       .sort((a, b) => byStr(a.attempt_id, b.attempt_id) || byStr(a.at, b.at) || byStr(a.outcome, b.outcome));
     const item_flag_changes = flag.filter((f) => hashes.has(f.question_hash))
       .sort((a, b) => byStr(a.question_hash, b.question_hash) || byStr(a.at, b.at) || Number(a.ambiguous) - Number(b.ambiguous));
