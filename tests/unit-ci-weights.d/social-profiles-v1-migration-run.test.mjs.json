@@ -1,0 +1,1 @@
+{ "seconds": 60, "source": "ESTIMATE: local Windows run 43.4 s (2026-12-03, PGlite); rounded up so the shard planner does not underestimate; replace with a CI measurement" }
