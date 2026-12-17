@@ -77,7 +77,8 @@ test("on for every pupil (the opening PR): no opt-in needed; ?northstarryg=1 / =
   const src = readFileSync(join(ROOT, "js/avatar-layers.js"), "utf8");
   assert.match(src, /export function isNorthstarBackArtOn\(\) \{\n  if \(NORTHSTAR_BACK_ART\) return true;\n  try \{ return typeof localStorage !== "undefined" && localStorage\.getItem\(NORTHSTAR_BACK_ART_OPT_IN_KEY\) === "1"; \} catch \(_e\) \{ return false; \}\n\}/);
   // only the Northstar path reads the table: a back cosmetic gets art only with the drawings on; today's paths never see it
-  assert.match(src, /const art = c\.slot === "back" && isNorthstarBackArtOn\(\) \? northstarItemArtForSrc\(c\.src\) : null;/);
+  // (D-398 adds the auras as a second branch of the same expression; a back item still gets art only from this table, flag on)
+  assert.match(src, /const art = c\.slot === "back" && isNorthstarBackArtOn\(\) \? northstarItemArtForSrc\(c\.src\)\n/);
   const r = readFileSync(join(ROOT, "js/avatar-render-c2.js"), "utf8");
   assert.equal((r.match(/northstarCosmeticLayers\(/g) || []).length, 2, "defined once, called once (the Northstar branch)");
   assert.ok(r.indexOf("northstarCosmeticLayers(ns.cosmetics)") < r.indexOf("composeR2Layers(identity, cosmetics)"));
@@ -166,12 +167,12 @@ test("icon fix: each icon is the approved layer itself, only cropped and scaled 
   for (const x of ["cape-nattekappe", "aura-sky", "", null, undefined, "toString"]) assert.equal(L.northstarItemIconFor(x), null, String(x));
   // the cards: Avatar and Butik use it on the new figure only (drawings on); today's figure keeps the old picture
   const av = readFileSync(join(ROOT, "avatar.html"), "utf8"), shop = readFileSync(join(ROOT, "shop.html"), "utf8");
-  assert.match(av, /const nsIcon   = onNew && isNorthstarBackArtOn\(\) \? northstarItemIconFor\(item\.id\) : null;/);
+  assert.match(av, /const nsIcon   = onNew && \(isNorthstarBackArtOn\(\) \|\| isNorthstarAuraArtOn\(\)\) \? northstarItemIconFor\(item\.id\) : null;/);   // D-398 adds the auras
   assert.match(shop, /const icon = northstarItemIconFor\(item\.id\);/);
   assert.doesNotMatch(shop, /northstarItemArtFor\(item\.id\)\.preview/, "Butik no longer shows the fixed figure picture for the three");
   // Samling (collection.html) uses the same icon function on the new figure; it learns the figure from the profile row it already reads
   const coll = readFileSync(join(ROOT, "collection.html"), "utf8");
   assert.match(coll, /select\("equipped_slots, active_title, avatar_identity"\)/);
   assert.match(coll, /const onNewFigure    = usesNorthstarFigure\(profileResult\.data\?\.avatar_identity \?\? null\);/);
-  assert.match(coll, /const nsIcon = onNewFigure && isNorthstarBackArtOn\(\) \? northstarItemIconFor\(item\.id\) : null;/);
+  assert.match(coll, /const nsIcon = onNewFigure && \(isNorthstarBackArtOn\(\) \|\| isNorthstarAuraArtOn\(\)\) \? northstarItemIconFor\(item\.id\) : null;/);   // D-398 adds the auras
 });

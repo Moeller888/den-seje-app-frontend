@@ -69,9 +69,9 @@ test("1. every spec that needs the service role takes the guarded client from te
     for (const m of c.matchAll(/createE2EAdminClient\(([^)]*)\)/g)) assert.equal(m[1].trim(), "", file + ": createE2EAdminClient(" + m[1] + ")");
     assert.doesNotMatch(c, /verifyAndOpenAdmin|guardAdminClient|rawServiceClient/, file + " reaches past the guarded entry point");
   }
-  // the 23 specs that used a raw service-role client, and D-389's account spec (tests/northstar-cape-account.spec.ts), which
-  // was written for the guarded client from the start
-  assert.equal(users, 24, "the 23 specs that used a raw service-role client, and D-389's account spec");
+  // the 23 specs that used a raw service-role client, D-389's account spec (tests/northstar-cape-account.spec.ts) and D-398's
+  // (tests/northstar-aura-account.spec.ts), both written for the guarded client from the start
+  assert.equal(users, 25, "the 23 specs that used a raw service-role client, and the D-389 and D-398 account specs");
   for (const { file, src } of sources) {
     if (file === "tests/e2e-admin.mjs" || file === "tests/global-setup.ts") continue;
     assert.doesNotMatch(code(src), /verifyAndOpenAdmin/, file + ": only global-setup verifies-and-opens");

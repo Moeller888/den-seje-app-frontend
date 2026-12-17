@@ -976,6 +976,8 @@ export function northstarItemIconFor(id) {
   const pct = (v) => +(v * 100).toFixed(4) + "%";
   const face = isNorthstarFaceArtOn() ? northstarFaceArtFor(id) : null;   // D-397: the face items, from their approved front layer
   if (face) { const c = face.icon; return Object.freeze({ id, src: face.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) }); }
+  const aura = isNorthstarAuraArtOn() ? northstarAuraArtFor(id) : null;   // D-398: the auras, from their approved layer
+  if (aura) { const c = aura.icon; return Object.freeze({ id, src: aura.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) }); }
   const art = northstarItemArtFor(id);
   if (!art || !Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ICON_CROP, id)) return null;
   const c = NORTHSTAR_ITEM_ICON_CROP[id];
@@ -1046,6 +1048,62 @@ export function northstarHairFrontSrc(hair) {
   if (typeof hair !== "string") return null;
   if (NORTHSTAR_HAIRS_WITHOUT_FRINGE.indexOf(hair) !== -1) return "";
   return _nsIsHair(hair) ? NORTHSTAR_FACE_ART_BASE_PATH + "/hairfront/head-" + hair + "-v1.png" : null;
+}
+// D-398: group 2 "Auraer" — new drawings of Ember-aura, Himmel-aura and Guld-aura for the new figure (Northstar), approved by the owner
+// 2026-12-16 exactly as shown on the private assessment page (still drawings), byte for byte, bound by sha256 in
+// tools/avatar/fixtures/northstar-aura-art-d398/approval-aura-art-v1.json. Each is ONE layer on the figure's 1024×1536 frame, drawn
+// BEHIND the figure (the aura z, as today), so it never covers the face. Nothing in the database changes: the item ids, prices, ownership
+// and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's figure (C2/R2) keeps drawing the old
+// auras unchanged; Arkane aura keeps its picture everywhere. Only the Northstar path swaps the src, matched on that old image_url, so
+// owners get the new drawing without buying again. OFF by default (NORTHSTAR_AURA_ART = false) until the owner has tried it: this
+// browser's opt-in is localStorage avatar_northstar_aura_art = "1" (or ?northstaraura=1; =0 removes it). The same chain as the back items
+// (D-390): the new layer; if it fails to load, the old picture over the whole frame (where the new figure draws it today); if that
+// fails too, only the aura is left out of this render (the figure, clothes and hairstyle stay; logged), and the next render tries again.
+// Rollback: false (the Northstar path then draws exactly what it drew before D-398; no data to change).
+export const NORTHSTAR_AURA_ART = false;
+export const NORTHSTAR_AURA_ART_OPT_IN_KEY = "avatar_northstar_aura_art";
+export const NORTHSTAR_AURA_ART_BASE_PATH = "/assets/avatar-northstar-aura";
+const _NAA = (id, icon) => Object.freeze({
+  id, kind: "aura", legacy: "/assets/avatar/aura/" + id + ".svg",
+  layer: NORTHSTAR_AURA_ART_BASE_PATH + "/" + id + "-aura-v1.png",
+  preview: NORTHSTAR_AURA_ART_BASE_PATH + "/" + id + "-preview-v1.png",
+  // reserve: the old picture over the whole frame, untransformed — exactly how the new figure draws the old aura today
+  reserve: Object.freeze([Object.freeze({ transform: null, origin: null, clipPath: null })]),
+  // icon: a square around the drawing (centre x/y and side in the 1024×1536 frame; the measured bounding box plus 8 % air, as D-390)
+  icon: Object.freeze(icon),
+});
+export const NORTHSTAR_AURA_ITEM_ART = Object.freeze({
+  "aura-ember": _NAA("aura-ember", { x: 512, y: 975, side: 1204 }),
+  "aura-sky":   _NAA("aura-sky", { x: 514, y: 782, side: 1554 }),
+  "aura-gold":  _NAA("aura-gold", { x: 512, y: 770, side: 1647 }),
+});
+// The new aura drawings: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarAuraArtOn() {
+  if (NORTHSTAR_AURA_ART) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_AURA_ART_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// ?northstaraura=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarAuraArtUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstaraura"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_AURA_ART_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_AURA_ART_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
+// The aura entry for a shop item id, or null.
+export function northstarAuraArtFor(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_AURA_ITEM_ART, id) ? NORTHSTAR_AURA_ITEM_ART[id] : null;
+}
+// The aura entry whose old picture is this layer src (with or without an origin), or null.
+export function northstarAuraArtForSrc(src) {
+  if (typeof src !== "string" || src.length === 0) return null;
+  let p = src;
+  try { p = new URL(src, "http://x").pathname; } catch (_e) { p = src; }
+  for (const id of Object.keys(NORTHSTAR_AURA_ITEM_ART)) if (NORTHSTAR_AURA_ITEM_ART[id].legacy === p) return NORTHSTAR_AURA_ITEM_ART[id];
+  return null;
 }
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
@@ -1738,9 +1796,11 @@ export function northstarPieceLayers(item) {
 // sits in a slot the figure does not support. Supported cosmetics keep their src and C2 z.
 // A supported cosmetic as a Northstar layer (its src and C2 z). D-390: with the new drawings on, a back item that has one also carries
 // art = { id, layer, legacy, reserve } — the render tries the new layer, then the old picture placed (reserve), then leaves only it out.
+// D-398: the same for the three auras with a new drawing (while the aura drawings are on).
 function _nsCosmetic(c) {
   const out = { src: c.src, z: C2_LAYER_Z[c.slot] ?? c.z, isBase: false, inline: false, marker: "northstar-cosmetic" };
-  const art = c.slot === "back" && isNorthstarBackArtOn() ? northstarItemArtForSrc(c.src) : null;
+  const art = c.slot === "back" && isNorthstarBackArtOn() ? northstarItemArtForSrc(c.src)
+    : c.slot === "aura" && isNorthstarAuraArtOn() ? northstarAuraArtForSrc(c.src) : null;   // D-398: the three auras, same chain
   if (art) out.art = art;
   return out;
 }
