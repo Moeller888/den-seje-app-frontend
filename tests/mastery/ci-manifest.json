@@ -14,6 +14,7 @@
   "k7-regression.test.mjs",
   "k8a-regression.test.mjs",
   "k8b-pilotkerne.test.mjs",
+  "k8c-f02-f03.test.mjs",
   "l2-katalog.test.mjs",
   "laesemodel.test.mjs",
   "mastery-spec.test.mjs",
@@ -1054,7 +1055,7 @@
   },
   {
    "fil": "k7-regression.test.mjs",
-   "navn": "K7-F08-4 tidskontrakten er isoleret: importerer kun den låste motor"
+   "navn": "K7-F08-4 tidskontrakten er isoleret: importerer kun de registrerede, versionerede motorer"
   },
   {
    "fil": "k8a-regression.test.mjs",
@@ -1223,6 +1224,154 @@
   {
    "fil": "k8b-pilotkerne.test.mjs",
    "navn": "K8b-V-13 et katalog, der ændrer sig mellem forkontrollen og læsemodellen, giver ingen anvendelig vurdering (pilotvejens betingelser kontrolleres på resultatet)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-M-1 motorversioner: 0.3.0 er fastlåst og uændret; 0.4.0 er en ny, separat fil"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-M-2 den nøjagtige forskel mellem 0.3.0 og 0.4.0: kun versionen, F02-kravet, F02-utilstrækkelighed og ét attribut"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K1 alle kritiske delkompetencer stærkt dækket: mestret i begge motorer, identisk historik"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K2 B kun svagt dækket (MC 0,5): 0.3.0 mestrer; 0.4.0 ikke; ingen mestringstid, plan, historik eller høj sikkerhed"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K3 B mangler helt: uændret (klaret_i_dag + mangler_dækning i begge motorer)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K4 B stærkt rigtigt og senere stærkt forkert: genopfrisk, uændret"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K5 B dækket af én variantgruppe: mestret, uændret (variantgruppen tælles én gang)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-K6 B kun afledt eller kun assisteret: uændret, ikke mestret (afledt og assisteret bærer aldrig mestring)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-1..3 alle stærke / kun svage / manglende: se K1-K3; svag A og svag B giver begge delmål uden stærk evidens"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-4..6 stærk B, der er afledt, assisteret, ugyldig, tvetydig, delvis eller fremtidig, opfylder ikke F02"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-7 samme variantgruppe: et andet svar i gruppen er ikke en ny, selvstændig observation"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-8 stærk B uden for den relevante mængde (øvelse, anvendelse, brudt række) opfylder ikke F02"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-9 et senere forkert svar efter en uberettiget mestring i 0.3.0: ingen genopfrisk og ingen tidligere mestring i 0.4.0"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-10 legitim mestring, genopfrisk og genvundet mestring: identisk i begge motorer; den bærende mængde har stærk evidens pr. delmål"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-11 gyldige rettelser: en rettelse, der fjerner den eneste stærke B, fjerner mestringen med tilbagevirkende kraft; en opgradering giver den"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-12 flere kritiske delkompetencer: hver for sig; mestring udskydes til det sidste delmål er stærkt dækket"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V1 første mestring udskydes, ikke annulleres: når den stærke B kommer som forsinket tjek, mestres målet da"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V2 efter diagnostik: diagnostikken har sin hidtidige rolle (basismængde via formodet_kendt), ingen ny"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V3 efter forsinket tjek: et stærkt forsinket tjek kan dække B"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V4 via anvendelse: anvendelse giver transfer, men aldrig mestring eller F02-dækning"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V5 modstridende observationer: stærk B rigtig og forkert i rækken nulstiller som før"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F02-V6 lærervurdering: vejen er uændret i motoren og ikke aktiv på pilotvejen (læsemodellen sender ingen lærervurderinger)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-S-1 0.3.0 mod 0.4.0 på alle eksisterende tilfælde: kun F02-forklarede forskelle (D = ∅), B-mængden er den fastlåste"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-E-1 registret er statisk og frosset; kun kendte versionsstrenge accepteres, aldrig en funktion"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-E-2 tidskontrakten kører den valgte motor; standard er 0.3.0; tidskontrollen gælder for begge"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-E-3 læsemodellen: motoren vælges kun ved versionsstreng i kaldet, ikke i inputtet; rapporterer den kørte motor"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-P-1 pilotvejen kører motoren 0.4.0 og rapporterer dens version og kodehash; kalderen kan ikke vælge motor"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-P-2 profil og pilotkontrakt: parametrene er uændrede; kun pilotkontraktens versionsmetadata er ny"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-1 B: uden kompatibilitetserklæring, uden godkendelse eller med godkendelse efter grundlaget: ingen arv"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-2 B, der erklærer eller indebærer en faglig ændring, er ugyldig (det er D)"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-3 A1: uændret indhold arver fuldt uden erklæring; ændret indhold mærket A1 og A1 med erklæret ændring er ugyldige"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-4 C: ingen arv, heller ikke med en godkendt erklæring om uændrede delkompetencer"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-5 D: samme id med ændret betydning, tilføjet, fjernet og kombineret; kun 'uændret' arves; mestring arves aldrig"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-6 blandede opgaver: én opgave kan ikke kobles til to delkompetencer; arv sker pr. post, og den ændrede delkompetences poster falder bort"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-7 kæder: hvert trin kræver sin egen godkendelse; ukendt kompatibilitet bliver aldrig fuld arv gennem en kæde"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-F03-8 genskabelse før og efter godkendelsen: grundlagstidspunktet afgør arven, og godkendelsen er en dateret kataloghændelse"
+  },
+  {
+   "fil": "k8c-f02-f03.test.mjs",
+   "navn": "K8c-H-1 genskabelse med 0.3.0 er uændret; en 0.4.0-genberegning er markeret som en anden motor (ikke en identisk genskabelse)"
   }
  ]
 }

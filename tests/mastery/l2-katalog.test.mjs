@@ -16,12 +16,18 @@ const kopi = () => structuredClone(DEMO);
 const koder = (k) => validérKatalog(k).fejl.map((f) => f.kode);
 
 /** Ny målversion v2 med ændringstype og (for D) ændrede delkompetencer; koblingsversion 2 dækker v2. */
-function medV2(type, { tilføj = [], fjern = [], godkendt = true, ændretBetydning } = {}) {
+// K8c (F03, L2 0.5.0): B og D arver kun med en eksplicit, dateret godkendelse af faglig kompatibilitet pr. delkompetence.
+// Hjælperen giver derfor som standard en (syntetisk, lokal) godkendt erklæring, der svarer præcis til ændringen
+// (tilføjet/fjernet/ændret_betydning, ellers uændret). `kompatibilitet: false` udelader den (ukendt kompatibilitet).
+function medV2(type, { tilføj = [], fjern = [], godkendt = true, ændretBetydning, kompatibilitet = true } = {}) {
   const k = kopi();
   const v1 = k.mål[0];
   const dk = [...v1.delkompetencer.filter((d) => !fjern.includes(d.id)), ...tilføj.map((id) => ({ id, kritisk: true, beskrivelse: "SYNTETISK ny delkompetence" }))];
+  const status = (id) => (tilføj.includes(id) ? "tilføjet" : fjern.includes(id) ? "fjernet" : (ændretBetydning ?? []).includes(id) ? "ændret_betydning" : "uændret");
+  const kp = kompatibilitet && ["B", "D"].includes(type)
+    ? { kompatibilitet: { delkompetencer: Object.fromEntries([...new Set([...v1.delkompetencer.map((d) => d.id), ...tilføj])].map((id) => [id, status(id)])), godkendt: true, godkendt_at: "2026-05-31T00:00:00Z" } } : {};
   k.mål.push({ ...structuredClone(v1), version: 2, delkompetencer: dk,
-    ændring: { fra_version: 1, type, begrundelse: `SYNTETISK ændring af type ${type}`, godkendt, delkompetencer_tilføjet: tilføj, delkompetencer_fjernet: fjern, delkompetencer_ændret_betydning: ændretBetydning } });
+    ændring: { fra_version: 1, type, begrundelse: `SYNTETISK ændring af type ${type}`, godkendt, delkompetencer_tilføjet: tilføj, delkompetencer_fjernet: fjern, delkompetencer_ændret_betydning: ændretBetydning, ...kp } });
   return k;
 }
 
@@ -133,7 +139,8 @@ test("K06 type C (faglig ændring): ingen arv; v2 starter forfra, v1-historikken
 test("K07 type D (ny kritisk delkompetence): kun uændrede delkompetencer arves; mestring arves ikke uden ny dækning", () => {
   const k = medV2("D", { tilføj: ["kildetype"] });
   const a = arv(k, MÅL, 1, 2);
-  assert.deepEqual(a, { arv: "delvis", delkompetencer: ["begrundelse", "identifikation", "valg"], kæde: ["v2:D"], grund: "D: kun uændrede delkompetencer arves" });
+  // K8c (F03): grundteksten nævner nu den godkendte kompatibilitet; arven er uændret med godkendt erklæring.
+  assert.deepEqual(a, { arv: "delvis", delkompetencer: ["begrundelse", "identifikation", "valg"], kæde: ["v2:D"], grund: "D: kun delkompetencer med godkendt kompatibilitet \"uændret\" arves" });
   const v2 = vurder(k, 2, forløb(k, ALLE_TRE)).r;
   assert.equal(v2.resultat.counted_evidence.length, ALLE_TRE.length, "den arvede evidens tæller");
   assert.notEqual(v2.resultat.state, "mestret");

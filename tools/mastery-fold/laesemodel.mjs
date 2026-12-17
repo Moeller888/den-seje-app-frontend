@@ -91,14 +91,19 @@
 //     (`eksponering_uden_proveniens`), og historikken er ukendt (`eksponeringshistorik_ukendt`, ikke blokerende: C4).
 //   · Sporbarhed: tidskontraktens og L2's kodehashes står i outputtet; et L2-katalog giver `katalog_grundlag`
 //     (kataloghash samt målversion og arv pr. brugt koblingsversion).
+// 0.6.0 (K8c): kontrolleret motorvalg. `læs(kilde, params, now, { motor })` kører motorversionen `motor` fra
+//   tidskontraktens statiske register (standard: den historiske mastery-fold-0.3.0, uændret adfærd). Kun en kendt
+//   versionsstreng accepteres (ellers `ukendt_motor`); inputtet (`kilde`) kan ikke vælge motor. Outputtets `motor` og
+//   `motor_kode_sha256` er den kørte motors (registret; tidskontrakten afviser et engine_version, der afviger).
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { foldMasteryMedTidskontrakt, kontrollérTid, ENGINE_VERSION, TIDSKONTRAKT_VERSION } from "./fold-tidskontrakt.mjs";
+import { foldMasteryMedTidskontrakt, kontrollérTid, TIDSKONTRAKT_VERSION, MOTORER, STANDARDMOTOR, kendtMotor } from "./fold-tidskontrakt.mjs";
 import { l2Grundlag, L2_VERSION } from "./l2-katalog.mjs";
 
-export const LAESEMODEL_VERSION = "laesemodel-0.5.0";
+export const LAESEMODEL_VERSION = "laesemodel-0.6.0";
 const kodeSha = (navn) => createHash("sha256").update(readFileSync(new URL(navn, import.meta.url))).digest("hex");
 /** Hash af motorens og læsemodellens konkrete kode (versionsnavnet alene beviser ikke, hvilken kode der kørte). */
+/** Standardmotorens (fold.mjs) og læsemodellens kodehash. 0.6.0: outputtet bruger den KØRTE motors hash (MOTORER). */
 export const KODE = Object.freeze({ motor_kode_sha256: kodeSha("./fold.mjs"), læsemodel_kode_sha256: kodeSha("./laesemodel.mjs") });
 /** 0.5.0: koden for tidskontrakten og L2-indgangen indgår i vurderingsgrundlaget. */
 export const KODE_AFHÆNGIGHEDER = Object.freeze({ tidskontrakt_kode_sha256: kodeSha("./fold-tidskontrakt.mjs"), l2_kode_sha256: kodeSha("./l2-katalog.mjs") });
@@ -249,8 +254,11 @@ function indeksér(version) {
  * @param {Array<object>} [kilde.opgaveflag] { question_hash, ambiguous, at } (A20: fejlagtigt indhold)
  * @param {object} params  motorparametre (ingen standard her; kalderen vælger)
  * @param {string} now     opgørelsestidspunkt (ISO med tidszone)
+ * @param {{ motor?: string }} [opt]  motorversion fra tidskontraktens register (0.6.0; standard: STANDARDMOTOR)
  */
-export function læs(kilde, params, now) {
+export function læs(kilde, params, now, { motor = STANDARDMOTOR } = {}) {
+  if (!kendtMotor(motor)) return { fejl: "ukendt_motor", læsemodel: LAESEMODEL_VERSION, resultater: [] };
+  const kode = { motor_kode_sha256: MOTORER[motor].kode_sha256, læsemodel_kode_sha256: KODE.læsemodel_kode_sha256 };
   const nowT = tid(now);
   if (nowT === null) return { fejl: "ugyldig_now", læsemodel: LAESEMODEL_VERSION };
   const tilstand = kilde?.tilstand ?? "udvikling";
@@ -477,7 +485,7 @@ export function læs(kilde, params, now) {
     };
     // F08: motoren kaldes kun gennem tidskontrakten. Læsemodellen har allerede afvist ugyldige tider, så en fejl her er
     // et brud på læsemodellens egen kontrol og stopper hele opgørelsen synligt (ingen delvise resultater).
-    const r = egne.length ? foldMasteryMedTidskontrakt(input, params, now) : null;
+    const r = egne.length ? foldMasteryMedTidskontrakt(input, params, now, motor) : null;
     if (r && r.error) return { fejl: "tidskontrakt_brudt", læsemodel: LAESEMODEL_VERSION, tidskontrakt: TIDSKONTRAKT_VERSION, felter: r.felter, tilstand, autoritativ: false, resultater: [] };
     const gamle = gamleAktivitet.get(k) ?? null;
     const mangler = [];
@@ -497,7 +505,7 @@ export function læs(kilde, params, now) {
     if (streng && negative.length) mangler.push("negativ_evidens_hjælp_ukendt");
     const brugte = [...(brugteVersioner.get(k) ?? [])].sort(byStr);
     const versionsspor = {
-      motor: ENGINE_VERSION, læsemodel: LAESEMODEL_VERSION, tidskontrakt: TIDSKONTRAKT_VERSION, katalog_proveniens, inputkontrakt: INPUTKONTRAKT, parametre_sha256,
+      motor, læsemodel: LAESEMODEL_VERSION, tidskontrakt: TIDSKONTRAKT_VERSION, katalog_proveniens, inputkontrakt: INPUTKONTRAKT, parametre_sha256,
       mål_version: m.objective_version, koblingsversioner: brugte,
       // K8a-afslutning: katalogets grundlag og versionsarv kan spores (kun for et verificeret L2-katalog). Et verificeret
       // katalog er foreneligt med `now` (l2Grundlag), dvs. indholdsmæssigt lig grundlaget på `now`; derfor identificeres
@@ -520,7 +528,7 @@ export function læs(kilde, params, now) {
       elev, mål, ...versionsspor, now, tilstand, autoritativ: streng,
       input_sha256,
       // Vurderingsgrundlaget: alt, der skal være uændret, for at en historisk vurdering kan genskabes. Uden elev-id.
-      grundlag_sha256: sha({ ...versionsspor, ...KODE, ...KODE_AFHÆNGIGHEDER, now, tilstand, kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt }, input_sha256,
+      grundlag_sha256: sha({ ...versionsspor, ...kode, ...KODE_AFHÆNGIGHEDER, now, tilstand, kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt }, input_sha256,
         brugte_rækker: sporbarhed.brugte_rækker, afviste: sporbarhed.afvist_af_læsemodellen, rettelser: sporbarhed.rettelser,
         koblingsposter: egne.map((x) => sha(Object.fromEntries(META.map((f2) => [f2, x.post[f2] ?? null])))),
         // K8a-afslutning: tilbageholdt negativ evidens og afviste eksponeringer er en del af vurderingsgrundlaget.
@@ -536,7 +544,7 @@ export function læs(kilde, params, now) {
   }
   const sortér = (a, b) => byStr(String(a.kilde_id ?? a.attempt_id), String(b.kilde_id ?? b.attempt_id)) || byStr(a.kode, b.kode);
   const ud = {
-    læsemodel: LAESEMODEL_VERSION, motor: ENGINE_VERSION, tidskontrakt: TIDSKONTRAKT_VERSION, katalog_proveniens, inputkontrakt: INPUTKONTRAKT, parametre_sha256, now, ...KODE, ...KODE_AFHÆNGIGHEDER,
+    læsemodel: LAESEMODEL_VERSION, motor, tidskontrakt: TIDSKONTRAKT_VERSION, katalog_proveniens, inputkontrakt: INPUTKONTRAKT, parametre_sha256, now, ...kode, ...KODE_AFHÆNGIGHEDER,
     tilstand, autoritativ: streng,
     kontroller: { rundekontrol: !!runder, eksponering_kendt: ekspKendt, hjælp_krydstjekket: Array.isArray(kilde?.hintlog) },
     resultater,

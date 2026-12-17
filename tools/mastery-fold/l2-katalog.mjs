@@ -22,7 +22,26 @@
 // version trækkes tilbage, og gamle rækker genfortolkes KUN gennem en eksplicit, godkendt rettelsesrelation. Uden den bruges
 // rækkerne ikke (læsemodellen: koblingsversion_ukendt).
 import { kontrollérTid } from "./fold-tidskontrakt.mjs";
-export const L2_VERSION = "l2-katalog-0.4.0";
+export const L2_VERSION = "l2-katalog-0.5.0";
+// 0.5.0 (K8c, F03): faglig versionskompatibilitet skal være eksplicit og dateret godkendt; ukendt er aldrig godkendt.
+//   En målversions `ændring` kan bære `kompatibilitet: { delkompetencer: { <id>: status }, godkendt, godkendt_at }` med
+//   status "uændret" | "ændret_betydning" | "tilføjet" | "fjernet" | "ukendt" for HVER delkompetence i den forrige og
+//   den nye version. En almindelig godkendelse af ændringen (`ændring.godkendt`) er ikke en godkendelse af
+//   kompatibiliteten.
+//   A1  uændret: fuld arv, når definition, afgrænsning og delkompetencer er uændrede (mekanisk kontrol som før).
+//   A2  uændret (K7: rettelsesrelationer mellem koblingsversioner).
+//   B   fuld arv KUN med godkendt kompatibilitet, der er kendt på grundlagstidspunktet, og hvor alle delkompetencer er
+//       "uændret". Uden den: ingen arv. En B, der erklærer andet end "uændret" eller ændrer kritikalitet, er ugyldig
+//       (det er D).
+//   C   ingen arv (som før).
+//   D   kan nu repræsentere tilføjede, fjernede og betydningsændrede delkompetencer (også uden id-ændring) og
+//       kombinationer. Arv KUN med godkendt, kendt kompatibilitet og kun for delkompetencer erklæret "uændret";
+//       "ændret_betydning" og "ukendt" arves ikke. Uden godkendt kompatibilitet: ingen arv.
+//   Kæder: hvert trin kræver sin egen godkendelse; et ukendt trin giver ingen arv (aldrig fuld gennem en kæde).
+//   Mestring arves aldrig: motoren genberegner på den arvede evidens. Arv gælder pr. koblingspost, og en post har
+//   præcis én delkompetence pr. mål (`modstridende_post`), så en kompatibel og en inkompatibel delkompetence aldrig
+//   deler én post. Kompatibilitetsgodkendelser er daterede kataloghændelser (historisk genskabelse via grundlag_at,
+//   `l2Grundlag`). Syntetiske godkendelser i fixtures er lokale demonstrationer, ikke faglige beslutninger.
 // 0.4.0 (K8a):
 //   F13  Én fælles valideret indgang: `tilLæsemodelKatalog` er det eneste sted, arvereglerne (A1/B/C/D) anvendes. Dens
 //        katalog registreres i et modulprivat register sammen med en kopi af indholdet (`erL2Katalog`). Læsemodellen
@@ -66,6 +85,7 @@ export const STEPS = Object.freeze({
 });
 const ID = /^[a-z][a-z0-9_]{0,63}$/; // D-329
 const ÆNDRING = new Set(["A1", "B", "C", "D"]);
+const KOMPATIBILITET = new Set(["uændret", "ændret_betydning", "tilføjet", "fjernet", "ukendt"]); // F03 (0.5.0)
 const fagligt = (m) => JSON.stringify([m?.definition ?? null, arr(m?.afgrænsning), arr(m?.delkompetencer).map((d) => [d?.id, d?.kritisk === true, d?.beskrivelse ?? null])]);
 const delIds = (m) => arr(m?.delkompetencer).map((d) => d?.id).sort(byStr).join("\u0000");
 const MAP_STATUS = new Set(["udkast", "godkendt", "tilbagetrukket"]);
@@ -80,6 +100,27 @@ const tid = (s) => (kontrollérTid(s) === "ok" ? Date.parse(s) : null);
 const målVersion = (k, id, v) => arr(k?.mål).find((m) => obj(m) && m.objective_id === id && m.version === v) ?? null;
 const opgaveVersion = (k, q, sha) => arr(arr(k?.opgaver).find((o) => obj(o) && o.question_id === q)?.versioner).find((v) => obj(v) && v.sha === sha) ?? null;
 const kritiske = (m) => arr(m?.delkompetencer).filter((d) => obj(d) && d.kritisk === true).map((d) => d.id).sort(byStr);
+
+/** F03 (0.5.0): kompatibilitetserklæringen skal være fuldstændig, konsistent med versionerne og dateret, hvis godkendt. */
+function validérKompatibilitet(æ, forrige, m, sti, f) {
+  const kp = æ.kompatibilitet;
+  if (!obj(kp) || !obj(kp.delkompetencer)) { f("ugyldig_kompatibilitet", sti); return; }
+  const før = new Set(arr(forrige.delkompetencer).map((d) => d?.id)), efter = new Set(arr(m.delkompetencer).map((d) => d?.id));
+  const alle = [...new Set([...før, ...efter])].sort(byStr);
+  const d = kp.delkompetencer;
+  if (Object.keys(d).sort(byStr).join("\u0000") !== alle.join("\u0000") || !Object.values(d).every((x) => KOMPATIBILITET.has(x))) { f("ugyldig_kompatibilitet", sti); return; }
+  for (const id of alle) {
+    const ok = d[id] === "tilføjet" ? !før.has(id) && efter.has(id) : d[id] === "fjernet" ? før.has(id) && !efter.has(id) : før.has(id) && efter.has(id);
+    if (!ok) f("kompatibilitet_modstrid", `${sti}:${id}`);
+  }
+  // De ældre lister skal stemme med erklæringen.
+  for (const [liste, status] of [["delkompetencer_tilføjet", "tilføjet"], ["delkompetencer_fjernet", "fjernet"], ["delkompetencer_ændret_betydning", "ændret_betydning"]]) {
+    for (const id of arr(æ[liste])) if (d[id] !== status) f("kompatibilitet_modstrid", `${sti}:${id}`);
+  }
+  if (æ.type === "B" && Object.values(d).some((x) => x !== "uændret")) f("b_med_ændret_kompatibilitet", sti);
+  if (æ.type === "A1" && Object.values(d).some((x) => x !== "uændret")) f("a1_med_ændret_kompatibilitet", sti);
+  if (kp.godkendt === true && tid(kp.godkendt_at) === null) f("kompatibilitet_uden_godkendelsestid", sti);
+}
 
 /**
  * Strukturel validering. Returnerer alle fejl (ingen kortslutning), så et katalog kan gennemgås samlet.
@@ -118,11 +159,14 @@ export function validérKatalog(k) {
     if (m.version > 1) {
       const æ = m.ændring;
       if (!obj(æ) || !ÆNDRING.has(æ.type) || æ.fra_version !== m.version - 1 || !str(æ.begrundelse)) f("ugyldig_ændring", sti);
-      else if (æ.type === "D" && !arr(æ.delkompetencer_tilføjet).length && !arr(æ.delkompetencer_fjernet).length) f("d_uden_delkompetenceændring", sti);
+      else if (æ.type === "D" && !arr(æ.delkompetencer_tilføjet).length && !arr(æ.delkompetencer_fjernet).length
+        && !arr(æ.delkompetencer_ændret_betydning).length && !(obj(æ.kompatibilitet?.delkompetencer) && Object.values(æ.kompatibilitet.delkompetencer).some((x) => x !== "uændret"))) f("d_uden_delkompetenceændring", sti);
       else {
         const forrige = arr(k.mål).find((x) => obj(x) && x.objective_id === m.objective_id && x.version === m.version - 1);
         if (forrige && æ.type === "A1" && fagligt(forrige) !== fagligt(m)) f("a1_ændrer_fagligt_indhold", sti);
         if (forrige && æ.type === "B" && delIds(forrige) !== delIds(m)) f("b_ændrer_delkompetencer", sti);
+        if (forrige && æ.type === "B" && kritiske(forrige).join("\u0000") !== kritiske(m).join("\u0000")) f("b_ændrer_kritikalitet", sti); // F03 (0.5.0)
+        if (forrige && æ.kompatibilitet !== undefined) validérKompatibilitet(æ, forrige, m, sti, f); // F03 (0.5.0)
       }
     }
   }
@@ -241,9 +285,11 @@ export function validérKatalog(k) {
 
 /**
  * Arv fra en målversion til en anden (DEL 5). Kun fremad (fra ≤ til).
+ * 0.5.0 (F03): B og D kræver en godkendt kompatibilitet, der er kendt på grundlagstidspunktet `gT` (ms; standard:
+ * alt kendt). Ukendt kompatibilitet giver ingen arv.
  * @returns {{ arv: "fuld"|"delvis"|"ingen", delkompetencer: string[]|null, kæde: string[], grund: string }}
  */
-export function arv(k, objective_id, fra, til) {
+export function arv(k, objective_id, fra, til, gT = Infinity) {
   const kæde = [];
   if (fra === til) return { arv: "fuld", delkompetencer: null, kæde, grund: "samme version" };
   if (!(Number.isInteger(fra) && Number.isInteger(til) && fra < til)) return { arv: "ingen", delkompetencer: null, kæde, grund: "kun fremadrettet arv" };
@@ -255,15 +301,21 @@ export function arv(k, objective_id, fra, til) {
     if (!m || !obj(æ) || æ.godkendt !== true) return { arv: "ingen", delkompetencer: null, kæde, grund: `v${v}: ændringen er ikke godkendt` };
     kæde.push(`v${v}:${æ.type}`);
     if (æ.type === "C") return { arv: "ingen", delkompetencer: null, kæde, grund: `v${v}: faglig ændring af kompetencen` };
-    if (æ.type === "D") {
-      delvis = true;
-      const nye = new Set(arr(m.delkompetencer).map((d) => d.id));
-      const ændrede = new Set(arr(æ.delkompetencer_ændret_betydning));
-      fælles = fælles.filter((s) => nye.has(s) && !ændrede.has(s));
+    if (æ.type === "B" || æ.type === "D") {
+      // F03 (0.5.0): kun en godkendt, kendt og (for B) fuldt "uændret" kompatibilitet giver arv.
+      const kp = æ.kompatibilitet;
+      const godkendt = obj(kp) && kp.godkendt === true && obj(kp.delkompetencer) && tid(kp.godkendt_at) !== null && tid(kp.godkendt_at) <= gT;
+      if (!godkendt) return { arv: "ingen", delkompetencer: null, kæde, grund: `v${v}: ${æ.type} uden godkendt faglig kompatibilitet på grundlagstidspunktet (ukendt kompatibilitet giver ingen arv)` };
+      if (æ.type === "B" && !Object.values(kp.delkompetencer).every((x) => x === "uændret")) return { arv: "ingen", delkompetencer: null, kæde, grund: `v${v}: B med ændret kompatibilitet` };
+      if (æ.type === "D") {
+        delvis = true;
+        const nye = new Set(arr(m.delkompetencer).map((d) => d.id));
+        fælles = fælles.filter((s) => nye.has(s) && kp.delkompetencer[s] === "uændret");
+      }
     }
   }
-  if (!delvis) return { arv: "fuld", delkompetencer: null, kæde, grund: "kun A1/B: betydningen er uændret" };
-  return { arv: fælles.length ? "delvis" : "ingen", delkompetencer: fælles.sort(byStr), kæde, grund: "D: kun uændrede delkompetencer arves" };
+  if (!delvis) return { arv: "fuld", delkompetencer: null, kæde, grund: "kun A1 og B med godkendt kompatibilitet: betydningen er uændret" };
+  return { arv: fælles.length ? "delvis" : "ingen", delkompetencer: fælles.sort(byStr), kæde, grund: "D: kun delkompetencer med godkendt kompatibilitet \"uændret\" arves" };
 }
 
 /** Den koblingsversion, der var aktiv på tidspunktet `t` (seneste godkendte, ikke tilbagetrukne inden t). */
@@ -319,6 +371,7 @@ function hændelser(k) {
     ...arr(k?.koblingsversioner).flatMap((c) => [c?.godkendt_at, c?.tilbagetrækning?.at]),
     ...arr(k?.rettelsesrelationer).map((r) => r?.godkendt_at),
     ...arr(k?.opgaver).flatMap((o) => arr(o?.versioner).map((v) => v?.tilbagetrækning?.at)),
+    ...arr(k?.mål).map((m) => m?.ændring?.kompatibilitet?.godkendt_at), // F03 (0.5.0)
   ].map(tid).filter((t) => t !== null);
   return [...new Set(ts)].sort((a, b) => a - b);
 }
@@ -383,7 +436,7 @@ export function tilLæsemodelKatalog(k, objective_id, version, { grundlag_at = n
     if (stop) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: stop }); continue; }
     const fraV = c.mål_versioner?.[objective_id];
     if (!Number.isInteger(fraV)) { rapport.push({ mapping_version: c.mapping_version, brugt: false, grund: "målet indgår ikke" }); continue; }
-    const a = arv(k, objective_id, fraV, version);
+    const a = arv(k, objective_id, fraV, version, gT);
     const poster = [];
     let udeladt = 0;
     for (const p of arr(kilde.poster).filter((x) => x.objective_id === objective_id)) {

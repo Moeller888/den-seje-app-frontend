@@ -15,6 +15,12 @@
 // Der er ingen ny mestringstilstand. En blokeret vurdering har ingen faglig tilstand (heller ikke "ikke_påvist"):
 // manglende gyldig evidens er ikke evidens for, at eleven mangler kompetencen.
 //
+// 0.2.0 (K8c): pilotvejen er entydigt bundet til motorversionen mastery-fold-0.4.0 (F02), valgt statisk her og kørt
+// gennem tidskontraktens register. Den rapporterede motorversion og kodehash er den kørte motors (registret), og hvert
+// resultat kontrolleres mod den (ellers pilotvej_brudt). Pilotprofilen (parametrene) er uændret: pilotprofil-0.1.0 med
+// parameterhash 06c9b44b…ae32. Bindingen til motoren er en del af pilotkontrakten (pilotkontrakt_sha256), ikke af
+// parametrene. Historisk genskabelse med motor 0.3.0 sker uden for pilotvejen (læs med { motor: "mastery-fold-0.3.0" }).
+//
 // Pilotvejen tager ingen parametre og ingen tilstand fra kalderen. Diagnostiske beregninger (fx et manipuleret katalog
 // eller syntetiske scenarier) foretages med læsemodellen i tilstanden "udvikling", som er ikke-autoritativ og ikke er
 // pilotvejen.
@@ -22,10 +28,13 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { læs, sha, BLOKERENDE_MANGLER, KODE, KODE_AFHÆNGIGHEDER, LAESEMODEL_VERSION } from "./laesemodel.mjs";
 import { l2Grundlag, L2_VERSION } from "./l2-katalog.mjs";
-import { kontrollérTid, TIDSKONTRAKT_VERSION, ENGINE_VERSION } from "./fold-tidskontrakt.mjs";
+import { kontrollérTid, TIDSKONTRAKT_VERSION, MOTORER } from "./fold-tidskontrakt.mjs";
 import { PILOTPROFIL } from "./pilotprofil-0.1.0.mjs";
 
-export const PILOTKERNE_VERSION = "pilotkerne-0.1.0";
+export const PILOTKERNE_VERSION = "pilotkerne-0.2.0";
+/** Den eneste motorversion, pilotvejen bruger (statisk; kan ikke vælges af kalderen eller inputtet). */
+export const PILOTMOTOR = "mastery-fold-0.4.0";
+if (!Object.hasOwn(MOTORER, PILOTMOTOR)) throw new Error(`${PILOTKERNE_VERSION}: pilotmotoren ${PILOTMOTOR} findes ikke i tidskontraktens register`);
 const kodeSha = (navn) => createHash("sha256").update(readFileSync(new URL(navn, import.meta.url))).digest("hex");
 /** Hash af pilotkernens og pilotprofilens konkrete kode. */
 export const PILOT_KODE = Object.freeze({ pilotkerne_kode_sha256: kodeSha("./pilotkerne.mjs"), pilotprofil_kode_sha256: kodeSha("./pilotprofil-0.1.0.mjs") });
@@ -86,13 +95,19 @@ const FAST = Object.freeze({
 
 /** Versioner og kodehashes for de komponenter, pilotvejen faktisk har kørt. */
 const komponenter = () => ({
-  motor: { version: ENGINE_VERSION, kode_sha256: KODE.motor_kode_sha256 },
+  motor: { version: PILOTMOTOR, kode_sha256: MOTORER[PILOTMOTOR].kode_sha256 },
   læsemodel: { version: LAESEMODEL_VERSION, kode_sha256: KODE.læsemodel_kode_sha256 },
   tidskontrakt: { version: TIDSKONTRAKT_VERSION, kode_sha256: KODE_AFHÆNGIGHEDER.tidskontrakt_kode_sha256 },
   l2: { version: L2_VERSION, kode_sha256: KODE_AFHÆNGIGHEDER.l2_kode_sha256 },
   pilotprofil: { version: PILOTPROFIL.version, parameter_sha256: PILOTPROFIL.parameter_sha256, parametre_version: PILOTPROFIL.parametre.version, kode_sha256: PILOT_KODE.pilotprofil_kode_sha256 },
   pilotkerne: { version: PILOTKERNE_VERSION, kode_sha256: PILOT_KODE.pilotkerne_kode_sha256 },
+  // Den samlede pilotkontrakt: kerne, motor og profil. Ændres kun versionsmetadata (fx motorbindingen), ændres denne
+  // hash, men parameterhashen (de faglige værdier) er uændret.
+  pilotkontrakt_sha256: PILOTKONTRAKT_SHA256,
 });
+/** Pilotkontrakten: hvilken kerne, motor og parameterprofil der hører sammen (versionsmetadata, ikke faglige værdier). */
+export const PILOTKONTRAKT = Object.freeze({ pilotkerne: PILOTKERNE_VERSION, motor: PILOTMOTOR, pilotprofil: PILOTPROFIL.version, parameter_sha256: PILOTPROFIL.parameter_sha256 });
+const PILOTKONTRAKT_SHA256 = sha(PILOTKONTRAKT);
 
 /** Tidligere anvendelige pilotvurderinger, kun som historik (aldrig aktuelle, aldrig grundlag for beslutninger her). */
 function historikFor(tidligere, nowT) {
@@ -143,14 +158,17 @@ export function vurdérPilot(kilde, now, { tidligere = null } = {}) {
     });
   }
 
-  const ud = læs({ ...kilde, katalog, tilstand: "serverautoritativ" }, PILOTPROFIL.parametre, now);
+  const ud = læs({ ...kilde, katalog, tilstand: "serverautoritativ" }, PILOTPROFIL.parametre, now, { motor: PILOTMOTOR });
   if (ud.fejl) return fejl(ud.fejl);
+  // Den kørte motor (læsemodellens output fra tidskontraktens register) skal være pilotmotoren med dens kodehash.
+  const motorOk = ud.motor === PILOTMOTOR && ud.motor_kode_sha256 === MOTORER[PILOTMOTOR].kode_sha256;
   const vurderinger = [];
   for (const r of ud.resultater) {
     const { blokerende, information } = klassificérMangler(r.mangler);
     // Pilotvejens betingelser kontrolleres på resultatet selv (ikke kun på indgangen).
     if (!(r.tilstand === "serverautoritativ" && r.autoritativ === true && r.katalog_proveniens === L2_VERSION
-      && r.parametre_sha256 === PILOTPROFIL.parameter_sha256 && obj(r.katalog_grundlag))) blokerende.push(blok("pilotvej_brudt"));
+      && r.parametre_sha256 === PILOTPROFIL.parameter_sha256 && obj(r.katalog_grundlag)
+      && motorOk && r.motor === PILOTMOTOR && (r.resultat?.ingen_evidensposter === true || r.resultat?.engine_version === PILOTMOTOR))) blokerende.push(blok("pilotvej_brudt"));
     if (r.resultat?.ingen_evidensposter === true) blokerende.push(blok("ingen_gyldig_evidens"));
     const spor = {
       ...spor0,

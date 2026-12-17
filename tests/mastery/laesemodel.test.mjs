@@ -379,4 +379,9 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
 // K8a-afslutning (2026-12-17, stadig 0.5.0, ucommittet): KUN ét nyt, tomt felt i det funktionelle output
 // (afviste_eksponeringer: []); de to nye kodehashes holdes uden for låsen ovenfor. Bevist ved at fjerne feltet: hashen er
 // da præcis 2368fc56…f100d. Scenariet er stadig "udvikling", hvor eksponeringer, katalog og hjælp behandles som før.
-const GOLD = "5c55673e69a553c1fb8f10c2abc709fe6564e2fd084e0f645944b07a672c470b";
+// 0.5.0 efter K8a-afslutningen: 5c55673e…c470b.
+// 0.6.0 (K8c, 2026-12-17, ucommittet): KUN to versionstekster i det funktionelle output er ændret: læsemodel
+// ("laesemodel-0.6.0") og tidskontrakt ("fold-tidskontrakt-0.2.0"). Motoren er standardmotoren mastery-fold-0.3.0
+// (uændret). Bevist ved at sætte de to tekster tilbage til "laesemodel-0.5.0" og "fold-tidskontrakt-0.1.0": hashen er da
+// præcis 5c55673e…c470b. Pilotvejens motor 0.4.0 (F02) bruges kun, når den vælges eksplicit.
+const GOLD = "1c38d07c96e2dade3fad48f8770b0cc630079961c330352559a827a16b21ddbb";

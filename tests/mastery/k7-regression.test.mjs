@@ -335,8 +335,10 @@ test("K7-F08-3 samme øjeblik med forskellig offset giver samme tilstand og samm
   assert.deepEqual([b.state, b.next_due, b.confidence, b.counted_evidence], [a.state, a.next_due, a.confidence, a.counted_evidence]);
 });
 
-test("K7-F08-4 tidskontrakten er isoleret: importerer kun den låste motor", () => {
+test("K7-F08-4 tidskontrakten er isoleret: importerer kun de registrerede, versionerede motorer", () => {
   const src = readFileSync(new URL("../../tools/mastery-fold/fold-tidskontrakt.mjs", import.meta.url), "utf8");
-  assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["./fold.mjs"]);
+  // K8c: tidskontrakten 0.2.0 registrerer den låste motor 0.3.0 og den versionerede motor 0.4.0 statisk; node:crypto og
+  // node:fs bruges kun til motorernes kodehash. Ingen anden afhængighed.
+  assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["node:crypto", "node:fs", "./fold.mjs", "./fold-0.4.0.mjs"]);
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ""), /process\.env|fetch\(|writeFile|Date\.now|new Date\(\)/);
 });

@@ -88,8 +88,9 @@ test("K8a-TG-3 hver klasse med behandlingen \"afvis\" har ingen virkning i stren
 
 test("K8a-TG-4 alle nye afvisningskoder er dokumenterede", () => {
   for (const k of ["tid_ugyldig", "opgaveflag_uden_proveniens", "kobling_målversion_ukendt", "kobling_arv_uverificeret", "inputklasse_uden_kontrakt"]) assert.ok(AFVISNINGSKODER[k], k);
-  assert.equal(LAESEMODEL_VERSION, "laesemodel-0.5.0");
-  assert.equal(L2_VERSION, "l2-katalog-0.4.0");
+  // K8c: læsemodellen 0.6.0 (kontrolleret motorvalg) og L2 0.5.0 (F03). Afvisningskoderne ovenfor er uændrede.
+  assert.equal(LAESEMODEL_VERSION, "laesemodel-0.6.0");
+  assert.equal(L2_VERSION, "l2-katalog-0.5.0");
 });
 
 // =================================================================================================== F18
@@ -206,7 +207,9 @@ test("K8a-F13-2 et selvangivet stempel eller en kopi af et L2-katalog etablerer 
   // Et ægte L2-katalog (B-præcisering, fuld arv) virker, men ikke en kopi eller en ændret udgave af det.
   const k = structuredClone(DEMO);
   const v1 = k.mål[0];
-  k.mål.push({ ...structuredClone(v1), version: 2, ændring: { fra_version: 1, type: "B", begrundelse: "SYNTETISK præcisering", godkendt: true } });
+  // K8c (F03, L2 0.5.0): en B giver kun fuld arv med en eksplicit, dateret godkendelse af faglig kompatibilitet. Fixturen
+  // bærer derfor en (syntetisk) godkendelse; påstandene nedenfor er uændrede.
+  k.mål.push({ ...structuredClone(v1), version: 2, ændring: { fra_version: 1, type: "B", begrundelse: "SYNTETISK præcisering", godkendt: true, kompatibilitet: { delkompetencer: Object.fromEntries(v1.delkompetencer.map((d) => [d.id, "uændret"])), godkendt: true, godkendt_at: "2026-05-31T00:00:00Z" } } });
   assert.equal(validérKatalog(k).ok, true);
   const kilde = l2Forløb(DEMO, L2_SVAR.filter(([q]) => q !== "be_b1"));
   const { katalog } = tilLæsemodelKatalog(k, KM, 2);
@@ -250,8 +253,11 @@ test("K8a-F08-1 importgrafen: pilotkernen når kun motoren gennem tidskontrakten
     set.add(f);
     for (const i of importer(f).filter((x) => x.startsWith("./"))) { kanter.push(`${f}->${i.slice(2)}`); kø.push(i.slice(2)); }
   }
-  assert.deepEqual([...set].sort(), ["fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs"]);
+  // K8c: tidskontrakten (0.2.0) registrerer også den versionerede motor 0.4.0; begge nås kun gennem tidskontrakten.
+  assert.deepEqual([...set].sort(), ["fold-0.4.0.mjs", "fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs"]);
   assert.deepEqual(kanter.filter((k) => k.endsWith("->fold.mjs")), ["fold-tidskontrakt.mjs->fold.mjs"]);
+  assert.deepEqual(kanter.filter((k) => k.endsWith("->fold-0.4.0.mjs")), ["fold-tidskontrakt.mjs->fold-0.4.0.mjs"]);
+  assert.deepEqual(readdirSync(MAPPE).filter((f) => f.endsWith(".mjs") && importer(f).includes("./fold-0.4.0.mjs")), ["fold-tidskontrakt.mjs"]);
   assert.deepEqual(importer("evidenskaede-testserver.mjs").filter((x) => x.startsWith("./")), []);
   // Alle værktøjer, der importerer den låste motor direkte: historiske simulations- og målingsværktøjer (ikke pilotveje).
   const direkte = readdirSync(MAPPE).filter((f) => f.endsWith(".mjs") && importer(f).includes("./fold.mjs")).sort();
@@ -272,8 +278,9 @@ test("K8a-F08-2 læsemodellen bruger tidskontraktens kontrol: ugyldig zone eller
   assert.equal(læs(u, P, "2026-06-21T00:00:00+15:00").fejl, "ugyldig_now");
   assert.equal(læs(u, P, "2026-06-31T00:00:00Z").fejl, "ugyldig_now");
   const ud = læs(u, P, NU);
-  assert.equal(ud.tidskontrakt, "fold-tidskontrakt-0.1.0");
-  assert.equal(res(ud).tidskontrakt, "fold-tidskontrakt-0.1.0");
+  // K8c: tidskontrakten 0.2.0 (kontrolleret motorvalg); tidskontrollen ovenfor er uændret.
+  assert.equal(ud.tidskontrakt, "fold-tidskontrakt-0.2.0");
+  assert.equal(res(ud).tidskontrakt, "fold-tidskontrakt-0.2.0");
 });
 
 test("K8a-F08-3 læsemodellens resultat er uafhængigt af maskinens tidszone", () => {
@@ -508,7 +515,9 @@ test("K8a-V-1 sporbarhed: kodehashes for tidskontrakt og L2 samt katalogets grun
   assert.equal(res(ud).katalog_grundlag, undefined, "kun et verificeret L2-katalog har et katalog_grundlag");
   // L2 med B-præcisering (v1 → v2, fuld arv): arven og målversionen ved koblingen kan spores.
   const k = structuredClone(DEMO);
-  k.mål.push({ ...structuredClone(k.mål[0]), version: 2, ændring: { fra_version: 1, type: "B", begrundelse: "SYNTETISK præcisering", godkendt: true } });
+  // K8c (F03): B med eksplicit, dateret (syntetisk) godkendelse af faglig kompatibilitet; ellers ingen arv.
+  const v1 = k.mål[0];
+  k.mål.push({ ...structuredClone(v1), version: 2, ændring: { fra_version: 1, type: "B", begrundelse: "SYNTETISK præcisering", godkendt: true, kompatibilitet: { delkompetencer: Object.fromEntries(v1.delkompetencer.map((d) => [d.id, "uændret"])), godkendt: true, godkendt_at: "2026-05-31T00:00:00Z" } } });
   const { katalog } = tilLæsemodelKatalog(k, KM, 2);
   const r = res(læs({ ...l2Forløb(DEMO, L2_SVAR), katalog }, P, at(30, 0)), "e1", KM);
   assert.equal(r.katalog_proveniens, L2_VERSION);
