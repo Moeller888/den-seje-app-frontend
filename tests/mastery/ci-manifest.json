@@ -13,6 +13,7 @@
   "g6-faelles.test.mjs",
   "k7-regression.test.mjs",
   "k8a-regression.test.mjs",
+  "k8b-pilotkerne.test.mjs",
   "l2-katalog.test.mjs",
   "laesemodel.test.mjs",
   "mastery-spec.test.mjs",
@@ -1154,6 +1155,74 @@
   {
    "fil": "k8a-regression.test.mjs",
    "navn": "K8a-V-1 sporbarhed: kodehashes for tidskontrakt og L2 samt katalogets grundlag og versionsarv står i vurderingen"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-P-1 pilotprofilen har præcis A_pilots effektive parametre, inklusive motorens implicitte standardværdier"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-P-2 funktionel overensstemmelse: motoren giver identisk resultat med pilotprofilen og A_pilot på alle eksisterende tilfælde"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-P-3 pilotprofilen er uafhængig af testkode og historiske simulationskonfigurationer"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-P-4 pilotprofilen kan ikke ændres utilsigtet: dybt frossen, og en ændret fil indlæses ikke"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-1 pilotkernens importgraf: kun de godkendte komponenter, motoren kun gennem tidskontrakten, ingen testkode"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-2 gyldigt lokalt evidensgrundlag giver en anvendelig vurdering med fuld sporbarhed; A, B, C og D er adskilte"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-3 uverificeret katalog: ingen anvendelig vurdering, og motoren og svarloggen nås aldrig"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-4 et katalog fra et uforeneligt grundlagstidspunkt afvises; et foreneligt grundlag virker"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-5 ukendt eller modstridende negativ evidens kan ikke give en anvendelig, kunstigt forbedret vurdering"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-6 en blokerende mangel kan ikke ignoreres ved alene at læse autoritativ eller state"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-7 manglende gyldig evidens giver ingen faglig tilstand (ikke ikke_påvist som anvendelig vurdering)"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-8 klassifikation: kun kendte informationsmangler er ikke-blokerende; ukendte koder blokerer (fail-closed)"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-9 kombinationer af flere samtidige mangler"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-10 udviklingstilstanden demonstrerer fortsat syntetiske scenarier, men er ikke pilotvejen"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-11 pilotvejen bruger tidskontrakten og pilotprofilen; parametre i inputtet bruges ikke"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-12 historik er kun historik: den påvirker ikke anvendelighed eller faglig tilstand og fremstilles aldrig som aktuel"
+  },
+  {
+   "fil": "k8b-pilotkerne.test.mjs",
+   "navn": "K8b-V-13 et katalog, der ændrer sig mellem forkontrollen og læsemodellen, giver ingen anvendelig vurdering (pilotvejens betingelser kontrolleres på resultatet)"
   }
  ]
 }
