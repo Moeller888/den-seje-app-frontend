@@ -1,0 +1,35 @@
+-- Defence in depth for public.profiles (owner approval 2026-12-15: prepare as a separate, bounded security fix; NOT applied).
+--
+-- WHY. Production's table ACL (read-only, 2026-12-15) gives anon and authenticated INSERT and DELETE on public.profiles
+-- (anon=ardxt, authenticated=ardxt). Today only row-level security stops them: profiles has RLS enabled and no INSERT or
+-- DELETE policy, so every such statement is refused or touches zero rows. A single permissive INSERT or DELETE policy added
+-- later — by mistake or for another purpose — would immediately let any signed-in user (or anonymous caller) create a profile
+-- row with a role of their choosing or delete rows. The table privilege should not depend on the absence of a policy.
+--
+-- WHO LEGITIMATELY INSERTS OR DELETES PROFILES (verified 2026-12-15):
+--   - create-student, create-teacher and reset-student (Edge Functions) insert the profile with the SERVICE ROLE key, after
+--     auth.admin.createUser. service_role keeps every privilege (arwdDxtm) and BYPASSRLS; this file does not touch it.
+--   - No database function in any schema inserts into or deletes from profiles; no trigger on auth.users does; no view is
+--     built on profiles. Deleting an auth user cascades through the owner's foreign keys, not through API-role privileges.
+--   - The frontend (app.js, avatar.html, shop.html, js/*) only SELECTs profiles and UPDATEs current_band.
+--
+-- WHAT. Revokes exactly INSERT and DELETE from anon and authenticated. Kept unchanged: SELECT (the profiles_select policy
+-- still limits rows), the column UPDATE grants (current_band, placement_band) and the profiles_self_update policy,
+-- REFERENCES and TRIGGER, every service_role and postgres privilege, all policies, RLS itself. PUBLIC holds no privilege on
+-- profiles (verified); it is named anyway so a privilege granted through PUBLIC later cannot restore the two.
+--
+-- NOT APPLIED. Apply ONLY via apply_migration with the owner's separate authorisation (D-110). Never `supabase db push`.
+--
+-- VERIFY AFTER APPLYING (read-only):
+--   SELECT array_to_string(relacl, ' | ') FROM pg_class WHERE oid = 'public.profiles'::regclass;
+--   -- expected: anon=rxt/postgres, authenticated=rxt/postgres, service_role=arwdDxtm/postgres (postgres unchanged)
+--   SELECT has_table_privilege('authenticated', 'public.profiles', 'INSERT'),
+--          has_table_privilege('authenticated', 'public.profiles', 'DELETE'),
+--          has_table_privilege('anon', 'public.profiles', 'INSERT'),
+--          has_table_privilege('anon', 'public.profiles', 'DELETE'),
+--          has_table_privilege('service_role', 'public.profiles', 'INSERT');   -- expected: f, f, f, f, t
+--   Then create one test pupil through the teacher surface (create-student) in an authorised check.
+--
+-- ROLLBACK (separate owner authorisation): GRANT INSERT, DELETE ON public.profiles TO anon, authenticated;
+
+REVOKE INSERT, DELETE ON public.profiles FROM PUBLIC, anon, authenticated;
