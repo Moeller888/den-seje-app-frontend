@@ -16,6 +16,20 @@ CODEBASE OVERVIEW
 **Roles:** `student`, `teacher`, `super_admin` — stored in `profiles.role`, checked on every page load.
 
 ----------------------------------------
+PERMANENT PRODUCT RULE — NO PUPIL FREE-TEXT COMMUNICATION (D-391)
+----------------------------------------
+
+Never implement anything that lets a pupil communicate with other pupils or users through self-written
+free text — no chat, DMs, comments, bios, status, custom names/titles/clan names, signs, item names, and no
+indirect channel (uploads, URLs, filenames, metadata). This holds regardless of moderation, teacher approval,
+class scope, a feature flag or default-off. Exceptions: academic answers seen only by the pupil and their
+teachers, teacher ↔ pupil feedback, administratively registered names. Social interaction uses system-defined
+ids only. The authoritative rule and its exceptions: `docs/decisions/D-391.md`. Enforced in CI by
+`tests/unit/d391-text-input-registry.test.mjs` — a new text-accepting DB function, or a changed body of a registered
+one, must be (re-)reviewed and recorded there. That check covers DB functions only; review table writes, Edge
+Functions, Storage, Auth and Realtime against D-391 by hand.
+
+----------------------------------------
 DANISH TEXT (LOCALIZATION)
 ----------------------------------------
 
