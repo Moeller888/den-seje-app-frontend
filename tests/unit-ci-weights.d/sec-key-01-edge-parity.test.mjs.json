@@ -1,0 +1,1 @@
+{ "seconds": 0.6, "source": "ESTIMATE: local Windows run (2026-12-16, SEC-KEY-01 T1); source-only plus an in-process import of the strict module, no network; replace with the CI measurement" }
