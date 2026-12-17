@@ -16,6 +16,8 @@ import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { foldMastery as f030, ENGINE_VERSION as V030 } from "../../tools/mastery-fold/fold.mjs";
 import { foldMastery as f040, ENGINE_VERSION as V040 } from "../../tools/mastery-fold/fold-0.4.0.mjs";
+// F10: pilotvejen er nu bundet til motoren 0.5.0, som bevarer F02 uændret (kun tidsfelterne er ændret).
+import { ENGINE_VERSION as V050 } from "../../tools/mastery-fold/fold-0.5.0.mjs";
 import { foldMasteryMedTidskontrakt, MOTORER, STANDARDMOTOR, kendtMotor, TIDSKONTRAKT_VERSION } from "../../tools/mastery-fold/fold-tidskontrakt.mjs";
 import { læs, sha, KODE } from "../../tools/mastery-fold/laesemodel.mjs";
 import { validérKatalog, arv, tilLæsemodelKatalog, fastfrysKobling, l2Grundlag, STEPS, L2_VERSION } from "../../tools/mastery-fold/l2-katalog.mjs";
@@ -352,12 +354,12 @@ test("K8c-S-1 0.3.0 mod 0.4.0 på alle eksisterende tilfælde: kun F02-forklared
 const KILDE_MIN = () => ({ tilstand: "udvikling", svarlog: [], instanser: {}, runder: {}, hintlog: [], eksponeringer: [] });
 
 test("K8c-E-1 registret er statisk og frosset; kun kendte versionsstrenge accepteres, aldrig en funktion", () => {
-  assert.equal(TIDSKONTRAKT_VERSION, "fold-tidskontrakt-0.2.0");
+  assert.equal(TIDSKONTRAKT_VERSION, "fold-tidskontrakt-0.3.0"); // F10: + motoren 0.5.0
   assert.ok(Object.isFrozen(MOTORER));
-  assert.deepEqual(Object.keys(MOTORER).sort(), [V030, V040]);
+  assert.deepEqual(Object.keys(MOTORER).sort(), [V030, V040, V050]);
   assert.equal(STANDARDMOTOR, V030);
-  for (const v of [V030, V040]) assert.equal(kendtMotor(v), true);
-  for (const v of [f040, () => ({}), "mastery-fold-0.5.0", "__proto__", "constructor", "toString", null, undefined, { version: V040 }, ["mastery-fold-0.4.0"]]) {
+  for (const v of [V030, V040, V050]) assert.equal(kendtMotor(v), true);
+  for (const v of [f040, () => ({}), "mastery-fold-0.6.0", "__proto__", "constructor", "toString", null, undefined, { version: V040 }, ["mastery-fold-0.4.0"]]) {
     assert.equal(kendtMotor(v), false, String(v));
     if (v !== undefined) assert.deepEqual(foldMasteryMedTidskontrakt(inp(dayOne()), PILOT, NU, v).error, "ukendt_motor");
   }
@@ -409,15 +411,16 @@ const PNU = at(30, 0);
 const SVAG_ID = [["id_m1", 0], ["va_a1", 0], ["be_a1", 0], ["re_2", 2], ["re_3", 3]];
 const pilotKat = () => tilLæsemodelKatalog(DEMO, KM, 1).katalog;
 
-test("K8c-P-1 pilotvejen kører motoren 0.4.0 og rapporterer dens version og kodehash; kalderen kan ikke vælge motor", () => {
-  assert.equal(PILOTKERNE_VERSION, "pilotkerne-0.2.0");
-  assert.equal(PILOTMOTOR, V040);
+test("K8c-P-1 pilotvejen kører den bundne pilotmotor (F02) og rapporterer dens version og kodehash; kalderen kan ikke vælge motor", () => {
+  // F10: pilotkerne-0.3.0 er bundet til 0.5.0 (F02 uændret fra 0.4.0). Påstandene gælder den bundne motor.
+  assert.equal(PILOTKERNE_VERSION, "pilotkerne-0.3.0");
+  assert.equal(PILOTMOTOR, V050);
   const kilde = { ...l2Forløb(DEMO, SVAG_ID), katalog: pilotKat() };
   const v = vurdérPilot({ ...kilde, motor: V030 }, PNU, { motor: V030 }).vurderinger[0];
   assert.equal(v.anvendelig, true);
-  assert.equal(v.faglig_tilstand.engine_version, V040);
-  assert.equal(v.spor.motor.version, V040);
-  assert.equal(v.spor.motor.kode_sha256, MOTORER[V040].kode_sha256);
+  assert.equal(v.faglig_tilstand.engine_version, V050);
+  assert.equal(v.spor.motor.version, V050);
+  assert.equal(v.spor.motor.kode_sha256, MOTORER[V050].kode_sha256);
   // F02 på pilotvejen: 0.3.0 (reproduktionsvejen, uden for pilotkernen) mestrer på svag identifikation; pilotvejen ikke.
   const rep = læs({ ...kilde }, PILOTPROFIL.parametre, PNU, { motor: V030 }).resultater.find((r) => r.elev === "e1" && r.mål === KM);
   assert.equal(rep.resultat.state, "mestret", "forudsætning: den historiske motor mestrer");
@@ -428,7 +431,8 @@ test("K8c-P-1 pilotvejen kører motoren 0.4.0 og rapporterer dens version og kod
 test("K8c-P-2 profil og pilotkontrakt: parametrene er uændrede; kun pilotkontraktens versionsmetadata er ny", () => {
   assert.equal(PARAMETER_SHA256, "06c9b44b41c8cf1edaa3be4c17bcd3d1b706b650298ad73fa615ff8b2908ae32");
   assert.equal(PILOTPROFIL.version, "pilotprofil-0.1.0");
-  assert.deepEqual(PILOTKONTRAKT, { pilotkerne: "pilotkerne-0.2.0", motor: V040, pilotprofil: "pilotprofil-0.1.0", parameter_sha256: PARAMETER_SHA256 });
+  // F10: pilotkerne-0.3.0 bundet til motoren 0.5.0.
+  assert.deepEqual(PILOTKONTRAKT, { pilotkerne: "pilotkerne-0.3.0", motor: V050, pilotprofil: "pilotprofil-0.1.0", parameter_sha256: PARAMETER_SHA256 });
   const v = vurdérPilot({ ...l2Forløb(DEMO, SVAG_ID), katalog: pilotKat() }, PNU).vurderinger[0];
   assert.equal(v.spor.pilotkontrakt_sha256, sha(PILOTKONTRAKT));
   assert.equal(v.spor.pilotprofil.parameter_sha256, PARAMETER_SHA256);

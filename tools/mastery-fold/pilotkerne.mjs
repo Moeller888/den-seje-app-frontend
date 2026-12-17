@@ -21,6 +21,11 @@
 // parameterhash 06c9b44b…ae32. Bindingen til motoren er en del af pilotkontrakten (pilotkontrakt_sha256), ikke af
 // parametrene. Historisk genskabelse med motor 0.3.0 sker uden for pilotvejen (læs med { motor: "mastery-fold-0.3.0" }).
 //
+// 0.3.0 (F10): pilotvejen er statisk bundet til mastery-fold-0.5.0 (F02 som 0.4.0 + adskilte tidsfelter T1/T2/T3;
+// senest_korrekte_evidens og evidens_alder_dage betyder nu mestringsunderstøttende evidens, se fold-0.5.0.mjs). En
+// forbruger skal læse feltbetydningen ud fra spor.motor.version. Parametrene er uændrede. Motoren 0.4.0 bevares til
+// historisk genskabelse uden for pilotvejen.
+//
 // Pilotvejen tager ingen parametre og ingen tilstand fra kalderen. Diagnostiske beregninger (fx et manipuleret katalog
 // eller syntetiske scenarier) foretages med læsemodellen i tilstanden "udvikling", som er ikke-autoritativ og ikke er
 // pilotvejen.
@@ -31,9 +36,9 @@ import { l2Grundlag, L2_VERSION } from "./l2-katalog.mjs";
 import { kontrollérTid, TIDSKONTRAKT_VERSION, MOTORER } from "./fold-tidskontrakt.mjs";
 import { PILOTPROFIL } from "./pilotprofil-0.1.0.mjs";
 
-export const PILOTKERNE_VERSION = "pilotkerne-0.2.0";
+export const PILOTKERNE_VERSION = "pilotkerne-0.3.0";
 /** Den eneste motorversion, pilotvejen bruger (statisk; kan ikke vælges af kalderen eller inputtet). */
-export const PILOTMOTOR = "mastery-fold-0.4.0";
+export const PILOTMOTOR = "mastery-fold-0.5.0";
 if (!Object.hasOwn(MOTORER, PILOTMOTOR)) throw new Error(`${PILOTKERNE_VERSION}: pilotmotoren ${PILOTMOTOR} findes ikke i tidskontraktens register`);
 const kodeSha = (navn) => createHash("sha256").update(readFileSync(new URL(navn, import.meta.url))).digest("hex");
 /** Hash af pilotkernens og pilotprofilens konkrete kode. */

@@ -339,6 +339,6 @@ test("K7-F08-4 tidskontrakten er isoleret: importerer kun de registrerede, versi
   const src = readFileSync(new URL("../../tools/mastery-fold/fold-tidskontrakt.mjs", import.meta.url), "utf8");
   // K8c: tidskontrakten 0.2.0 registrerer den låste motor 0.3.0 og den versionerede motor 0.4.0 statisk; node:crypto og
   // node:fs bruges kun til motorernes kodehash. Ingen anden afhængighed.
-  assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["node:crypto", "node:fs", "./fold.mjs", "./fold-0.4.0.mjs"]);
+  assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]), ["node:crypto", "node:fs", "./fold.mjs", "./fold-0.4.0.mjs", "./fold-0.5.0.mjs"]); // F10: + motor 0.5.0
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ""), /process\.env|fetch\(|writeFile|Date\.now|new Date\(\)/);
 });

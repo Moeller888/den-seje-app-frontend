@@ -21,8 +21,10 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as M030 from "./fold.mjs";
 import * as M040 from "./fold-0.4.0.mjs";
+import * as M050 from "./fold-0.5.0.mjs";
 
-export const TIDSKONTRAKT_VERSION = "fold-tidskontrakt-0.2.0";
+// 0.3.0 (F10): registret omfatter også mastery-fold-0.5.0 (T1/T2/T3-tidsfelter). Ellers uændret.
+export const TIDSKONTRAKT_VERSION = "fold-tidskontrakt-0.3.0";
 /** Standardmotoren (historisk, fastlåst). Eksporteres også som ENGINE_VERSION af hensyn til eksisterende kaldere. */
 export const STANDARDMOTOR = M030.ENGINE_VERSION;
 export const ENGINE_VERSION = STANDARDMOTOR;
@@ -31,8 +33,9 @@ const kodeSha = (fil) => createHash("sha256").update(readFileSync(new URL(fil, i
 export const MOTORER = Object.freeze({
   [M030.ENGINE_VERSION]: Object.freeze({ version: M030.ENGINE_VERSION, fil: "./fold.mjs", kode_sha256: kodeSha("./fold.mjs") }),
   [M040.ENGINE_VERSION]: Object.freeze({ version: M040.ENGINE_VERSION, fil: "./fold-0.4.0.mjs", kode_sha256: kodeSha("./fold-0.4.0.mjs") }),
+  [M050.ENGINE_VERSION]: Object.freeze({ version: M050.ENGINE_VERSION, fil: "./fold-0.5.0.mjs", kode_sha256: kodeSha("./fold-0.5.0.mjs") }),
 });
-const FOLD = new Map([[M030.ENGINE_VERSION, M030.foldMastery], [M040.ENGINE_VERSION, M040.foldMastery]]); // modulprivat
+const FOLD = new Map([[M030.ENGINE_VERSION, M030.foldMastery], [M040.ENGINE_VERSION, M040.foldMastery], [M050.ENGINE_VERSION, M050.foldMastery]]); // modulprivat
 /** Er `v` en kendt motorversion i registret (kun en streng, aldrig en funktion)? */
 export const kendtMotor = (v) => typeof v === "string" && Object.hasOwn(MOTORER, v) && FOLD.has(v);
 

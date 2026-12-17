@@ -384,4 +384,8 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
 // ("laesemodel-0.6.0") og tidskontrakt ("fold-tidskontrakt-0.2.0"). Motoren er standardmotoren mastery-fold-0.3.0
 // (uændret). Bevist ved at sætte de to tekster tilbage til "laesemodel-0.5.0" og "fold-tidskontrakt-0.1.0": hashen er da
 // præcis 5c55673e…c470b. Pilotvejens motor 0.4.0 (F02) bruges kun, når den vælges eksplicit.
-const GOLD = "1c38d07c96e2dade3fad48f8770b0cc630079961c330352559a827a16b21ddbb";
+// 0.6.0 (K8c): 1c38d07c…ddbb.
+// F10 (2026-12-17, ucommittet; læsemodellen er uændret 0.6.0): KUN tidskontraktens versionstekst er ændret
+// ("fold-tidskontrakt-0.3.0", register med motoren 0.5.0). Scenariet bruger standardmotoren 0.3.0, hvis tidsfelter er
+// uændrede. Bevist ved at sætte teksten tilbage til "fold-tidskontrakt-0.2.0": hashen er da præcis 1c38d07c…ddbb.
+const GOLD = "ecae8cc5f0e09ad93f7bcf4d139b1a79ca371cb8b873072e1a2f7d01eddc3538";

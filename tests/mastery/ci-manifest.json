@@ -7,6 +7,7 @@
  "testmappe": "tests/mastery",
  "filer": [
   "evidenskaede.test.mjs",
+  "f10-tidsfelter.test.mjs",
   "fase04.test.mjs",
   "fase05.test.mjs",
   "fase06.test.mjs",
@@ -1331,7 +1332,7 @@
   },
   {
    "fil": "k8c-f02-f03.test.mjs",
-   "navn": "K8c-P-1 pilotvejen kører motoren 0.4.0 og rapporterer dens version og kodehash; kalderen kan ikke vælge motor"
+   "navn": "K8c-P-1 pilotvejen kører den bundne pilotmotor (F02) og rapporterer dens version og kodehash; kalderen kan ikke vælge motor"
   },
   {
    "fil": "k8c-f02-f03.test.mjs",
@@ -1372,6 +1373,78 @@
   {
    "fil": "k8c-f02-f03.test.mjs",
    "navn": "K8c-H-1 genskabelse med 0.3.0 er uændret; en 0.4.0-genberegning er markeret som en anden motor (ikke en identisk genskabelse)"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-M-1 motor 0.5.0 er en ny fil; 0.3.0 og 0.4.0 er uændrede og stadig registrerede"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-M-2 den nøjagtige forskel mellem 0.4.0 og 0.5.0: version, T3-variabel, T2-beregning og fire outputfelter"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-1 et gyldigt, selvstændigt tjek opdaterer T1 og T2; evidensalderen regnes fra T2"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-2 diagnostik efter et tjek opdaterer T1, men ikke T2 (0.4.0 lod diagnostikken gøre evidensen mere aktuel)"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-3/13 ren diagnostik giver T2 = null og evidensalder null (ikke 0); intet svar giver alle tidsfelter null"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-4/5/7/8 afledt, assisteret, ugyldig, fremtidig og samme opgave opdaterer hverken T1 eller T2"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-6 ukendt hjælp (hints_used null) udelukker observationen; på pilotvejen følges K8a/K8b"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-7 tilbagevirkende rettelse og tvetydighedsmarkering: kun den viden, der er kendt ved vurderingstidspunktet"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-8 fremtidige observationer påvirker ikke en historisk vurdering"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-14 anvendelse: mode application giver T1 (og transfer), ikke T2; evidenstypen anvendelse stillet som tjek giver T2"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-9/10 første gyldige mestring sætter T3; et korrekt svar under mestret omskriver den ikke"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-11 genvundet mestring efter genopfrisk sætter T3 til genvindingen; tabt mestring bevarer T3"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-12 ingen påvist mestring giver T3 = null (også F02-blokeret mestring og lærervurdering)"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-15 genskabelse med 0.3.0 og 0.4.0 er uændret: gammel feltbetydning og ingen nye felter"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-S-1 0.4.0 mod 0.5.0 på alle eksisterende tilfælde: kun tidsfelter og evidensalder afviger; ingen faglig beslutning"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-P-1 pilotvejen er statisk bundet til 0.5.0 med uændrede parametre; tidsfelterne følger den kørte motor"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-16 anvendelsesgrænsen bevares: en blokeret vurdering har ingen faglig tilstand og dermed ingen evidensalder"
+  },
+  {
+   "fil": "f10-tidsfelter.test.mjs",
+   "navn": "F10-6/7 pilot: ukendt hjælp på et korrekt svar og en tilbagetrukket opgaveversion giver ingen uberettiget aktualitet"
   }
  ]
 }

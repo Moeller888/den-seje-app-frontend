@@ -136,9 +136,11 @@ test("K8b-V-1 pilotkernens importgraf: kun de godkendte komponenter, motoren kun
     }
   }
   // K8c: tidskontrakten registrerer også motoren 0.4.0 (pilotvejens motor); begge motorer nås kun gennem tidskontrakten.
-  assert.deepEqual([...set].sort(), ["fold-0.4.0.mjs", "fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs", "pilotkerne.mjs", "pilotprofil-0.1.0.mjs"]);
+  // F10: + motoren 0.5.0 (pilotvejens motor), kun gennem tidskontrakten.
+  assert.deepEqual([...set].sort(), ["fold-0.4.0.mjs", "fold-0.5.0.mjs", "fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs", "pilotkerne.mjs", "pilotprofil-0.1.0.mjs"]);
   assert.deepEqual(kanter.filter((k) => k.endsWith("->fold.mjs")), ["fold-tidskontrakt.mjs->fold.mjs"], "motoren nås kun gennem tidskontrakten");
   assert.deepEqual(kanter.filter((k) => k.endsWith("->fold-0.4.0.mjs")), ["fold-tidskontrakt.mjs->fold-0.4.0.mjs"], "motoren 0.4.0 nås kun gennem tidskontrakten");
+  assert.deepEqual(kanter.filter((k) => k.endsWith("->fold-0.5.0.mjs")), ["fold-tidskontrakt.mjs->fold-0.5.0.mjs"], "motoren 0.5.0 nås kun gennem tidskontrakten");
   assert.deepEqual([...eksterne].sort(), ["node:crypto", "node:fs"], "ingen sti uden for værktøjsmappen (ingen tests/, ingen historiske konfigurationer)");
   // Pilotvejen tager hverken parametre eller tilstand fra kalderen.
   assert.equal(vurdérPilot.length, 2);
@@ -163,7 +165,7 @@ test("K8b-V-2 gyldigt lokalt evidensgrundlag giver en anvendelig vurdering med f
   assert.deepEqual([s.motor.version, s.læsemodel.version, s.tidskontrakt.version, s.l2.version, s.pilotprofil.version, s.pilotkerne.version],
     [PILOTMOTOR, LAESEMODEL_VERSION, TIDSKONTRAKT_VERSION, L2_VERSION, PILOTPROFIL_VERSION, PILOTKERNE_VERSION]);
   // K8c: pilotvejen kører motoren 0.4.0; versionen og kodehashen er den kørte motors (ikke standardmotorens).
-  assert.equal(PILOTMOTOR, "mastery-fold-0.4.0");
+  assert.equal(PILOTMOTOR, "mastery-fold-0.5.0"); // F10: pilotkerne-0.3.0 er bundet til 0.5.0
   assert.equal(v.faglig_tilstand.engine_version, PILOTMOTOR);
   assert.equal(s.motor.kode_sha256, MOTORER[PILOTMOTOR].kode_sha256);
   assert.notEqual(s.motor.kode_sha256, KODE.motor_kode_sha256);

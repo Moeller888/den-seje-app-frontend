@@ -254,10 +254,13 @@ test("K8a-F08-1 importgrafen: pilotkernen når kun motoren gennem tidskontrakten
     for (const i of importer(f).filter((x) => x.startsWith("./"))) { kanter.push(`${f}->${i.slice(2)}`); kø.push(i.slice(2)); }
   }
   // K8c: tidskontrakten (0.2.0) registrerer også den versionerede motor 0.4.0; begge nås kun gennem tidskontrakten.
-  assert.deepEqual([...set].sort(), ["fold-0.4.0.mjs", "fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs"]);
+  // F10: tidskontrakten 0.3.0 registrerer også motoren 0.5.0; alle motorer nås kun gennem tidskontrakten.
+  assert.deepEqual([...set].sort(), ["fold-0.4.0.mjs", "fold-0.5.0.mjs", "fold-tidskontrakt.mjs", "fold.mjs", "l2-katalog.mjs", "laesemodel.mjs"]);
   assert.deepEqual(kanter.filter((k) => k.endsWith("->fold.mjs")), ["fold-tidskontrakt.mjs->fold.mjs"]);
   assert.deepEqual(kanter.filter((k) => k.endsWith("->fold-0.4.0.mjs")), ["fold-tidskontrakt.mjs->fold-0.4.0.mjs"]);
   assert.deepEqual(readdirSync(MAPPE).filter((f) => f.endsWith(".mjs") && importer(f).includes("./fold-0.4.0.mjs")), ["fold-tidskontrakt.mjs"]);
+  assert.deepEqual(kanter.filter((k) => k.endsWith("->fold-0.5.0.mjs")), ["fold-tidskontrakt.mjs->fold-0.5.0.mjs"]);
+  assert.deepEqual(readdirSync(MAPPE).filter((f) => f.endsWith(".mjs") && importer(f).includes("./fold-0.5.0.mjs")), ["fold-tidskontrakt.mjs"]);
   assert.deepEqual(importer("evidenskaede-testserver.mjs").filter((x) => x.startsWith("./")), []);
   // Alle værktøjer, der importerer den låste motor direkte: historiske simulations- og målingsværktøjer (ikke pilotveje).
   const direkte = readdirSync(MAPPE).filter((f) => f.endsWith(".mjs") && importer(f).includes("./fold.mjs")).sort();
@@ -279,8 +282,9 @@ test("K8a-F08-2 læsemodellen bruger tidskontraktens kontrol: ugyldig zone eller
   assert.equal(læs(u, P, "2026-06-31T00:00:00Z").fejl, "ugyldig_now");
   const ud = læs(u, P, NU);
   // K8c: tidskontrakten 0.2.0 (kontrolleret motorvalg); tidskontrollen ovenfor er uændret.
-  assert.equal(ud.tidskontrakt, "fold-tidskontrakt-0.2.0");
-  assert.equal(res(ud).tidskontrakt, "fold-tidskontrakt-0.2.0");
+  // F10: tidskontrakten 0.3.0 (register med motoren 0.5.0); tidskontrollen er uændret.
+  assert.equal(ud.tidskontrakt, "fold-tidskontrakt-0.3.0");
+  assert.equal(res(ud).tidskontrakt, "fold-tidskontrakt-0.3.0");
 });
 
 test("K8a-F08-3 læsemodellens resultat er uafhængigt af maskinens tidszone", () => {
