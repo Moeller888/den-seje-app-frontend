@@ -58,7 +58,12 @@ const T = "00000000-0000-4000-8000-0000000000a0", U = "00000000-0000-4000-8000-0
 const A1 = "00000000-0000-4000-8000-0000000000a1", A2 = "00000000-0000-4000-8000-0000000000a2", A3 = "00000000-0000-4000-8000-0000000000a3";
 const B1 = "00000000-0000-4000-8000-0000000000b1", NEW1 = "00000000-0000-4000-8000-0000000000a9", UNKNOWN = "00000000-0000-4000-8000-0000000000ff";
 
-async function world({ phase = "C" } = {}) {
+// The effect of D-396's opening file (in #791), which gives teachers and super_admins EXECUTE only after verifying that both
+// leaderboards really follow the class boundary. Its verification is tested where it lives (#791); here only its grant is modelled.
+// Part 1 itself closes the setter for every API role: student-display-name-setter-closed-d395.test.mjs.
+const GRANT_AFTER_CLASS_BOUNDARY = "GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated;";
+
+async function world({ phase = "C", foundation = FOUNDATION } = {}) {
   const pg = new PGlite();
   await pg.exec(`
     CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN; CREATE ROLE service_role NOLOGIN BYPASSRLS;
@@ -97,7 +102,7 @@ async function world({ phase = "C" } = {}) {
       ('${A1}','student','${T}'),('${A2}','student','${T}'),('${A3}','student','${T}'),('${B1}','student','${U}');
     INSERT INTO public.student_progress VALUES ('${A1}',100,500),('${A2}',90,400),('${A3}',80,300),('${B1}',300,900);
   `);
-  await pg.exec(FOUNDATION);
+  await pg.exec(foundation);
   if (phase === "C") { await pg.exec(D395); await pg.exec(D394); }
   const as = async (uid, sql, params = []) => {
     await pg.exec(`SET ROLE ${uid === "anon" ? "anon" : "authenticated"}; SELECT set_config('request.jwt.claim.sub', '${uid && uid !== "anon" ? uid : ""}', false);`);
@@ -118,6 +123,12 @@ test("D-395 phase A (part 1 only): the leaderboards are production's; names regi
   let n = await names(A1);
   assert.equal(n[A1], "anna"); assert.equal(n[A2], "bo.b");
   assert.equal((await names(A1, "get_leaderboard"))[A1], "anna");
+  // owner order 2026-12-15: part 1 grants the setter to service_role ONLY — no teacher or super_admin can register a name
+  // while the name circle is still the whole teacher (across classes); not dependent on the order or speed of the windows
+  await assert.rejects(as(T, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]), /permission denied/, "teacher: no EXECUTE before the class boundary");
+  await assert.rejects(as(S, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]), /permission denied/, "super_admin: no EXECUTE either");
+  assert.equal(await stored(A1), null);
+  await pg.exec(GRANT_AFTER_CLASS_BOUNDARY);
   // phase B: the teacher registers names; still nothing pupil-facing reads them
   await as(T, "SELECT public.set_student_display_name($1, 'Anna K.')", [A1]);
   await as(T, "SELECT public.set_student_display_name($1, 'Bo')", [A2]);
@@ -128,11 +139,14 @@ test("D-395 phase A (part 1 only): the leaderboards are production's; names regi
   // the readiness count the owner reads before phase C: pupils without a registered name
   const missing = (await pg.query("SELECT count(*)::int AS c FROM public.profiles WHERE role = 'student' AND display_name IS NULL")).rows[0].c;
   assert.equal(missing, 2, "A3 and B1 are not registered yet");
-  // phase C: the switch shows the registered names at once; only the unregistered fall back to 'Elev'
+  // phase C: the switch shows the registered names at once to those part 1 lets read them — the pupil themself and the own
+  // teacher; before the class boundary every other pupil sees 'Elev' (owner decision 2026-12-15, caller-scoped fallback)
   await pg.exec(D395); await pg.exec(D394);
   n = await names(A1);
-  assert.equal(n[A1], "Anna K."); assert.equal(n[A2], "Bo"); assert.equal(n[A3], "Elev");
+  assert.equal(n[A1], "Anna K."); assert.equal(n[A2], "Elev", "a classmate's name is not shown before the class boundary"); assert.equal(n[A3], "Elev");
   assert.equal((await names(A1, "get_leaderboard"))[A1], "Anna K.");
+  n = await names(T);
+  assert.equal(n[A1], "Anna K."); assert.equal(n[A2], "Bo"); assert.equal(n[A3], "Elev", "the own teacher sees registered names");
   await pg.close();
 });
 
@@ -145,10 +159,16 @@ test("D-395 runtime: no name from today's e-mail, write protection, e-mail and m
   let n = await names(A1);
   assert.equal(n[A1], "Elev"); assert.equal(n[A2], "Elev"); assert.equal(n[A3], "Elev", "R8: safe system fallback");
   assert.equal((await names(A1, "get_leaderboard"))[A1], "Elev");
+  // no teacher or super_admin can register a name before D-396's grant file (owner order 2026-12-15)
+  await assert.rejects(as(T, "SELECT public.set_student_display_name($1, 'anna')", [A1]), /permission denied/);
+  await assert.rejects(as(S, "SELECT public.set_student_display_name($1, 'anna')", [A1]), /permission denied/);
+  await pg.exec(GRANT_AFTER_CLASS_BOUNDARY);
   // the teacher registers the names (R5 is proven in full below)
   await as(T, "SELECT public.set_student_display_name($1, 'anna')", [A1]);
   await as(T, "SELECT public.set_student_display_name($1, 'bo.b')", [A2]);
   n = await names(A1);
+  assert.equal(n[A1], "anna"); assert.equal(n[A2], "Elev"); assert.equal(n[A3], "Elev");
+  n = await names(T);
   assert.equal(n[A1], "anna"); assert.equal(n[A2], "bo.b"); assert.equal(n[A3], "Elev");
 
   // R1: the pupil cannot change their own name — not by UPDATE (column grant) and not by the setter
@@ -163,8 +183,9 @@ test("D-395 runtime: no name from today's e-mail, write protection, e-mail and m
   // R3: a changed login e-mail does not change the social name; R4: nor do metadata
   await pg.exec(`UPDATE auth.users SET email = 'hej-alle-sammen@x.dk' WHERE id = '${A1}'`);
   await pg.exec(`UPDATE auth.users SET raw_user_meta_data = '{"name":"Kongen","full_name":"Kongen","display_name":"Kongen"}' WHERE id = '${A2}'`);
-  n = await names(A2);
+  n = await names(T);
   assert.equal(n[A1], "anna"); assert.equal(n[A2], "bo.b");
+  assert.equal((await names(A1))[A1], "anna"); assert.equal((await names(A2))[A2], "bo.b");
   // the only self-writable profile columns change nothing either
   await as(A1, "UPDATE public.profiles SET current_band = 'b', placement_band = 'b' WHERE id = $1", [A1]);
   assert.equal(await stored(A1), "anna");
@@ -189,7 +210,21 @@ test("D-395 runtime: no name from today's e-mail, write protection, e-mail and m
   n = await names(A1);
   const g = await names(A1, "get_leaderboard");
   assert.equal(n[A1], "Anna K."); assert.equal(g[A1], "Anna K.");
-  assert.equal(n[A3], "Dan");
+  assert.equal(n[A3], "Elev", "a classmate's administrative name: 'Elev' before the class boundary");
+  const tc = await names(T); const tg = await names(T, "get_leaderboard");
+  assert.equal(tc[A3], "Dan"); assert.ok(Object.values(tg).includes("Dan"), "the own teacher: both leaderboards show it");
+  assert.ok(!Object.values(g).includes("Dan"), "a classmate: the global list does not show it either");
+  // R11: caller-scoped fallback (owner decision 2026-12-15) — another teacher, a call without a user and the service role
+  // never get a name; a super_admin does
+  assert.equal((await names(U)).hasOwnProperty(A1), false, "another teacher's classroom does not list A1");
+  assert.equal((await service("SELECT public.student_display_name($1) AS n", [A1]))[0].n, "Elev", "no user: fallback");
+  await pg.exec(`SELECT set_config('request.jwt.claim.sub', '${U}', false)`);
+  assert.equal((await pg.query("SELECT public.student_display_name($1) AS n", [A1])).rows[0].n, "Elev", "another teacher: fallback");
+  await pg.exec(`SELECT set_config('request.jwt.claim.sub', '${S}', false)`);
+  assert.equal((await pg.query("SELECT public.student_display_name($1) AS n", [A1])).rows[0].n, "Anna K.", "super_admin: the name");
+  await pg.exec(`SELECT set_config('request.jwt.claim.sub', '${B1}', false)`);
+  assert.equal((await pg.query("SELECT public.student_display_name($1) AS n", [A1])).rows[0].n, "Elev", "another class's pupil: fallback");
+  await pg.exec(`SELECT set_config('request.jwt.claim.sub', '', false)`);
 
   // R10: the global list stays anonymous outside the class (no id, the fallback name), including for the other class
   const global = await as(A1, "SELECT * FROM public.get_leaderboard()");
@@ -215,6 +250,13 @@ test("D-395 runtime: account creation sets the name once from the administrator'
   await pg.exec(`UPDATE auth.users SET email = 'noget-andet@x.dk' WHERE id = '${NEW1}'`);
   assert.equal((await names(A1))[NEW1], undefined, "no progress row yet: not ranked");
   assert.equal(await stored(NEW1), "eva", "R3 again for a new account");
+  // the trigger's name of a NEW pupil follows the same caller-scoped fallback (owner decision 2026-12-15): classmates see 'Elev'
+  await service("INSERT INTO public.student_progress VALUES ($1, 50, 50)", [NEW1]);
+  assert.equal((await names(A1))[NEW1], "Elev", "classroom: a classmate does not see the trigger's name");
+  assert.equal((await names(A1, "get_leaderboard"))[NEW1], undefined, "global: no id outside the own row");
+  assert.ok(!Object.values(await names(A1, "get_leaderboard")).includes("eva"), "global: the trigger's name is nowhere");
+  assert.equal((await names(NEW1))[NEW1], "eva", "the pupil themself sees it");
+  assert.equal((await names(T))[NEW1], "eva", "the own teacher sees it");
   // an address whose local part is not a valid name gives the fallback, never a mangled name
   const X = "00000000-0000-4000-8000-0000000000a8";
   await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${X}', 'a+b%c@skole.dk')`);
@@ -229,6 +271,26 @@ test("D-395 runtime: account creation sets the name once from the administrator'
   assert.equal(await stored(T), null);
   assert.equal((await pg.query(`SELECT email FROM auth.users WHERE id = '${A1}'`)).rows[0].email, "anna@skole.dk");
   await pg.close();
+});
+
+// Owner decision 2026-12-15: until the class boundary, part 1's name read is caller-scoped. Mutation: the earlier ungated
+// rule (the stored name to every caller) must be caught by the same check the runtime tests make.
+test("D-395 mutation: an ungated name read in part 1 is detected (classmate would see the name)", async () => {
+  const GATED = FOUNDATION.slice(FOUNDATION.indexOf("CREATE OR REPLACE FUNCTION public.student_display_name"));
+  const body = GATED.slice(0, GATED.indexOf("$function$;") + 11);
+  assert.match(body, /p\.id = auth\.uid\(\)/, "part 1's name read is gated on the caller");
+  assert.match(body, /c\.role = 'teacher' AND p\.teacher_id = c\.id/, "own teacher only");
+  const UNGATED = FOUNDATION.replace(body, () => `CREATE OR REPLACE FUNCTION public.student_display_name(p_student uuid)
+RETURNS text LANGUAGE sql STABLE SET search_path TO '' AS $function$
+  SELECT COALESCE((SELECT p.display_name FROM public.profiles p WHERE p.id = p_student), 'Elev')
+$function$;`);
+  assert.notEqual(UNGATED, FOUNDATION);
+  for (const [foundation, leaks] of [[FOUNDATION, false], [UNGATED, true]]) {
+    const { pg, names } = await world({ foundation });
+    await pg.exec(`UPDATE public.profiles SET display_name = 'bo.b' WHERE id = '${A2}'`);
+    assert.equal((await names(A1))[A2] === "bo.b", leaks, leaks ? "mutant: the classmate sees the name" : "gated: 'Elev'");
+    await pg.close();
+  }
 });
 
 // Every pupil-facing function that returns a classmate's name must keep using the one D-395 rule. A later migration that

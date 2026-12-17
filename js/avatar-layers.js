@@ -992,13 +992,15 @@ export function northstarItemIconFor(id) {
 // (a mask) first, then eyes (the glasses), each with the fringe on top. Nothing in the database changes: the item ids, prices,
 // ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's figure (C2/R2) keeps
 // drawing the old pictures unchanged; only the Northstar path swaps the picture, matched on that old image_url. Icons in Avatar, Butik
-// and Samling are crops of the same approved layer (northstarItemIconFor). OFF by default (NORTHSTAR_FACE_ART = false): a pupil on the
-// new figure wearing one of the four keeps today's behaviour (the whole avatar takes today's path); a browser can opt in for testing:
-// localStorage avatar_northstar_face_art = "1" (or ?northstaransigt=1; =0 removes it). On: if a face layer or its fringe fails to load,
+// and Samling are crops of the same approved layer (northstarItemIconFor). ON for every pupil since the D-397 opening PR
+// (NORTHSTAR_FACE_ART = true; merged off in f038ffe9): every owner on the new figure gets the new drawing without buying again. The
+// browser opt-in (localStorage avatar_northstar_face_art = "1", or ?northstaransigt=1; =0 removes it) is kept but has no effect while the
+// flag is on. On: if a face layer or its fringe fails to load,
 // only the face items are left out of this render (the figure, clothes and hairstyle stay; ownership and equipment are untouched;
 // logged; data-northstar-left-out), and the next render tries again. A hairstyle without a fringe file (only the top knot, which has a
-// bare forehead) draws the item alone; an unknown head (hair choice off) keeps today's behaviour. Rollback: false.
-export const NORTHSTAR_FACE_ART = false;
+// bare forehead) draws the item alone; an unknown head (hair choice off) keeps today's behaviour. Rollback: false (a pupil on the new
+// figure wearing one of the four then takes today's path again; no data to change).
+export const NORTHSTAR_FACE_ART = true;
 export const NORTHSTAR_FACE_ART_OPT_IN_KEY = "avatar_northstar_face_art";
 export const NORTHSTAR_FACE_ART_BASE_PATH = "/assets/avatar-northstar-face";
 // The draw order of the face slots on the figure: a mask under the glasses.
@@ -1136,6 +1138,15 @@ export const NORTHSTAR_AB1_BOOT_COMBOS = Object.freeze([
 ]);
 // The opt-in's shoe choice: the 4 SV1-V5 shoes and the 2 AB-1 boots, each checked against its own approved list.
 export const NORTHSTAR_SHOE_CHOICES = Object.freeze({ ...NORTHSTAR_SV1_SHOES, ...NORTHSTAR_AB1_BOOTS });
+// The approved-combination lists are frozen arrays of strings, so whether a combination is on one is asked of a Set built once per list:
+// the same answer as list.indexOf(combo) !== -1, without scanning up to 1441 strings for every combination the wardrobe tries (D-359's
+// northstarApprovedOutfits asks this tens of thousands of times when a page opens).
+const _nsCombos = new WeakMap();
+function _nsApprovedCombo(list, combo) {
+  let set = _nsCombos.get(list);
+  if (!set) { set = new Set(list); _nsCombos.set(list, set); }
+  return set.has(combo);
+}
 function _nsShoeList(shoe) {
   if (typeof shoe !== "string") return null;
   if (Object.prototype.hasOwnProperty.call(NORTHSTAR_SV1_SHOES, shoe)) return NORTHSTAR_SV1_SHOE_COMBOS;
@@ -1371,7 +1382,7 @@ function _nsWithShoe(key, tee, pants, shoe) {
 function _nsSweaterFits(o, sweater) {
   const list = _nsTopList(sweater);
   if (!o || !list) return false;
-  return list.indexOf(NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes) !== -1;
+  return _nsApprovedCombo(list, NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes);
 }
 // D-337: the sweater stored in this browser — one of the 6 approved IDs or (D-348) the 6 approved tank top IDs or (D-355) one of the 33,
 // or null.
@@ -1403,7 +1414,7 @@ export function northstarShoeAllowed(key, tee, pants, shoe) {
   const list = _nsShoeList(shoe);
   if (!list) return false;
   const o = _nsWithPants(key, tee, pants);
-  return !!o && list.indexOf(o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item) !== -1;
+  return !!o && _nsApprovedCombo(list, o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item);
 }
 const _nsSrc = (file) => NORTHSTAR_BASE_PATH + "/" + file;
 // The ordered canvas plan for one K outfit, or null when it is not a complete, ready outfit (top AND

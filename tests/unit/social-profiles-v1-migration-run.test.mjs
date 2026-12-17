@@ -146,12 +146,14 @@ async function freshDb() {
       USING (id = auth.uid()) WITH CHECK (id = auth.uid() AND role = public.auth_profile_role());`);
   await db.exec(MIG(D395_FOUNDATION));
   await db.exec(MIG(D395));
-  // D-395 derives no name for existing pupils (they show "Elev"): each teacher registers their pupils' names through D-395's
-  // only write path, and a super_admin names the pupil without a teacher. This is the state Social Profiles is released into.
+  // D-395 derives no name for existing pupils (they show "Elev"). Registration through set_student_display_name is CLOSED
+  // for every API role until D-396's opening (20261203220460, owner orders 2026-12-15): a teacher or super_admin is refused
+  // here. The names Social Profiles is released into are therefore seeded as fixture data; the opening itself, and who may
+  // register after it, is tested in student-display-name-open-d396.test.mjs.
   for (const p of pupils) {
-    const by = p[1] ?? SA;
-    const r = await api(db, user(by), `SELECT public.set_student_display_name('${p[0]}', '${p[7]}')`);
-    assert.ok(r.ok, `naming ${p[7]}: ${r.message}`);
+    const r = await api(db, user(p[1] ?? SA), `SELECT public.set_student_display_name('${p[0]}', '${p[7]}')`);
+    assert.ok(!r.ok && /permission denied/.test(r.message), `naming ${p[7]} before the opening is refused: ${r.message}`);
+    await db.query("UPDATE public.profiles SET display_name = $2 WHERE id = $1", [p[0], p[7]]);
   }
   return db;
 }
@@ -211,11 +213,16 @@ function assertNoSensitive(value, label) {
 
 // ── 1–3, 6, 20: authorisation ───────────────────────────────────────────────────────────────────
 test("a pupil sees a classmate's profile (1)", async () => {
-  const r = await profile(await migrated(), A2, A1);
+  const db = await migrated();
+  const r = await profile(db, A2, A1);
   assert.ok(r.ok, r.message);
-  assert.equal(r.p.display_name, "navn-a1");
+  // D-395 part 1's caller-scoped name read (owner decision 2026-12-15): before D-396's class boundary and opening
+  // (20261203220460) a classmate sees 'Elev'; the name itself reaches the pupil and the own teacher
+  assert.equal(r.p.display_name, "Elev", "a classmate: 'Elev' before the class boundary");
   assert.equal(r.p.is_self, false);
   assert.equal(r.p.profile_ref, A1);
+  assert.equal((await profile(db, A1, A1)).p.display_name, "navn-a1", "the pupil themself");
+  assert.equal((await profile(db, TA, A1)).p.display_name, "navn-a1", "the own teacher");
 });
 
 test("a pupil cannot see a pupil of another class, and the answer equals a non-existent pupil's (2, 3, 6, 20)", async () => {
@@ -393,19 +400,26 @@ test("a manipulated call with extra or non-uuid input is refused (14, 15, 16)", 
 });
 
 // ── D-391 F3 / D-395: the profile's name is the administrative one, never the login e-mail or metadata ──────────────
-test("F3: a changed login e-mail or metadata does not change the name classmates see; a teacher's name change does", async () => {
+test("F3: a changed login e-mail or metadata does not change the name classmates see; an administrative name change does", async () => {
   const db = await migrated();
   await db.exec(`UPDATE auth.users SET email = 'hej-skriv-til-mig@skole.example',
     raw_user_meta_data = '{"name":"fri tekst","full_name":"fri tekst","display_name":"fri tekst"}'::jsonb WHERE id = '${A1}'`);
+  // classmates see 'Elev' before the class boundary (D-395 part 1); the pupil and the own teacher read the administrative value
   let r = await profile(db, A2, A1);
   assert.ok(r.ok, r.message);
+  assert.equal(r.p.display_name, "Elev", "a classmate: neither the e-mail, the metadata nor the name");
+  r = await profile(db, TA, A1);
   assert.equal(r.p.display_name, "navn-a1", "the name stays the administrative value");
+  // before D-396's opening the teacher cannot register a name (closed for every API role); the administrative change the
+  // opened setter makes is modelled as the stored value it writes (who may write it after the opening: student-display-name-open-d396)
   const set = await api(db, user(TA), `SELECT public.set_student_display_name('${A1}', 'Alma') AS r`);
-  assert.ok(set.ok, set.message);
-  r = await profile(db, A2, A1);
+  assert.ok(!set.ok && /permission denied/.test(set.message), "registration is closed before the opening");
+  await db.query("UPDATE public.profiles SET display_name = 'Alma' WHERE id = $1", [A1]);
+  r = await profile(db, A1, A1);
   assert.equal(r.p.display_name, "Alma", "the profile reads the same rule the leaderboards read");
+  assert.equal((await profile(db, A2, A1)).p.display_name, "Elev", "still 'Elev' to a classmate");
   await db.exec(`UPDATE public.profiles SET display_name = NULL WHERE id = '${A1}'`);
-  r = await profile(db, A2, A1);
+  r = await profile(db, A1, A1);
   assert.equal(r.p.display_name, "Elev", "the system fallback");
   const body = MIG(FILE).replace(/--[^\n]*/g, "");
   assert.ok(!/split_part|raw_user_meta_data|user_metadata|full_name|auth.users/i.test(body), "D-392 reads no e-mail, metadata or full_name");
