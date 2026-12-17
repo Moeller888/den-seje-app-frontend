@@ -19,6 +19,8 @@ const LOAD_FAILED = "Kunne ikke hente profilen. Prøv igen.";
 let _dialog = null;
 let _opener = null;
 let _requestId = 0;
+let _current = null;          // { ref, rpc, onUnavailable } of the profile this dialog was opened for; null when closed
+let _visibilityWired = false;
 
 function el(doc, tag, cls, text) {
   const n = doc.createElement(tag);
@@ -56,6 +58,7 @@ function ensureDialog(doc) {
   d.addEventListener("click", (e) => { if (e.target === d) closeSocialProfile(); });
   d.addEventListener("close", () => {
     _requestId += 1; // late replies after closing are ignored
+    _current = null;
     const o = _opener;
     _opener = null;
     if (o && typeof o.focus === "function" && o.isConnected) o.focus();
@@ -186,6 +189,44 @@ async function load(d, profileRef, rpc, onUnavailable) {
   renderProfile(d, profile);
 }
 
+// When the tab becomes visible again, a profile that is ON SCREEN is asked for once more (one call; no polling, no
+// Realtime). Only a refusal changes anything: the profile is removed and the opener drops its card, so access withdrawn
+// while the tab was in the background is not shown again. A fresh reply replaces the snapshot; a network failure keeps
+// what the pupil had already seen (nothing new is disclosed by keeping it). Nothing happens while a load is in flight
+// or when the dialog shows a state instead of a profile.
+async function revalidate(d) {
+  const cur = _current;
+  const body = d.querySelector("#spBody");
+  if (!cur || !d.open || body.dataset.profileRef !== cur.ref) return;
+  const myId = ++_requestId;
+  let reply;
+  try {
+    reply = await cur.rpc("get_student_social_profile", { p_profile_ref: cur.ref });
+  } catch (_e) {
+    return;
+  }
+  if (myId !== _requestId || _current !== cur) return; // closed, reopened or superseded meanwhile
+  const err = reply && reply.error;
+  if (err) {
+    if (String(err.message || "").indexOf("profile_not_available") === -1) return;
+    showState(d, NOT_AVAILABLE, false);
+    if (typeof cur.onUnavailable === "function") {
+      try { cur.onUnavailable(cur.ref); } catch (_e) {}
+    }
+    return;
+  }
+  const profile = normalizeSocialProfile(reply ? reply.data : null);
+  if (profile && profile.profileRef === cur.ref) renderProfile(d, profile);
+}
+
+function wireVisibility(doc) {
+  if (_visibilityWired) return;
+  _visibilityWired = true;
+  doc.addEventListener("visibilitychange", () => {
+    if (doc.visibilityState === "visible" && _dialog) revalidate(_dialog);
+  });
+}
+
 /**
  * Opens the profile of `profileRef`. `rpc(fn, args)` must resolve to `{ data, error }` (supabase.rpc).
  * `onUnavailable(profileRef)` is called when the server refuses the profile, so the caller can drop its own copy (card).
@@ -197,6 +238,8 @@ async function load(d, profileRef, rpc, onUnavailable) {
 export function openSocialProfile(profileRef, { rpc, opener, onUnavailable, doc = globalThis.document } = {}) {
   if (!doc || !isProfileRef(profileRef) || typeof rpc !== "function") return false;
   const d = ensureDialog(doc);
+  wireVisibility(doc);
+  _current = { ref: profileRef, rpc, onUnavailable };
   _opener = opener || doc.activeElement || null;
   d.querySelector("#spRetry").onclick = () => load(d, profileRef, rpc, onUnavailable);
   if (!d.open) {

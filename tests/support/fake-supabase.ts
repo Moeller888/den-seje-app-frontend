@@ -21,7 +21,9 @@
 //   questionFormat   { [question id]: answer_format } added to that lookup's rows (absent: no
 //                    answer_format field, as a row without the column would come back)
 //   courseProgress / courseProgressError  what get_course_progress answers (absent: null = refused)
-//   createResponse  "ok" | { status, code } — what create-student answers
+//   createResponse  "ok" | { status, code } — what create-student answers ({ success, student_id } on "ok")
+//   createAlsoAdds  a login: a simultaneous creation from another tab adds that pupil too
+//   createOmitsId   true: answer like an older create-student, without student_id
 //   signInError    when set, signInWithPassword fails with it
 //   updateUserError  when set, auth.updateUser fails with it
 //   recoverySession  when set, auth.setSession (a recovery link) succeeds with this session
@@ -236,11 +238,16 @@ export function createClient() {
         if (r === "ok") {
           const email = String(opts.body.email);
           f.students = f.students || [];
-          f.students.push({
-            student_id: "new-" + f.students.length, display_name: email.split("@")[0],
+          const pupil = (sid, name) => ({
+            student_id: sid, display_name: name,
             selected_grade: null, placement_band: null, current_band: 1, total_attempts: 0,
             recent_correct_pct: 0, trend: "stable", active_domains: null });
-          return { data: { success: true }, error: null };
+          const newId = "new-" + f.students.length;
+          f.students.push(pupil(newId, email.split("@")[0]));
+          // createAlsoAdds: another tab of the same teacher creates a pupil at the same moment (lands in the roster too)
+          if (f.createAlsoAdds) f.students.push(pupil("tab2-" + f.students.length, String(f.createAlsoAdds)));
+          // createOmitsId: an older create-student deployment that does not return the id yet
+          return { data: f.createOmitsId ? { success: true } : { success: true, student_id: newId }, error: null };
         }
         const res = new Response(JSON.stringify({ error: r.code }), {
           status: r.status, headers: { "Content-Type": "application/json" } });

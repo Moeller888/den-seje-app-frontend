@@ -106,6 +106,9 @@ const ERROR_TEXT = {
   invalid_display_name: "Navnet må have 1–32 tegn: bogstaver, tal, mellemrum, punktum, bindestreg og understreg.",
   invalid_students: "Vælg mellem 1 og 500 elever.",
   not_authenticated: "Din session er udløbet. Log ud og ind igen.",
+  // D-395/D-396: registration is closed until the class boundary is live on both leaderboards (opening 20261203220460)
+  "permission denied for function set_student_display_name":
+    "Navne kan endnu ikke godkendes. Det åbnes, når holdene styrer begge ranglister. Intet er ændret.",
 };
 const ERROR_FALLBACK = "Det lykkedes ikke. Intet er ændret. Prøv igen om lidt.";
 

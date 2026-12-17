@@ -274,6 +274,37 @@ test("8. a new pupil can be put on a group when created; without a choice the pu
   await expect(page.locator("#cgSummary")).toContainText("10 elever · 4 uden hold");
 });
 
+test("8b. two simultaneous creations: the pupil THIS request created is placed, the other tab's pupil is not touched", async ({ page }) => {
+  await openTeacher(page, { classGroups: CLASS_GROUPS(), createAlsoAdds: "anden.fane" });
+  const pw = "T" + randomUUID().slice(0, 11);
+  await page.locator("#studentEmail").fill("ida.r@skole.dk");
+  await page.locator("#studentPassword").fill(pw);
+  await page.locator("#createGroup").selectOption({ label: "9.B" });
+  await page.locator("#createStudentBtn").click();
+  await expect(page.locator("#createGroupResult")).toHaveText("Eleven er placeret på 9.B.");
+  const ida = page.locator("#cgRows li").filter({ hasText: "ida.r" });
+  const other = page.locator("#cgRows li").filter({ hasText: "anden.fane" });
+  await expect(ida.locator(".cg-badge--group")).toHaveText("9.B");
+  await expect(other.locator(".cg-badge--group")).toHaveCount(0);
+  await expect(other).toContainText("Uden hold");
+  const placed = rpcs(page, "set_class_group_members").map((e) => e.args.p_students);
+  expect(placed).toEqual([[await ida.getAttribute("data-student-id")]]);   // exactly one call, exactly our pupil
+});
+
+test("8c. without an id from the server (older create-student) nobody is guessed: the pupil exists, groupless, and the teacher is told", async ({ page }) => {
+  await openTeacher(page, { classGroups: CLASS_GROUPS(), createOmitsId: true });
+  const pw = "T" + randomUUID().slice(0, 11);
+  await page.locator("#studentEmail").fill("ida.r@skole.dk");
+  await page.locator("#studentPassword").fill(pw);
+  await page.locator("#createGroup").selectOption({ label: "9.B" });
+  await page.locator("#createStudentBtn").click();
+  await expect(page.locator("#createSuccess")).toContainText("Klassekammeraterne ser navnet ida.r.");
+  await expect(page.locator("#createGroupResult")).toHaveText("Eleven er oprettet, men ikke placeret på 9.B. Placér eleven under Hold og navne.");
+  await expect(page.locator("#createGroupResult")).toHaveClass(/create-error/);
+  await expect(page.locator("#cgRows li").filter({ hasText: "ida.r" })).toContainText("Uden hold");
+  expect(rpcs(page, "set_class_group_members")).toEqual([]);
+});
+
 // ── 9. screen sizes ────────────────────────────────────────────────────────────────────────────────────────────────
 for (const vp of [{ name: "mobil", width: 375, height: 800 }, { name: "tablet", width: 768, height: 1000 }, { name: "desktop", width: 1280, height: 900 }]) {
   test(`9. ${vp.name} (${vp.width} px): every control fits the width and stays reachable`, async ({ page }, info) => {

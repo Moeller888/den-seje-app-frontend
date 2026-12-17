@@ -16,10 +16,13 @@ const MIGDIR = join(ROOT, "supabase", "migrations");
 const MIG = (f) => readFileSync(join(MIGDIR, f), "utf8").split("\r\n").join("\n");
 const FILE = "20261203220300_class_groups_d396.sql";
 const D392 = "20261203220000_social_profiles_v1_d392.sql";
-const D395 = "20261203200500_student_display_name_administrative_d395.sql";
+const FOUNDATION = "20261203200400_student_display_name_foundation_d395.sql"; // D-395 part 1: the name rule
+const D395 = "20261203200500_student_display_name_administrative_d395.sql";     // D-395 part 2: the global name switch
+const GLOBAL = "20261203220450_global_leaderboard_social_class_d396.sql";
 const ACTIVATE = "20261203220500_social_profiles_v1_activate_d392.sql";
 const LEADERBOARD = "20261203220400_classroom_leaderboard_social_class_d396.sql";
 const D394 = "20261203201000_classroom_leaderboard_spotlight_message_own_row_d394.sql";
+const OPEN = "20261203220460_student_display_name_open_d396.sql"; // D-396: opening (setter + group-widened name read)
 
 function fnStatement(file, name) {
   const src = MIG(file);
@@ -58,7 +61,7 @@ async function world() {
       ('${A1}','student','${TA}',7),('${A2}','student','${TA}',7),('${A3}','student','${TA}',9),('${A4}','student','${TA}',9),
       ('${NOGROUP}','student','${TA}',7),('${B1}','student','${TB}',7);
   `);
-  await pg.exec(fnStatement(D395, "display_name_is_valid"));
+  await pg.exec(fnStatement(FOUNDATION, "display_name_is_valid"));
   await pg.exec(fnStatement(D392, "social_same_class"));   // v1: the shared teacher
   const v1 = async (a, b) => (await pg.query("SELECT public.social_same_class($1, $2) AS s", [a, b])).rows[0].s;
   assert.equal(await v1(A1, A3), true, "before G8: every pupil of the same teacher is one 'class'");
@@ -82,9 +85,13 @@ test("G8 static: not applied, after D-392's base and before its activation; only
   assert.doesNotMatch(sql, /selected_grade/i, "the pupil-chosen grade decides nothing social");
   assert.doesNotMatch(sql, /get_leaderboard|get_classroom_leaderboard/, "the leaderboards (incl. the anonymous global one, 9) are untouched");
   // 8: no other migration reads the group tables — a pupil without a group keeps every academic function
-  for (const f of readdirSync(MIGDIR).filter((n) => n.endsWith(".sql") && n !== FILE)) {
+  // The opening of name registration (20261203220460) is the one exception: it CHECKS the live catalogue (to_regclass and
+  // social_same_class's definition) before it opens anything. It reads no group row and is no academic function.
+  const OPENING = "20261203220460_student_display_name_open_d396.sql";
+  for (const f of readdirSync(MIGDIR).filter((n) => n.endsWith(".sql") && n !== FILE && n !== OPENING)) {
     assert.doesNotMatch(MIG(f).replace(/--[^\n]*/g, ""), /class_group/, `${f} must not depend on class groups`);
   }
+  assert.doesNotMatch(MIG(OPENING).replace(/--[^\n]*/g, ""), /\b(FROM|JOIN)\s+public\.class_group/i, "the opening reads no group row");
 });
 
 test("G8 runtime: same group sees, other group of the same teacher does not, moving and archiving revoke at once (1, 2, 6, 7)", async () => {
@@ -236,7 +243,7 @@ test("'Min klasse' (20261203220400) follows the social class: same group only, g
     CREATE TABLE public.teacher_spotlights (teacher_id uuid, student_id uuid, label text, message text);
     INSERT INTO public.student_progress (student_id, prestige_score, xp)
       SELECT id, 10, 100 FROM public.profiles WHERE role = 'student';`);
-  await pg.exec(fnStatement(D395, "student_display_name"));
+  await pg.exec(fnStatement(FOUNDATION, "student_display_name"));
   await pg.exec(MIG(LEADERBOARD));
   // the only change against D-394's reviewed body is the classroom filter
   const strip = (f) => fnStatement(f, "get_classroom_leaderboard").replace(/\s+/g, " ");
@@ -259,4 +266,91 @@ test("'Min klasse' (20261203220400) follows the social class: same group only, g
   assert.deepEqual(await board(A2), [A2, A4].sort(), "14: removing from a group revokes at once");
   assert.deepEqual(await board(A3), [A3]);
   await pg.close();
+});
+
+// ── The global leaderboard ("Alle", 20261203220450) asks the same social class rule (follow-up order 2026-12-09, §3.4) ─────────
+test("'Alle' (20261203220450) names only the caller's social class; ranks, anonymity and the teacher view are unchanged (§3.4 1–10)", async () => {
+  const { pg, as } = await world();
+  assert.ok(Object.keys(NOT_IN_PRODUCTION).includes(GLOBAL), "listed in NOT_IN_PRODUCTION");
+  assert.ok(D395 < FILE && FILE < GLOBAL && GLOBAL < ACTIVATE, "after D-395 part 2 and D-396, before the activation");
+  const code = (f) => MIG(f).split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+  assert.deepEqual(code(GLOBAL).match(/CREATE OR REPLACE FUNCTION public\.\w+/g), ["CREATE OR REPLACE FUNCTION public.get_leaderboard"]);
+  assert.doesNotMatch(code(GLOBAL), /\b(ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|POLICY|TRIGGER)\b/, "the function only");
+  assert.doesNotMatch(code(GLOBAL), /class_group/, "no second class rule: the file asks social_same_class, never the group tables");
+  // the only change against D-395 part 2's reviewed body is who counts as a classmate
+  const strip = (f) => fnStatement(f, "get_leaderboard").replace(/--[^\n]*/g, "").replace(/\s+/g, " ");
+  assert.equal(
+    strip(GLOBAL).replace("(v_role = 'student' AND public.social_same_class(v_uid, c.id))",
+                          "(v_role = 'student' AND v_teacher_id IS NOT NULL AND c.teacher_id = v_teacher_id)"),
+    strip(D395), "exactly one expression changes");
+
+  await pg.exec(`
+    CREATE TABLE public.student_progress (student_id uuid PRIMARY KEY, prestige_score integer NOT NULL DEFAULT 0, xp integer NOT NULL DEFAULT 0);
+    ALTER TABLE public.profiles ADD COLUMN active_title text;
+    CREATE TABLE public.titles (id text PRIMARY KEY, name text, rarity text);
+    INSERT INTO public.titles VALUES ('t1', 'Opdageren', 'rare');
+    UPDATE public.profiles SET active_title = 't1' WHERE id = '${A3}';
+    INSERT INTO public.student_progress (student_id, prestige_score, xp) VALUES
+      ('${A1}', 90, 900), ('${A2}', 80, 800), ('${A3}', 70, 700), ('${A4}', 60, 600), ('${NOGROUP}', 50, 500), ('${B1}', 100, 1000);
+    UPDATE public.profiles SET display_name = 'Navn ' || right(id::text, 2) WHERE role = 'student';`);
+  await pg.exec(fnStatement(FOUNDATION, "student_display_name"));
+  await pg.exec(fnStatement(D395, "get_leaderboard"));
+  await pg.exec("GRANT EXECUTE ON FUNCTION public.get_leaderboard() TO authenticated");
+  const rows = async (uid) => (await as(uid, "SELECT * FROM public.get_leaderboard()")).rows;
+  const shape = (r) => r.map((x) => [x.player_rank, x.prestige_score, x.xp, x.title_name, x.is_current_user].join("|"));
+  const before = { A1: await rows(A1), TA: await rows(TA) };
+
+  const g1 = (await as(TA, "SELECT public.create_class_group('7.A') AS g")).rows[0].g;
+  const g2 = (await as(TA, "SELECT public.create_class_group('9.B') AS g")).rows[0].g;
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g1, [A1, A2]]);
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A3, A4]]);
+  // before the switch the global list lists the other group of the same teacher; D-395 part 1's caller-scoped name read
+  // (owner decision 2026-12-15) already shows it only as 'Elev', and the own teacher keeps the name
+  assert.equal((await rows(A1)).find((x) => x.prestige_score === 70).display_name, "Elev");
+  assert.ok((await rows(TA)).some((x) => x.display_name === "Navn 13"));
+
+  await pg.exec(MIG(GLOBAL));
+  const named = async (uid) => (await rows(uid)).filter((x) => x.display_name !== "Elev").map((x) => x.display_name).sort();
+  assert.deepEqual(await named(A1), ["Navn 11"], "after 'Alle', before the opening: only the own name");
+  // the opening's group-widened name read (its fail-closed preconditions are tested in student-display-name-open-d396)
+  await pg.exec(fnStatement(OPEN, "student_display_name"));
+  assert.deepEqual(await named(A1), ["Navn 11", "Navn 12"], "1: same social class sees approved names; 2: the other group of the same teacher does not");
+  assert.deepEqual(await named(B1), ["Navn 21"], "3: another teacher's pupils see no name");
+  assert.deepEqual(await named(NOGROUP), ["Navn 15"], "6: a pupil without a group identifies nobody");
+  // 7: ranking, scores, titles and the caller's own row are unchanged; only names went
+  assert.deepEqual(shape(await rows(A1)), shape(before.A1), "7: the ranking is computed exactly as before");
+  // 8: no identifier of anybody else — user_id only on the caller's own row, and no other id column at all
+  for (const uid of [A1, NOGROUP, B1]) {
+    const r = await rows(uid);
+    assert.deepEqual(r.filter((x) => x.user_id !== null).map((x) => x.user_id), [uid], "8: only the caller's own id");
+    assert.deepEqual(Object.keys(r[0]).sort(), ["active_title", "display_name", "is_current_user", "player_rank", "prestige_score", "title_name", "title_rarity", "user_id", "xp"]);
+  }
+  // 4: the pupil-chosen grade widens nothing
+  await pg.exec(`UPDATE public.profiles SET selected_grade = 9 WHERE id = '${A1}'`);
+  assert.deepEqual(await named(A1), ["Navn 11", "Navn 12"], "4: selected_grade changes no social access");
+  // 5: a move revokes at the next request; the new group is visible at once
+  await as(TA, "SELECT public.set_class_group_members($1, $2::uuid[])", [g2, [A2]]);
+  assert.deepEqual(await named(A1), ["Navn 11"], "5: moving A2 away removes the name at the next call");
+  assert.deepEqual(await named(A2), ["Navn 12", "Navn 13", "Navn 14"]);
+  await as(TA, "SELECT public.remove_from_class_group($1::uuid[])", [[A4]]);
+  assert.deepEqual(await named(A2), ["Navn 12", "Navn 13"], "5: removal revokes at once");
+  // 9: a teacher still sees every own pupil by name, whatever the group, and nobody else's
+  assert.deepEqual(await named(TA), ["Navn 11", "Navn 12", "Navn 13", "Navn 14", "Navn 15"], "9: the teacher view is unchanged");
+  assert.deepEqual(shape(await rows(TA)), shape(before.TA));
+  assert.deepEqual(await named(TB), ["Navn 21"]);
+  // 10: the profile rule is untouched by this file (it is social_same_class itself, proven above and in D-392's tests)
+  assert.equal((await pg.query("SELECT public.social_same_class($1, $2) AS s", [A1, A3])).rows[0].s, false);
+  // anon is still refused
+  const anon = await as("anon", "SELECT * FROM public.get_leaderboard()");
+  assert.equal(anon.ok, false);
+  await pg.close();
+});
+
+test("the NEWEST definition of every pupil-facing leaderboard asks social_same_class (no later file may re-open the teacher_id rule)", () => {
+  const files = readdirSync(MIGDIR).filter((f) => /^\d{14}_.*\.sql$/.test(f)).sort();
+  for (const [fn, rule] of [["get_leaderboard", /public\.social_same_class\(v_uid, c\.id\)/], ["get_classroom_leaderboard", /public\.social_same_class\(v_uid, id\)/]]) {
+    const newest = files.filter((f) => new RegExp(String.raw`CREATE\s+OR\s+REPLACE\s+FUNCTION\s+public\.` + fn + String.raw`\s*\(\s*\)`).test(MIG(f).replace(/--[^\n]*/g, ""))).pop();
+    assert.ok(newest, fn);
+    assert.match(fnStatement(newest, fn), rule, `${fn}: newest definition (${newest}) uses the one social class rule`);
+  }
 });

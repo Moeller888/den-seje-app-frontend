@@ -82,6 +82,25 @@ class Server {
   failRpc = new Set<string>();
   failOnce = new Set<string>();
   revoked = new Set<string>();
+  // Held replies: a key is "fn" or "fn|profileRef". The reply is COMPUTED when released (so a revocation in between counts),
+  // which lets a test make replies arrive in any order it chooses — deterministically, without timers.
+  gates = new Map<string, { promise: Promise<void>; release: () => void }>();
+  replied: string[] = [];
+
+  hold(key: string): () => void {
+    let release!: () => void;
+    const promise = new Promise<void>((r) => { release = r; });
+    this.gates.set(key, { promise, release });
+    return () => { this.gates.delete(key); release(); };
+  }
+  async handleAsync(fn: string, args: any): Promise<any> {
+    const key = args?.p_profile_ref ? `${fn}|${args.p_profile_ref}` : fn;
+    const gate = this.gates.get(key) ?? this.gates.get(fn);
+    if (gate) await gate.promise;
+    const reply = this.handle(fn, args);
+    this.replied.push(key);
+    return reply;
+  }
 
   classmates() {
     const me = PUPILS.find((p) => p.id === this.student)!;
@@ -168,7 +187,7 @@ async function setup(page: Page, srv: Server, { featureOn = true } = {}) {
   const offHost: string[] = [];
   const errors: string[] = [];
   expect(CONFIG_ON).toContain("ENABLE_SOCIAL_PROFILES = true;");
-  await page.exposeBinding("__srv", (_src, fn: string, args: any) => srv.handle(fn, args));
+  await page.exposeBinding("__srv", (_src, fn: string, args: any) => srv.handleAsync(fn, args));
   await page.addInitScript((sid) => { (window as any).__STUDENT = sid; }, srv.student);
   await page.route("**/*", async (route) => {
     const u = route.request().url();
@@ -356,6 +375,195 @@ test("G8-7: after the teacher moves B, A's next open is refused, nothing of B's 
   await thumbnailsSettled(page);
   const repeat = await page.evaluate(async (ref) => (window as any).__srv("get_student_social_profile", { p_profile_ref: ref }), PLAIN);
   expect(repeat.error?.message).toBe("profile_not_available");
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// ── G8: realistic quick navigation (D-396 follow-up order §6) ─────────────────────────────────────────────
+// Replies are held and released by the test (Server.hold), so "the older reply arrives last" is produced on purpose,
+// not hoped for. After a release the test waits until the server has answered and the page has rendered a frame.
+async function answered(page: Page, srv: Server, key: string) {
+  await expect.poll(() => srv.replied.includes(key), { timeout: 10000 }).toBe(true);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null)))));
+}
+
+test("G8 quick tab switch: a late 'Min klasse' reply never paints under 'Alle'", async ({ page }) => {
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  await page.goto(baseUrl + "/leaderboard.html");
+  await expect(page.locator("#mainContent")).toBeVisible({ timeout: 15000 });
+  const release = srv.hold("get_classroom_leaderboard");
+  await page.locator("#modeClass").click();                       // the class request is now in flight …
+  await page.locator("#modeGlobal").click();                      // … and the pupil switches back before it answers
+  await expect(page.locator("#rankListHeader")).toHaveText("Rangliste");
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await expect(page.locator("#playerCount")).toContainText("spillere");
+  release();
+  await answered(page, srv, "get_classroom_leaderboard");
+  // still the global list: no class count, no weekly section, no profile button, the other class pseudonymous
+  await expect(page.locator("#modeGlobal")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#rankListHeader")).toHaveText("Rangliste");
+  await expect(page.locator("#playerCount")).toContainText("spillere");
+  await expect(page.locator("#weeklySection")).toBeHidden();
+  await expect(page.locator("button.sp-open")).toHaveCount(0);
+  await expect(page.locator("#mainContent")).not.toContainText("navn-b1");
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("G8 out-of-order profiles: closing A and opening B before A answers shows B, never A", async ({ page }) => {
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  await openClassTab(page);
+  const releaseA = srv.hold(`get_student_social_profile|${NS}`);
+  await openBtn(page, NS).click();
+  await expect(dialog(page).locator("#spState")).toHaveText("Henter profil…");
+  await page.keyboard.press("Escape");
+  await expect(dialog(page)).toBeHidden();
+  await openBtn(page, PLAIN).click();
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-plain");
+  releaseA();
+  await answered(page, srv, `get_student_social_profile|${NS}`);
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-plain");
+  await expect(dialog(page)).not.toContainText("navn-ns");
+  await expect(dialog(page).locator("#spBody")).toHaveAttribute("data-profile-ref", PLAIN);
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("G8 revoked while in flight: the reply computed after the group change is a refusal, and the card is dropped", async ({ page }) => {
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  await openClassTab(page);
+  const release = srv.hold(`get_student_social_profile|${PLAIN}`);
+  await openBtn(page, PLAIN).click();
+  await expect(dialog(page).locator("#spState")).toHaveText("Henter profil…");
+  srv.revoked.add(PLAIN);                                          // the teacher moves B while A's request is on its way
+  release();
+  await expect(dialog(page).locator("#spState")).toHaveText("Profilen er ikke tilgængelig.");
+  await expect(dialog(page).locator("#spBody")).toBeEmpty();
+  await expect(dialog(page)).not.toContainText("navn-plain");
+  await page.keyboard.press("Escape");
+  await expect(openBtn(page, PLAIN)).toHaveCount(0);
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// Hidden → visible, as when the pupil returns to the tab. The browsers do not let a test hide a tab, so the document's
+// visibilityState is overridden for the event; the code under test reads the same property and event.
+async function tabHiddenThenVisible(page: Page) {
+  await page.evaluate(() => {
+    const set = (v: string) => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => v });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    set("hidden");
+    set("visible");
+  });
+}
+
+test("G8 tab reactivation: an open profile is checked once; withdrawn access removes it, kept access keeps it", async ({ page }) => {
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  await openClassTab(page);
+  const asks = (ref: string) => srv.calls.filter((c) => c.fn === "get_student_social_profile" && c.args.p_profile_ref === ref).length;
+
+  // kept access: one extra call, the profile stays
+  await openBtn(page, NS).click();
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-ns");
+  await tabHiddenThenVisible(page);
+  await expect.poll(() => asks(NS)).toBe(2);
+  await answered(page, srv, `get_student_social_profile|${NS}`);
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-ns");
+  await page.keyboard.press("Escape");
+
+  // withdrawn while the tab was in the background: the open profile is removed on return
+  await openBtn(page, PLAIN).click();
+  await expect(dialog(page).locator("#spName")).toHaveText("navn-plain");
+  srv.revoked.add(PLAIN);
+  await tabHiddenThenVisible(page);
+  await expect(dialog(page).locator("#spState")).toHaveText("Profilen er ikke tilgængelig.");
+  await expect(dialog(page).locator("#spBody")).toBeEmpty();
+  await expect(dialog(page)).not.toContainText("navn-plain");
+  expect(asks(PLAIN)).toBe(2);                                     // one open + one check, nothing more
+  await page.keyboard.press("Escape");
+  await expect(openBtn(page, PLAIN)).toHaveCount(0);
+
+  // closed dialog: returning to the tab asks nothing
+  const before = srv.calls.length;
+  await tabHiddenThenVisible(page);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+  expect(srv.calls.length).toBe(before);
+  expect(blocked(offHost)).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+// A pupil reloads or leaves while thumbnails are still loading. The avatar assets are held by the test, so the requests
+// are provably in flight when the page goes away. WebKit (only WebKit) reports each request cancelled by a navigation as
+// "Fetch API cannot load <url> due to access control checks." — the app has already caught the rejection; the message
+// comes from the engine tearing the old document down. That also hits a fetch the dying document starts AFTER its held one
+// was cancelled (the renderer goes on to the next layer): it is refused before it reaches the network, so it is never in
+// the held list (measured 2026-12-11). The test accepts exactly that message, only on WebKit, only for this origin's
+// /assets/avatar/ files, and only in the navigation window; every other error anywhere fails the test.
+test("G8 navigation while avatars load: reload and leave-and-return mid-load end in a correct, fresh leaderboard", async ({ page, browserName }) => {
+  test.setTimeout(60_000);
+  const srv = new Server();
+  const { offHost, errors } = await setup(page, srv);
+  let holding = false;
+  const held: string[] = [];
+  await page.route("**/assets/avatar/**", async (route) => {
+    if (!holding) return route.fallback();
+    held.push(route.request().url());                               // never answered: cancelled by the navigation
+  });
+  const navWindow = async (navigate: () => Promise<unknown>, { toLeaderboard = true } = {}) => {
+    const from = errors.length;
+    await navigate();
+    if (toLeaderboard) await expect(page.locator("#mainContent")).toBeVisible({ timeout: 15000 });
+    else await page.waitForLoadState("load");
+    const during = errors.slice(from);
+    // Playwright splits an error text at its first colon and drops the next character, so String(e) shows "http: /host".
+    const pre = `Fetch API cannot load ${baseUrl.replace("://", ": /")}/assets/avatar/`, post = ".svg due to access control checks.";
+    const engineCancel = (e: string) =>
+      e.startsWith(pre) && e.endsWith(post) && /^[a-z0-9/-]+$/.test(e.slice(pre.length, e.length - post.length));
+    if (browserName === "webkit") expect(during.filter((e) => !engineCancel(e))).toEqual([]);
+    else expect(during).toEqual([]);
+    errors.splice(from);                                            // accounted for above; later errors are checked again
+  };
+
+  await openClassTab(page);
+  await thumbnailsSettled(page);
+  // 1. reload while every thumbnail is still fetching
+  holding = true;
+  await page.locator("#modeGlobal").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Rangliste");
+  await page.locator("#modeClass").click();
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await expect.poll(() => held.length, { timeout: 10000 }).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+  await navWindow(() => page.reload());
+  holding = false;
+  await page.locator("#modeClass").click();
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await thumbnailsSettled(page);
+  await expect(openBtn(page, NS)).toHaveCount(1);
+
+  // 2. leave and come back while thumbnails are fetching; the class is re-read, nothing is half-drawn
+  srv.revoked.add(PLAIN);
+  await thumbnailsSettled(page);
+  holding = true;                                                  // a fresh document: its asset cache is empty
+  await openClassTab(page);
+  const heldBefore = held.length;
+  await expect.poll(() => held.length, { timeout: 10000 }).toBeGreaterThan(heldBefore);
+  await navWindow(() => page.goto(baseUrl + "/__away-from-the-leaderboard"), { toLeaderboard: false });
+  holding = false;
+  await navWindow(() => page.goBack());
+  if ((await page.locator("#modeClass").getAttribute("aria-selected")) !== "true") await page.locator("#modeClass").click();
+  await expect(page.locator("#rankListHeader")).toHaveText("Klassens rangliste");
+  await expect(page.locator("#loadingState")).toBeHidden();
+  await thumbnailsSettled(page);
+  await expect(page.locator("#mainContent")).not.toContainText("navn-plain");
+  await expect(openBtn(page, PLAIN)).toHaveCount(0);
+  await expect(openBtn(page, NS)).toHaveCount(1);
   expect(blocked(offHost)).toEqual([]);
   expect(errors).toEqual([]);
 });

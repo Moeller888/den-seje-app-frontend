@@ -11,7 +11,7 @@ import {
 } from "../../js/class-groups/model.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const D395 = join(ROOT, "supabase", "migrations", "20261203200500_student_display_name_administrative_d395.sql");
+const D395 = join(ROOT, "supabase", "migrations", "20261203200400_student_display_name_foundation_d395.sql");
 
 const SAMPLES = ["7.A", "Åbo Ø-hold", "anna.h", "Bo_K", "a", "x".repeat(32), "x".repeat(33), "", " 7.A", "7.A ", "7  A",
   "https://x.dk", "a@b", "7.A\nhej", "<b>", "😀", "Zoë", "Ünal", "Elev", "Ñandú", "tab\tx", "a'b", "é".repeat(32)];
@@ -103,6 +103,10 @@ test("refusals in the teacher's words; the server's own text is never shown; a m
   assert.match(errorText({ message: "forbidden" }), /adgang/);
   assert.match(errorText({ message: "invalid_group_name" }), /Holdnavnet/);
   assert.match(errorText({ message: "invalid_display_name" }), /Navnet/);
+  // before D-396's opening the setter is closed for every API role: say so plainly, not "try again"
+  const closed = errorText({ message: "permission denied for function set_student_display_name", code: "42501" });
+  assert.match(closed, /endnu ikke godkendes/); assert.match(closed, /Intet er ændret/); assert.doesNotMatch(closed, /Prøv igen/);
+  assert.equal(errorText({ message: "permission denied for function create_class_group" }), "Det lykkedes ikke. Intet er ændret. Prøv igen om lidt.", "only the name setter's refusal gets that text");
   assert.equal(errorText({ message: "relation public.x does not exist at character 7" }), "Det lykkedes ikke. Intet er ændret. Prøv igen om lidt.");
   assert.equal(isMissingFunction({ code: "PGRST202", message: "Could not find the function public.get_class_group_roster" }), true);
   assert.equal(isMissingFunction({ message: "function public.get_class_group_roster() does not exist" }), true);

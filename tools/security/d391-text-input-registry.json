@@ -455,12 +455,14 @@
     "set_student_display_name(uuid, text)": {
       "class": "teacher-text",
       "review": "audited",
-      "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Re-reviewed 2026-12-15 (PR #803, owner orders): CLOSED for every API role (PUBLIC, anon, authenticated, service_role) until D-396's opening file verifies the class boundary; body unchanged. Not in production (migration not applied).",
+      "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Re-reviewed 2026-12-15 (PR #803, owner orders): CLOSED for every API role (PUBLIC, anon, authenticated, service_role) until D-396's opening file verifies the class boundary; body unchanged. Re-reviewed 2026-12-17 (PR #791, D-396 opening 20261203220460): EXECUTE for authenticated ONLY, granted in the same transaction as, and only after, the opening's fail-closed checks (class-group rule live in social_same_class and both leaderboards, setter not already executable; refuses with d396_open_refused otherwise), and verified exactly authenticated afterwards. The body still admits only the pupil's own teacher or a super_admin, so a pupil still cannot write any name; body unchanged. Not in production (migrations not applied).",
       "source": "20261203200400_student_display_name_foundation_d395.sql",
       "sha256": "b7b602c2fd83b900",
       "privileges": [
         "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon",
-        "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM authenticated, service_role"
+        "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM authenticated, service_role",
+        "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon, service_role",
+        "GRANT EXECUTE ON FUNCTION public.set_student_display_name(uuid, text) TO authenticated"
       ]
     },
     "set_student_domains(uuid, text[])": {

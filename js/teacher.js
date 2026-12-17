@@ -222,7 +222,6 @@ createStudentBtn.addEventListener("click", async () => {
 
   createStudentBtn.disabled = true;
 
-  const beforeIds = rosterStudents.map(s => s.student_id);
   const chosenGroup = createGroupField && !createGroupField.hidden ? createGroupSelect.value : "";
 
   let data = null;
@@ -254,7 +253,10 @@ createStudentBtn.addEventListener("click", async () => {
   await refreshAfterRosterChange();
 
   if (chosenGroup && classGroups?.available()) {
-    const placed = await classGroups.placeNewStudent(beforeIds, chosenGroup);
+    // The id create-student returned for the account this request created (absent from an older deployment → nobody is
+    // placed, and the teacher is told so).
+    const newId = typeof data?.student_id === "string" ? data.student_id : null;
+    const placed = await classGroups.placeNewStudent(newId, chosenGroup);
     if (placed.text) {
       const p = document.createElement("p");
       p.id = "createGroupResult";

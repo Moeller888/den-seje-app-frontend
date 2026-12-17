@@ -467,20 +467,22 @@ export function mountClassGroupsAdmin({ box, rpc, getVisibility, onGroupsChanged
   approveBtn.onclick = askApprove;
 
   /**
-   * A pupil was just created with a chosen group. `beforeIds` are the roster ids before creation; the new pupil is the one
-   * id that was not there. Exactly one new id is required — anything else places nobody and says so.
+   * A pupil was just created with a chosen group. `studentId` is the id create-student returned for the account THIS
+   * request created (D-396 §4) — never inferred from the roster, which two simultaneous creations would make ambiguous.
+   * The account exists whatever happens here: placement is a second, separate step, and a pupil without a group uses the
+   * platform as before. Every outcome is said in plain Danish; nobody else is ever placed.
    */
-  async function placeNewStudent(beforeIds, groupId) {
+  async function placeNewStudent(studentId, groupId) {
     const g = groups.find((x) => x.id === groupId);
-    if (!g) return { ok: false, text: "" };
-    const before = new Set(beforeIds);
-    const fresh = (getVisibility() || []).map((v) => v && v.student_id).filter((id) => id && !before.has(id));
-    if (fresh.length !== 1) return { ok: false, text: `Eleven blev ikke placeret på ${g.name}. Placér eleven under Hold og navne.` };
-    const r = await call("set_class_group_members", { p_group: g.id, p_students: fresh });
+    if (!g) {
+      return { ok: false, text: "Eleven er oprettet, men det valgte hold findes ikke længere. Placér eleven under Hold og navne." };
+    }
+    const later = `Eleven er oprettet, men ikke placeret på ${g.name}. Placér eleven under Hold og navne.`;
+    // An older create-student (before the id was returned) gives no id: place nobody rather than guess.
+    if (typeof studentId !== "string" || studentId.length === 0) return { ok: false, text: later };
+    const r = await call("set_class_group_members", { p_group: g.id, p_students: [studentId] });
     await refresh();
-    return r.ok
-      ? { ok: true, text: `Eleven er placeret på ${g.name}.` }
-      : { ok: false, text: `Eleven blev ikke placeret på ${g.name}. Placér eleven under Hold og navne.` };
+    return r.ok ? { ok: true, text: `Eleven er placeret på ${g.name}.` } : { ok: false, text: later };
   }
 
   return {

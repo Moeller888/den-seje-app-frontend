@@ -880,7 +880,13 @@
 
   // ── Load & render ─────────────────────────────────────────────────────────
 
+  // Every load gets a number; only the newest may paint. A quick tab switch (or a bfcache reload while one is in flight)
+  // can make an older reply arrive last — without this, "Min klasse" (names, avatars, profile buttons) could be painted
+  // under the "Alle" tab. A superseded load stops silently: the newer load owns the page and shows its own state.
+  let loadSeq = 0;
+
   async function loadAndRender() {
+    const mySeq = ++loadSeq;
     const loadingEl = document.getElementById("loadingState");
     const errorEl   = document.getElementById("errorState");
     const mainEl    = document.getElementById("mainContent");
@@ -909,6 +915,7 @@
         // null unless the flag is on and the call succeeds → the plain leaderboard below.
         loadSocialCards(rpc, { enabled: isSocialProfilesEnabled(), classMode: true }),
       ]);
+      if (mySeq !== loadSeq) return; // superseded by a newer load
       socialCards = cards;
 
       if (lbResult.error) {
@@ -927,6 +934,7 @@
       }
     } else {
       const { data, error } = await supabase.rpc("get_leaderboard");
+      if (mySeq !== loadSeq) return; // superseded by a newer load
       if (error) loadError = error;
       else leaderboardData = data;
     }
