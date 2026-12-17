@@ -242,7 +242,9 @@ test("L16 alle koder er dokumenterede og adskilt fra motorens koder", () => {
 test("L17 isolation: kun motoren, node:crypto og skrivebeskyttet node:fs til kodehashen (ingen database, netværk eller filskrivning)", () => {
   const src = readFileSync(new URL("../../tools/mastery-fold/laesemodel.mjs", import.meta.url), "utf8");
   const imports = [...src.matchAll(/^import .* from "([^"]+)";$/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(imports, ["./fold.mjs", "node:crypto", "node:fs"]);
+  // K8a (F08/F13): motoren nås kun gennem tidskontrakten, og arv kontrolleres mod L2's validerede indgang. Ingen af de
+  // to importerer andet end den låste motor (tidskontrakten) eller intet (L2); se k8a-regression F08-1.
+  assert.deepEqual(imports, ["./fold-tidskontrakt.mjs", "./l2-katalog.mjs", "node:crypto", "node:fs"]);
   assert.match(src, /^import \{ readFileSync \} from "node:fs";$/m, "kun readFileSync");
   assert.doesNotMatch(src.replace(/^\/\/.*$/gm, ""), /supabase|fetch\(|XMLHttpRequest|writeFile|process\.env/i);
 });
@@ -356,7 +358,10 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
   assert.equal(kanonisk(r.sporbarhed.brugte_rækker), kanonisk(["r1", "r2", "r3", "r4", "r5", "r6"]));
   // 0.3.0: resultat_sha256 og grundlag_sha256 omfatter kodehashes og ændres derfor ved enhver kodeændring (bevidst).
   // Regressionen låser derfor det funktionelle output uden kodehashes.
-  const { resultat_sha256, motor_kode_sha256, læsemodel_kode_sha256, ...funktionelt } = ud;
+  // K8a-afslutning: også tidskontraktens og L2's kodehashes står nu i outputtet og holdes uden for låsen (samme princip).
+  const { resultat_sha256, motor_kode_sha256, læsemodel_kode_sha256, tidskontrakt_kode_sha256, l2_kode_sha256, ...funktionelt } = ud;
+  assert.match(tidskontrakt_kode_sha256, /^[0-9a-f]{64}$/);
+  assert.match(l2_kode_sha256, /^[0-9a-f]{64}$/);
   funktionelt.resultater = funktionelt.resultater.map(({ grundlag_sha256, ...x }) => x);
   assert.equal(sha(funktionelt), GOLD);
 });
@@ -365,4 +370,13 @@ test("L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres
 // 0.4.0 (K7, 2026-12-16): KUN versionsteksten "laesemodel-0.4.0" i outputtet er ændret. Bevist ved at sætte
 // versionsteksten tilbage til "laesemodel-0.3.0" i 0.4.0-outputtet: hashen er da præcis 73f9664a…9416. Scenariet er i
 // tilstanden "udvikling", hvor rettelser stadig må demonstreres; K7's ændringer gælder den strenge tilstand.
-const GOLD = "eb89d864d58e7f1f8249432545458bcab0a4019be40667d275d20a2a29dd629b";
+// 0.4.0: eb89d864…d629b.
+// 0.5.0 (K8a, 2026-12-16): KUN versionsteksten og fire nye, tomme eller beskrivende felter er ændret: tidskontrakt
+// ("fold-tidskontrakt-0.1.0"), katalog_proveniens ("uverificeret"), afviste_opgaveflag ([]) og afviste_inputklasser ([]).
+// Bevist ved at fjerne de fire felter og sætte versionsteksten til "laesemodel-0.4.0": hashen er da præcis eb89d864…d629b.
+// Scenariet er i tilstanden "udvikling"; K8a's afvisninger (F07, F13, F18) gælder den strenge tilstand.
+// 0.5.0 før K8a-afslutningen: 2368fc56…f100d.
+// K8a-afslutning (2026-12-17, stadig 0.5.0, ucommittet): KUN ét nyt, tomt felt i det funktionelle output
+// (afviste_eksponeringer: []); de to nye kodehashes holdes uden for låsen ovenfor. Bevist ved at fjerne feltet: hashen er
+// da præcis 2368fc56…f100d. Scenariet er stadig "udvikling", hvor eksponeringer, katalog og hjælp behandles som før.
+const GOLD = "5c55673e69a553c1fb8f10c2abc709fe6564e2fd084e0f645944b07a672c470b";

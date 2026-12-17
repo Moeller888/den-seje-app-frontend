@@ -12,6 +12,7 @@
   "fase06.test.mjs",
   "g6-faelles.test.mjs",
   "k7-regression.test.mjs",
+  "k8a-regression.test.mjs",
   "l2-katalog.test.mjs",
   "laesemodel.test.mjs",
   "mastery-spec.test.mjs",
@@ -1053,6 +1054,106 @@
   {
    "fil": "k7-regression.test.mjs",
    "navn": "K7-F08-4 tidskontrakten er isoleret: importerer kun den låste motor"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-TG-1 tillidskortet klassificerer alle oplysningsklasser; kun uverificerede klasser afvises"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-TG-2 et inputfelt uden plads i tillidskortet bruges aldrig og rapporteres (fx lærerbedømmelser)"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-TG-3 hver klasse med behandlingen \"afvis\" har ingen virkning i streng tilstand (men ville have virket i udvikling)"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-TG-4 alle nye afvisningskoder er dokumenterede"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F18-1 streng tilstand: et uverificeret opgaveflag kan ikke fjerne gyldig negativ evidens eller skabe mestring"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F18-2 udviklingstilstand demonstrerer stadig flaget, men aldrig autoritativt"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F18-3 autoritativ tilbagetrækning via L2 giver faglig revurdering; en historisk genskabelse før tilbagetrækningen er uændret"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F18-4 en tilbagetrækning uden gyldigt tidspunkt gør kataloget ugyldigt; ukendt tidspunkt fremstilles aldrig som kendt historisk ugyldighed"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-1 et katalog givet direkte kan ikke lade en kobling fra en tidligere målversion tælle uden L2's arvekontrol"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-2 et selvangivet stempel eller en kopi af et L2-katalog etablerer ikke arven"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-3 streng tilstand kræver koblingens målversion; samme målversion kræver ingen arv; udvikling er uændret"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F08-1 importgrafen: pilotkernen når kun motoren gennem tidskontrakten; direkte brug af fold.mjs er kendt og afgrænset"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F08-2 læsemodellen bruger tidskontraktens kontrol: ugyldig zone eller kalenderdato afvises, zoneløs som før"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F08-3 læsemodellens resultat er uafhængigt af maskinens tidszone"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F07-1 streng tilstand: en manglende eller tom hint-log uden registreret dækning giver ikke autoritet til hints_used = 0"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F07-2 et selvangivet fravær af hjælpefunktion giver ikke autoritet"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F07-3 positive tilfælde: registreret L3-dækning bruges; modstrid med loggen afvises stadig; udvikling er uændret"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-S-1 streng tilstand: en selvangivet eksponering har ingen faglig virkning, og manglende registrering er aldrig kendt dækning"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-S-2 bedømmelser: en lærerbedømt række er ikke evidens, og en lærervurdering i inputtet bruges ikke"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-4 streng tilstand: et direkte konstrueret katalog med samme målversion er uverificeret i sin helhed (én fælles regel)"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-5 valideringen gælder de anvendte oplysninger: getter eller toJSON på et registreret L2-katalog ændrer intet"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F13-6 et valideret katalog kan ikke genbruges på et uforeneligt grundlagstidspunkt; gyldige kataloger virker fortsat"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-F07-4 ukendt, modstridende eller manglende hjælpedækning kan ikke stiltiende forbedre vurderingen ved at fjerne negativ evidens"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-A-1 autoritativ betyder lokal streng behandling, ikke proveniens; blokerende mangler skal læses sammen med det"
+  },
+  {
+   "fil": "k8a-regression.test.mjs",
+   "navn": "K8a-V-1 sporbarhed: kodehashes for tidskontrakt og L2 samt katalogets grundlag og versionsarv står i vurderingen"
   }
  ]
 }

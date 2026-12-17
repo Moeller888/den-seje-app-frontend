@@ -57,7 +57,8 @@ test("T00 positiv kontrol: det umanipulerede udtræk er autoritativt, og x tæll
   const { s, x } = opsæt();
   const ud = læs(s.udtræk(), P, NU);
   assert.equal(ud.autoritativ, true);
-  assert.deepEqual(ud.kontroller, { rundekontrol: true, eksponering_kendt: true, hjælp_krydstjekket: true });
+  // K8a-afslutning: i streng tilstand er eksponeringshistorikken ukendt (ingen kontrakt binder eksponeringer; C1).
+  assert.deepEqual(ud.kontroller, { rundekontrol: true, eksponering_kendt: false, hjælp_krydstjekket: true });
   const r = ét(ud);
   assert.ok(r.resultat.counted_evidence.includes(x.id));
   assert.equal(r.resultat.state, "mestret");

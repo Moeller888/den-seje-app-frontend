@@ -21,7 +21,28 @@
 // Koblingsfejl (type A på en KOBLINGSVERSION, fx forkert delkompetence på en post) rettes aldrig stiltiende: den fejlbehæftede
 // version trækkes tilbage, og gamle rækker genfortolkes KUN gennem en eksplicit, godkendt rettelsesrelation. Uden den bruges
 // rækkerne ikke (læsemodellen: koblingsversion_ukendt).
-export const L2_VERSION = "l2-katalog-0.3.0";
+import { kontrollérTid } from "./fold-tidskontrakt.mjs";
+export const L2_VERSION = "l2-katalog-0.4.0";
+// 0.4.0 (K8a):
+//   F13  Én fælles valideret indgang: `tilLæsemodelKatalog` er det eneste sted, arvereglerne (A1/B/C/D) anvendes. Dens
+//        katalog registreres i et modulprivat register sammen med en kopi af indholdet (`erL2Katalog`). Læsemodellen
+//        accepterer kun arv mellem målversioner fra et registreret, uændret katalog. Registreringen er objektidentitet i
+//        processen, ikke et felt i inputtet, og kan derfor ikke selvangives; et serialiseret eller ændret katalog er
+//        ikke længere registreret. Hver koblingsversion bærer `mål_versioner` (den målversion, posterne blev koblet
+//        under) og `arv` pr. mål.
+//   F18  En opgaveversion trukket tilbage i kataloget (autoritativ tilbagetrækning af fejlbehæftet indhold) er ugyldig
+//        fra sit tilbagetrækningstidspunkt: ved et grundlag før tidspunktet er den gyldig (historisk genskabelse).
+//   K8a-afslutning:
+//   - Validering gælder de faktisk anvendte oplysninger: registeret gemmer en dybt frossen kopi af kataloget, og
+//     `l2Grundlag` udleverer KOPIEN (ikke kalderens objekt). En getter eller en toJSON-metode på kalderens objekt kan
+//     derfor ikke ændre det, læsemodellen bruger.
+//   - Grundlagstidspunktet registreres. `l2Grundlag(katalog, now)` afviser et katalog, hvis en dateret
+//     kataloghændelse (godkendelse, tilbagetrækning, rettelsesrelation) ligger mellem grundlagstidspunktet og `now`:
+//     så er kataloget ikke det, der var kendt på vurderingstidspunktet (`grundlag_uforeneligt`).
+//   - En tilbagetrækning af en opgaveversion kræver årsag og gyldigt tidspunkt (som for koblingsversioner, F05);
+//     ellers er kataloget ugyldigt (`tilbagetrækning_uden_årsag`). Et ukendt tidspunkt fremstilles dermed aldrig som
+//     kendt historisk ugyldighed: hele grundlaget afvises synligt i stedet.
+//   - F08: tidspunkter kontrolleres med tidskontraktens `kontrollérTid` (ingen stiltiende kalenderoverløb).
 // 0.3.0 (K7, review af PR #804):
 //   F05  Fail-closed: `tilLæsemodelKatalog`, `fastfrysKobling`, `pilotkrav` og `berørtEvidens` validerer kataloget selv
 //        og bruger aldrig et ugyldigt katalog som grundlag. En tilbagetrukken koblingsversion uden gyldigt
@@ -53,7 +74,8 @@ const arr = (a) => (Array.isArray(a) ? a : []);
 const obj = (o) => o !== null && typeof o === "object" && !Array.isArray(o);
 const str = (s) => typeof s === "string" && s.length > 0;
 const byStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
-const tid = (s) => (typeof s === "string" && /(Z|[+-]\d{2}:\d{2})$/.test(s) && !Number.isNaN(Date.parse(s)) ? Date.parse(s) : null);
+// F08 (K8a-afslutning): samme tidskontrol som tidskontrakten; Date.parse alene ruller fx 30. februar over til marts.
+const tid = (s) => (kontrollérTid(s) === "ok" ? Date.parse(s) : null);
 
 const målVersion = (k, id, v) => arr(k?.mål).find((m) => obj(m) && m.objective_id === id && m.version === v) ?? null;
 const opgaveVersion = (k, q, sha) => arr(arr(k?.opgaver).find((o) => obj(o) && o.question_id === q)?.versioner).find((v) => obj(v) && v.sha === sha) ?? null;
@@ -132,6 +154,8 @@ export function validérKatalog(k) {
       const sti = `opgave:${o.question_id}@${v?.sha}`;
       if (!obj(v) || !str(v.sha)) { f("ugyldig_opgaveversion", sti); continue; }
       if (!ITEM_STATUS.has(v.status)) f("ugyldig_status", sti);
+      // K8a-afslutning (F18): som for koblingsversioner kræver en tilbagetrækning årsag og gyldigt tidspunkt.
+      if (v.status === "tilbagetrukket" && (!obj(v.tilbagetrækning) || !str(v.tilbagetrækning.årsag) || tid(v.tilbagetrækning.at) === null)) f("tilbagetrækning_uden_årsag", sti);
       if (!(v.learning_step in STEPS)) f("ukendt_learning_step", sti);
       if (typeof v.guess_ceiling_partial !== "number" || v.guess_ceiling_partial < 0 || v.guess_ceiling_partial > 1) f("ugyldigt_gætteloft", sti);
       if (!str(v.form) || !str(v.evidence_kind)) f("mangler_form", sti);
@@ -256,6 +280,48 @@ function trukketTilbage(c, tt) {
   const at = tid(c.tilbagetrækning?.at);
   return at === null || at <= tt;
 }
+/**
+ * F13: kataloger produceret af `tilLæsemodelKatalog` → { json, kopi (dybt frossen), grundlag_at, grundlag_ms,
+ * hændelser (daterede kataloghændelser i ms) } (modulprivat).
+ */
+const REGISTRERET = new WeakMap();
+const json = (k) => { try { return JSON.stringify(k); } catch { return null; } };
+const dybFrys = (o) => { if (o && typeof o === "object") { Object.values(o).forEach(dybFrys); Object.freeze(o); } return o; };
+/**
+ * F13: er kataloget produceret af L2's validerede indgang og uændret siden? Kun da er arvereglerne håndhævet.
+ * @returns {boolean}
+ */
+export function erL2Katalog(katalog) {
+  const r = obj(katalog) ? REGISTRERET.get(katalog) : undefined;
+  return !!r && json(katalog) === r.json;
+}
+/**
+ * K8a-afslutning: det validerede L2-grundlag for en vurdering på tidspunktet `now`.
+ * ok: `katalog` er L2's egen, dybt frosne kopi fra indgangen; det er den, der skal bruges (ikke kalderens objekt).
+ * Ellers `grund`: "ikke_l2" (ikke produceret af indgangen, fx en kopi eller et direkte konstrueret katalog), "ændret"
+ * (ændret efter indgangen), "ugyldig_now", eller "grundlag_uforeneligt" (en dateret kataloghændelse ligger mellem
+ * grundlagstidspunktet og `now`, så kataloget er ikke det, der var kendt på vurderingstidspunktet).
+ * Lokal validering; ikke produktionsmæssig autoritet.
+ */
+export function l2Grundlag(katalog, now) {
+  const r = obj(katalog) ? REGISTRERET.get(katalog) : undefined;
+  if (!r) return { ok: false, grund: "ikke_l2" };
+  if (json(katalog) !== r.json) return { ok: false, grund: "ændret" };
+  const n = tid(now);
+  if (n === null) return { ok: false, grund: "ugyldig_now" };
+  const lo = Math.min(r.grundlag_ms, n), hi = Math.max(r.grundlag_ms, n);
+  if (r.hændelser.some((t) => t > lo && t <= hi)) return { ok: false, grund: "grundlag_uforeneligt" };
+  return { ok: true, katalog: r.kopi, grundlag_at: r.grundlag_at };
+}
+/** Daterede hændelser, som `tilLæsemodelKatalog` afhænger af gennem grundlagstidspunktet. */
+function hændelser(k) {
+  const ts = [
+    ...arr(k?.koblingsversioner).flatMap((c) => [c?.godkendt_at, c?.tilbagetrækning?.at]),
+    ...arr(k?.rettelsesrelationer).map((r) => r?.godkendt_at),
+    ...arr(k?.opgaver).flatMap((o) => arr(o?.versioner).map((v) => v?.tilbagetrækning?.at)),
+  ].map(tid).filter((t) => t !== null);
+  return [...new Set(ts)].sort((a, b) => a - b);
+}
 /** F05: et ugyldigt katalog bruges aldrig som grundlag. */
 function ugyldigt(k) {
   const v = validérKatalog(k);
@@ -328,17 +394,20 @@ export function tilLæsemodelKatalog(k, objective_id, version, { grundlag_at = n
         question_id: p.question_id, question_content_sha256: p.question_content_sha256, objective_id, subgoal_id: p.subgoal_id,
         evidence_kind: ov.evidence_kind, guess_ceiling_partial: ov.guess_ceiling_partial, form: ov.form, pair_count: ov.pair_count ?? null,
         difficulty_tier: ov.difficulty_tier ?? null, transfer_distance: p.transfer_distance ?? ov.transfer_distance ?? null,
-        variant_group: p.variant_group, item_valid: ov.status === "godkendt",
+        // F18: autoritativ tilbagetrækning af opgaveversionen gælder fra sit tidspunkt (historisk genskabelse).
+        variant_group: p.variant_group, item_valid: ov.status === "godkendt" || (ov.status === "tilbagetrukket" && !trukketTilbage(ov, gT)),
       });
     }
-    koblingsversioner.push({ mapping_version: c.mapping_version, godkendt: true, poster });
+    // F13: målversionen, posterne blev koblet under, og den arv, der er anvendt til den ønskede version.
+    koblingsversioner.push({ mapping_version: c.mapping_version, godkendt: true, mål_versioner: { [objective_id]: fraV }, arv: { [objective_id]: a.arv }, poster });
     rapport.push({ mapping_version: c.mapping_version, brugt: true, mål_version: fraV, arv: a.arv, kæde: a.kæde, poster: poster.length, udeladt, genfortolket_af: genfortolket,
       ...(genfortolket !== null ? { berørte_poster: arr(rettelser.find((x) => x.fra_mapping_version === c.mapping_version)?.berørte_poster).length } : {}) });
   }
-  return {
-    katalog: { mål: [{ objective_id, objective_version: version, critical_subgoals: kritiske(m) }], koblingsversioner },
-    rapport,
-  };
+  const katalog = { mål: [{ objective_id, objective_version: version, critical_subgoals: kritiske(m) }], koblingsversioner };
+  // F13 + K8a-afslutning: registrér indhold, en frossen kopi og grundlaget.
+  const j = JSON.stringify(katalog);
+  REGISTRERET.set(katalog, { json: j, kopi: dybFrys(JSON.parse(j)), grundlag_at, grundlag_ms: gT, hændelser: hændelser(k) });
+  return { katalog, rapport };
 }
 
 /**

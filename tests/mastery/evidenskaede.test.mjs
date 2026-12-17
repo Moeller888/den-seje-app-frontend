@@ -77,7 +77,11 @@ test("E01 hele kæden: udvælger → servering → præsentation → svar → l�
   const a = vurder(s, nu);
   const r = ét(a);
   assert.equal(r.resultat.state, "mestret", JSON.stringify(log));
-  assert.ok(r.sporbarhed.eksponeringer >= 1);
+  // K8a-afslutning: i streng tilstand er introduktionen (D-382, source = server er selvangivet) en uverificeret
+  // eksponering og når ikke motoren (C1 ikke besluttet). Den er registreret og afvises synligt; i udvikling bruges den.
+  assert.equal(r.sporbarhed.eksponeringer, 0);
+  assert.ok(a.afviste_eksponeringer.length >= 1 && a.afviste_eksponeringer.every((e) => e.kode === "eksponering_uden_proveniens"));
+  assert.ok(ét(vurder(s, nu, { tilstand: "udvikling" })).sporbarhed.eksponeringer >= 1);
   assert.equal(r.sporbarhed.afvist_af_læsemodellen.length, 0);
   assert.ok(!r.mangler.includes("rundekontrol_ikke_udført"));
   assert.match(r.resultat.explanation, /\S/);
@@ -211,7 +215,14 @@ test("E11 rettelse af fejlagtigt indhold: ny version; gamle svar beholder deres 
   assert.notEqual(nySha, sha.t1);
   assert.equal(s._forsøgRå()[0].question_content_sha256, sha.t1);
   const u = s.udtræk();
-  const r = ét(læs({ ...u, opgaveflag: [{ question_hash: sha.t1, ambiguous: true, at: at(0, 5) }] }, P, at(1, 0)));
+  // K8a (F18): et opgaveflag i inputtet er en uverificeret påstand. I streng tilstand (udtrækkets tilstand) afvises det
+  // og ændrer intet; autoritativ tilbagetrækning sker kun via L2-kataloget (k8a-regression F18). Markeringen som
+  // tvetydig demonstreres derfor i udviklingstilstand, hvor den virker som før.
+  const flag = [{ question_hash: sha.t1, ambiguous: true, at: at(0, 5) }];
+  const streng = læs({ ...u, opgaveflag: flag }, P, at(1, 0));
+  assert.deepEqual(streng.resultater, læs(u, P, at(1, 0)).resultater);
+  assert.deepEqual(streng.afviste_opgaveflag, [{ question_hash: sha.t1, kode: "opgaveflag_uden_proveniens" }]);
+  const r = ét(læs({ ...u, tilstand: "udvikling", opgaveflag: flag }, P, at(1, 0)));
   assert.deepEqual(r.resultat.excluded.map((e) => `${e.attempt_id}:${e.code}`), [`${gammel.attempt_id}:ugyldig_opgave`]);
   // En ny servering bruger den rettede version, som endnu ikke har en koblingspost:
   besvar(s, "e1", "t1", "check", at(2, 1));
@@ -232,11 +243,19 @@ test("E13 introduktion (C4/E27): registreret introduktion bruges som eksponering
   const med = opsæt().s, uden = opsæt().s;
   med.introduktion("e1", MÅL, at(0, 0.5));
   for (const s of [med, uden]) for (const [q, d] of [["t1", 0], ["t2", 0.1], ["t3", 2], ["t4", 9]]) besvar(s, "e1", q, "check", at(d, 1));
-  const a = ét(vurder(med, at(10, 0))), b = ét(vurder(uden, at(10, 0)));
+  // K8a-afslutning: i streng tilstand er eksponeringen uverificeret og afvises (C1 ikke besluttet); den registrerede
+  // introduktion bruges som eksponering i udviklingstilstand. C4 gælder i begge: manglende introduktion udelukker ikke.
+  const dev = { tilstand: "udvikling" };
+  const a = ét(vurder(med, at(10, 0), dev)), b = ét(vurder(uden, at(10, 0), dev));
   assert.equal(a.sporbarhed.eksponeringer, 1);
   assert.equal(b.sporbarhed.eksponeringer, 0);
   assert.equal(a.resultat.state, "mestret");
   assert.equal(b.resultat.state, "mestret");
+  const sa = vurder(med, at(10, 0)), sb = vurder(uden, at(10, 0));
+  assert.equal(ét(sa).sporbarhed.eksponeringer, 0);
+  assert.deepEqual(sa.afviste_eksponeringer, [{ elev: "e1", mål: MÅL, kode: "eksponering_uden_proveniens" }]);
+  assert.deepEqual(ét(sa).resultat, ét(sb).resultat, "streng: introduktionen har ingen virkning");
+  assert.equal(ét(sa).resultat.state, "mestret");
 });
 
 test("E14 afgrænsning: to elever på samme server påvirker ikke hinanden", () => {

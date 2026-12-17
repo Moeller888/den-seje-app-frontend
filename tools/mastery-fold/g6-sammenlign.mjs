@@ -19,12 +19,15 @@ export function d277Tæller(o) {
   const row = { id: "x", source: o.source, student_id: "e1", question_instance_id: "i1", attempt_no: 1, submission_id: "s1", grading: o.grading,
     was_correct: o.wasCorrect, answered_at: at(0, 1), created_at: at(0, 1), mode: o.mode, hints_used: o.hintsUsed,
     objective_ids: ["maal"], objective_mapping_version: 1, question_content_sha256: "h1" };
-  const katalog = { mål: [{ objective_id: "maal", objective_version: 1, critical_subgoals: ["A"] }], koblingsversioner: [{ mapping_version: 1, godkendt: true, poster: [{
+  // K8a (F13): koblingsversionen registrerer målversionen ved koblingen.
+  const katalog = { mål: [{ objective_id: "maal", objective_version: 1, critical_subgoals: ["A"] }], koblingsversioner: [{ mapping_version: 1, godkendt: true, mål_versioner: { maal: 1 }, poster: [{
     question_id: "q1", question_content_sha256: "h1", objective_id: "maal", subgoal_id: "A", evidence_kind: "genkaldelse", guess_ceiling_partial: 0.01,
     form: "kort_svar", difficulty_tier: "kerne", transfer_distance: "ingen", variant_group: "v1", item_valid: o.evidenceValid === true }] }] };
   // Serverautoritativ tilstand med serverens egen registrering af runden (som et ærligt udtræk ville have).
-  const runder = { "i1#1": { student_id: "e1", presented_at: at(0, 1), served_mode: o.mode === "quiz_v1" ? null : o.mode, served_content_sha256: "h1", objective_ids: ["maal"], objective_mapping_version: 1 } };
-  const ud = læs({ tilstand: "serverautoritativ", runder, svarlog: [row], instanser: { i1: { question_id: "q1", student_id: "e1" } }, katalog,
+  // K8a (F07): runden er registreret dækket af L3-hintloggen, og loggen svarer til den observerede hjælp.
+  const runder = { "i1#1": { student_id: "e1", presented_at: at(0, 1), served_mode: o.mode === "quiz_v1" ? null : o.mode, served_content_sha256: "h1", objective_ids: ["maal"], objective_mapping_version: 1, hjælp_registrering: "l3_log" } };
+  const hintlog = Number.isInteger(o.hintsUsed) && o.hintsUsed > 0 ? Array.from({ length: Math.min(o.hintsUsed, 3) }, (_, i) => ({ student_id: "e1", question_instance_id: "i1", round: 1, hint_level: i + 1 })) : [];
+  const ud = læs({ tilstand: "serverautoritativ", runder, hintlog, svarlog: [row], instanser: { i1: { question_id: "q1", student_id: "e1" } }, katalog,
     eksponeringer: o.exposed ? [{ student_id: "e1", objective_id: "maal", at: at(0, 0), source: "server" }] : [] }, CONFIGS.A_pilot, at(1, 0));
   const r = ud.resultater[0];
   if (!r || !r.sporbarhed.brugte_rækker.includes("x")) return false;

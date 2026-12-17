@@ -35,7 +35,8 @@ function forløb(k, svar) {
     const inst = `inst-${i}`;
     const mode = STEPS[ov.learning_step];
     instanser[inst] = { question_id: q, student_id: "e1" };
-    runder[`${inst}#1`] = { student_id: "e1", presented_at: t, served_mode: mode, served_content_sha256: ov.sha, objective_ids: snap.objective_ids, objective_mapping_version: snap.objective_mapping_version };
+    // K8a (F07): serverens registrering af runden angiver, at L3-hintloggen (her tom) dækker runden.
+    runder[`${inst}#1`] = { student_id: "e1", presented_at: t, served_mode: mode, served_content_sha256: ov.sha, objective_ids: snap.objective_ids, objective_mapping_version: snap.objective_mapping_version, hjælp_registrering: "l3_log" };
     svarlog.push({ id: `a${i}`, source: "server", student_id: "e1", question_instance_id: inst, attempt_no: 1, submission_id: `s${i}`, grading: "auto", was_correct: ok,
       answered_at: t, created_at: t, mode, hints_used: 0, objective_ids: snap.objective_ids, objective_mapping_version: snap.objective_mapping_version, question_content_sha256: ov.sha });
   }
@@ -81,8 +82,13 @@ test("K03 G1: koblingen fryses ved serveringen; senere koblingsversioner ændrer
   assert.equal(fastfrysKobling(k, "id_a1", "demo-id_a1-v1", at(6, 0)).objective_mapping_version, 2);
   const udkast = kopi(); udkast.koblingsversioner[0].status = "udkast";
   assert.equal(fastfrysKobling(udkast, "id_a1", "demo-id_a1-v1", at(0, 1)).objective_ids, null, "et udkast bruges aldrig");
-  const trukket = kopi(); trukket.opgaver[0].versioner[0].status = "tilbagetrukket";
+  // K8a-afslutning: en tilbagetrækning af en opgaveversion skal have årsag og gyldigt tidspunkt (som for
+  // koblingsversioner). Fixturen får derfor en gyldig tilbagetrækning; påstanden er uændret. Uden tidspunkt er kataloget
+  // ugyldigt, og intet serveres (stadig fail-closed).
+  const trukket = kopi(); Object.assign(trukket.opgaver[0].versioner[0], { status: "tilbagetrukket", tilbagetrækning: { årsag: "SYNTETISK", at: at(0, 0.5) } });
   assert.equal(fastfrysKobling(trukket, "id_a1", "demo-id_a1-v1", at(0, 1)).grund, "opgaveversion_ikke_godkendt");
+  const udenTid = kopi(); udenTid.opgaver[0].versioner[0].status = "tilbagetrukket";
+  assert.equal(fastfrysKobling(udenTid, "id_a1", "demo-id_a1-v1", at(0, 1)).grund, "ugyldigt_katalog");
 });
 
 test("K04 stærk evidens i én delkompetence er ikke mestring af målet; alle tre kritiske delkompetencer kræves", () => {
@@ -204,11 +210,17 @@ test("K13 historikken kan genskabes under sit oprindelige grundlag (grundlag_at 
   const før = kopi(); før.koblingsversioner[0].poster.find((p) => p.question_id === "be_a1").subgoal_id = "valg";
   const efter = medKoblingsfejl();
   const kilde = forløb(før, ALLE_TRE);
-  const original = vurder(før, 1, kilde).r;
-  const genskabt = vurder(efter, 1, kilde, at(30, 0), { grundlag_at: at(10, 0) });
+  // K8a-afslutning: den oprindelige vurdering blev foretaget, før rettelsen (dateret dag 15) fandtes, dvs. på dag 12
+  // (alle svar ligger senest dag 10). Tidligere brugte testen dag 30, hvor rettelsen ifølge sin egen dato var kendt.
+  const original = vurder(før, 1, kilde, at(12, 0)).r;
+  const genskabt = vurder(efter, 1, kilde, at(12, 0), { grundlag_at: at(10, 0) });
   assert.equal(genskabt.r.grundlag_sha256, original.grundlag_sha256, "samme grundlag som før rettelsen fandtes");
   assert.equal(genskabt.r.udfald_sha256, original.udfald_sha256);
   assert.match(genskabt.rapport[1].grund, /ikke godkendt på grundlagstidspunktet/);
+  // Et grundlag fra dag 10 er ikke foreneligt med en vurdering på dag 30 (rettelsen dag 15 ligger imellem).
+  const uforeneligt = vurder(efter, 1, kilde, at(30, 0), { grundlag_at: at(10, 0) }).r;
+  assert.equal(uforeneligt.katalog_proveniens, "l2_grundlag_uforeneligt");
+  assert.ok(uforeneligt.mangler.includes("katalog_uverificeret"));
   const nu = vurder(efter, 1, kilde).r;
   assert.notEqual(nu.grundlag_sha256, original.grundlag_sha256, "den rettede vurdering er en ny vurdering, ikke en omskrivning");
 });

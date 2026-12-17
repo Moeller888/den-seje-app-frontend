@@ -29,7 +29,9 @@ export const STEPS = Object.freeze({
 });
 /** L5: served_mode CHECK. (K1's mode tillader også 'diagnostic'; L5 kan ikke servere den: en kontraktmangel.) */
 export const SERVED_MODES = Object.freeze(["quiz_v1", "practice", "check", "review", "application"]);
-export const ADAPTER = "evidenskaede-testserver-0.1.0 (IKKE PRODUKTIONSAUTORITATIV)";
+// 0.2.0 (K8a): en koblingsversion registrerer ved udgivelsen den målversion, hvert mål havde (K8: versioneret kobling;
+// F13), og runden registrerer, at L3-hintloggen dækker den (`hjælp_registrering: "l3_log"`, FORSLAG; F07).
+export const ADAPTER = "evidenskaede-testserver-0.2.0 (IKKE PRODUKTIONSAUTORITATIV)";
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const t = (s) => { if (typeof s !== "string" || !ISO.test(s)) throw new Error(`tid uden tidszone: ${s}`); return Date.parse(s); };
@@ -71,7 +73,9 @@ export function nyTestserver() {
         seen.set(k, kanon(p));
         if (!mål.has(p.objective_id)) throw new Error(`ukendt mål: ${p.objective_id}`);
       }
-      const v = { mapping_version, godkendt: true, sha256: sha(kanon(poster)), poster: poster.map((p) => ({ ...p })) };
+      // K8/F13: målversionen ved koblingen registreres sammen med koblingsversionen (ændres ikke senere).
+      const mål_versioner = Object.fromEntries([...new Set(poster.map((p) => p.objective_id))].sort().map((o) => [o, mål.get(o).objective_version]));
+      const v = { mapping_version, godkendt: true, mål_versioner, sha256: sha(kanon(poster)), poster: poster.map((p) => ({ ...p })) };
       koblinger.push(v);
       aktivKobling = v;
       return v.sha256;
@@ -100,7 +104,8 @@ export function nyTestserver() {
       return { udfald: "served", instance_id: id, round: 1, tekst: v.tekst };
     },
     _registrérRunde(inst) {
-      runder[`${inst.id}#${inst.round}`] = { student_id: inst.student, presented_at: null, served_mode: inst.served_mode, served_content_sha256: inst.served_sha, objective_ids: inst.obj, objective_mapping_version: inst.ver };
+      // F07 (FORSLAG): runden registreres som dækket af L3-hintloggen (testserverens eneste hjælpefunktion er hint()).
+      runder[`${inst.id}#${inst.round}`] = { student_id: inst.student, presented_at: null, served_mode: inst.served_mode, served_content_sha256: inst.served_sha, objective_ids: inst.obj, objective_mapping_version: inst.ver, hjælp_registrering: "l3_log" };
     },
     /** Genåbning (gentagelse): ny runde; L5: served_mode NULL, K9: presented_at NULL. */
     genåbn(student, instance_id, nu) {
@@ -178,7 +183,7 @@ export function nyTestserver() {
         runder,
         katalog: {
           mål: [...mål.values()],
-          koblingsversioner: koblinger.map((k) => ({ mapping_version: k.mapping_version, godkendt: k.godkendt, poster: k.poster })),
+          koblingsversioner: koblinger.map((k) => ({ mapping_version: k.mapping_version, godkendt: k.godkendt, mål_versioner: k.mål_versioner, poster: k.poster })),
         },
         eksponeringer: introduktioner,
         rettelser,
