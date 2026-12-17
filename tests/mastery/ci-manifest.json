@@ -1,0 +1,977 @@
+{
+ "beskrivelse": "Forventede testidentiteter for mestringssuiten (ci-mastery). Ændres kun bevidst i samme commit som testene; diffen viser hver tilføjet, fjernet eller omdøbt test.",
+ "motor": {
+  "modul": "tools/mastery-fold/fold.mjs",
+  "engine_version": "mastery-fold-0.3.0"
+ },
+ "testmappe": "tests/mastery",
+ "filer": [
+  "evidenskaede.test.mjs",
+  "fase04.test.mjs",
+  "fase05.test.mjs",
+  "fase06.test.mjs",
+  "g6-faelles.test.mjs",
+  "l2-katalog.test.mjs",
+  "laesemodel.test.mjs",
+  "mastery-spec.test.mjs",
+  "sikkerhed-fremgang.test.mjs",
+  "sim-model-061.test.mjs",
+  "sim-model.test.mjs",
+  "suite-selfcheck.test.mjs",
+  "tillidsgraense.test.mjs",
+  "vaerktoej.test.mjs"
+ ],
+ "todo": [
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S11b [M4] (åben) delvis viden på alle opgaver (MC 50 %, stærke 5 %): under 1 % (afventer E8)",
+   "grund": "AFVENTER EJERBESLUTNING: S11b-tærsklen (afventer E8)"
+  }
+ ],
+ "tests": [
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E01 hele kæden: udvælger → servering → præsentation → svar → læsemodel → motor → reproducerbart og forklaret"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E02 manipuleret klientværdi: en øveopgave kan ikke opgraderes til et tjek med metadata"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E03 ukendt og ugyldig aktivitetstype afvises ved serveringen"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E04 manglende aktivitetstype: NULL served_mode → quiz_v1 → kun påvisning, aldrig mestring"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E05 genafspilning og submission-konflikt: ét forsøg registreres; et andet svar med samme id afvises"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E06 forsinkede svar: lukket eller gammel runde afvises; sen registrering tæller først fra sit tidspunkt"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E07 ugyldig opgavepræsentation (K9): efter svaret, før serveringen, gammel runde; to gange er replay"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E08 hjælp registreres af serveren (L3); klientens hints_used ignoreres; et niveau tælles én gang"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E09 G1: en senere ændring af koblingen ændrer ikke betydningen af tidligere svar"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E10 G1: flere læringsmål på samme opgave; ukendt kobling giver NULL og ingen evidens"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E11 rettelse af fejlagtigt indhold: ny version; gamle svar beholder deres version og kan markeres tvetydige"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E12 modstridende kobling afvises ved udgivelsen"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E13 introduktion (C4/E27): registreret introduktion bruges som eksponering; mangler den, udelukker det ikke mestring"
+  },
+  {
+   "fil": "evidenskaede.test.mjs",
+   "navn": "E14 afgrænsning: to elever på samme server påvirker ikke hinanden"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X01 [M10] (kontrakt) svingende: klaret i dag kræver, at de SENESTE gyldige tjek er korrekte (§5.3.3)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X02 [M10,M3] (kontrakt) forkert tjek efter klaret i dag giver øver, og mestring kræver en ny klaret i dag"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X03 [M4] (pilot) gætteproduktet afgør, når den stærke opgave ligger på grænsen (g = 0,05)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X04 [M7] (kontrakt) genopfrisk ophæves ikke af den opgave, der fejlede, heller ikke efter vinduet"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X05 [M15] (pilot) afledt påvisning (gamle quizsvar) kan ikke bære mestring sammen med ét nyt tjek (R4; K8.3 uafklaret)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X06 [M9] (kontrakt) transfer registreres først efter klaret i dag eller mestret (§6.9)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X07 [M10] (pilot) ustabilitet sænker sikkerheden, også når tilstanden er positiv (§7)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X08 [M20,M11] (kontrakt) ingen forklaring er negativ, heller ikke ved tilbagegang (A19)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X09 [M19,M18] (kontrakt) isolation: elever og læringsmål påvirker ikke hinanden"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X10 [M33] (pilot) isolation mellem konfigurationer: et kald med én konfiguration påvirker ikke det næste"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X11 [M18,M36] (kontrakt) meget lange forløb (5.000 hændelser): deterministisk, ingen undtagelse, invarianten holder"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X12 [M11,M22] (kontrakt) tomme og manglende evidensforløb giver ikke påvist uden dom"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X13 [M18] (kontrakt) ingen implicit systemtid: resultatet er det samme, uanset hvad uret viser"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X14 [M12] (pilot) E25: fravær nedjusterer ikke mestring; tidligere mestring, aktualitet og behov for nyt tjek vises særskilt"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X15 [M33] (pilot) konfiguration C: to forsinkede tjek på forskellige dage"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X16 [M33] (pilot) konfiguration B og D: den forsinkede opgaves styrke"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X17 [M22] (kontrakt) ugyldige parametre og ugyldigt vurderingstidspunkt giver kontrolleret fejl"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X18 [M28,M30] (kontrakt) replay: en rettelse efter vurderingstidspunktet bruges ikke"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X19 [M30] (kontrakt) samme tidspunkt: rækkefølgen afgøres deterministisk, ikke af modtagelsen"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X20 [M22] (kontrakt) manglende aktivitetstype gættes ikke: posten udelukkes og flytter intet"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X21 [M6] (kontrakt) manglende hjælpeoplysning er ikke dokumenteret selvstændighed"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X22 [M4,M32] (kontrakt) mestring kræver en stærk opgave, også når læreren har sat klaret i dag (§6.5)"
+  },
+  {
+   "fil": "fase04.test.mjs",
+   "navn": "X23 [M5] (kontrakt) en opgave tæller højst én gang som forskellig opgave i hele historikken, også efter vinduet (§6.3)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y01 [M30] (kontrakt) de nye parametre med standardværdier giver præcis pilotreglen (baseline bevaret)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y02 [M3,M5] (pilot) P_REPEAT_FAIL_COUNTS: et forkert tjek på en genbrugt opgave er modstridende evidens"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y03 [M5] (pilot) P_REPEAT_FAIL_COUNTS ændrer intet for KORREKTE svar på genbrugte opgaver (§6.3 gælder fortsat)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y04 [M3] (pilot) P_RETENTION_STRICT: det forsinkede tjek skal være første besvarelse i målet efter pausen"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y05 [M3] (pilot) P_DELAYED_MIN_SPACING: to forsinkede tjek skal ligge mindst den angivne tid fra hinanden"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y06 [M4] (pilot) P_DELAYED_QUALITY_WAIVER: antal forsinkede tjek følger basisevidensens kvalitet (1, 2 eller 3)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y07 [M17] (pilot) sikkerhedsmodel v2: fejl før mestringen forhindrer 'høj' (v1 ser kun de seneste 3)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y08 [M17] (pilot) sikkerhedsmodel v2 giver aldrig højere sikkerhed end v1 og ændrer aldrig tilstanden"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y09 [M3] (pilot) øvelse lige før et tjek genstarter uret i alle konfigurationer (retention efter genopfriskning tæller ikke)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y10 [M30] (kontrakt) ugyldige værdier for de nye parametre giver en kontrolleret fejl"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y11 [M3] (kontrakt) en registreret eksponering lige før et tjek genstarter uret (spec R3)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y12 [M3] (kontrakt) hjælp (også ukendt hjælp) lige før et tjek genstarter uret (spec R3)"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y13 [M17] (pilot) sikkerhedsmodel v2: 'høj' kræver evidens på mindst 3 forskellige dage"
+  },
+  {
+   "fil": "fase05.test.mjs",
+   "navn": "Y14 [M17] (pilot) sikkerhedsmodel v2: 'høj' kræver mindst 2 forskellige stærke opgaver"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y15 [M30] (kontrakt) de nye parametre i 0.3.0 med standardværdier giver præcis pilotreglen"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y16 [M30] (kontrakt) ugyldige værdier af de nye parametre afvises eksplicit"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y17 [M3,M5] (pilot) P_REPEAT_FAIL_DEDUP: samme fejl på samme opgave igen tæller ikke som ny observation; fejl efter korrekt tæller"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y18 [M3] (pilot) P_REPEAT_FAIL_DEDUP: gentagelser af samme fejl får ikke uforholdsmæssig vægt i genopfrisk"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y19 [M5,M8] (pilot) P_MASTERY_RECENT_WINDOW: tidligere fejl blokerer mestring, men glider ud af vinduet, så reel læring anerkendes"
+  },
+  {
+   "fil": "fase06.test.mjs",
+   "navn": "Y20 [M30] (pilot) P_MASTERY_RECENT_WINDOW ændrer intet for en ren historik"
+  },
+  {
+   "fil": "g6-faelles.test.mjs",
+   "navn": "G6a D-277-kæden giver det forventede udfald for hver fælles case"
+  },
+  {
+   "fil": "g6-faelles.test.mjs",
+   "navn": "G6b uenighederne er præcis de kendte og dokumenterede (en ny uenighed eller en løst konflikt skal opdages)"
+  },
+  {
+   "fil": "g6-faelles.test.mjs",
+   "navn": "G6c enighed om alt andet: øvelse, hjælp, quiz_v1, ukendt mode/hjælp, testadapter, lærerbedømt, K5 og manglende dom"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K01 demonstrationskataloget er gyldigt; alle strukturelle pilotkrav er opfyldt, men målet er ikke fagligt godkendt"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K02 validering fanger strukturfejl (id, kredsløb, ukendt delkompetence, modstridende post, ændring uden type, D uden delkompetencer)"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K03 G1: koblingen fryses ved serveringen; senere koblingsversioner ændrer ikke et tidligere øjebliksbillede"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K04 stærk evidens i én delkompetence er ikke mestring af målet; alle tre kritiske delkompetencer kræves"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K05 type A1/B (metadata, præcisering): evidens under v1 arves fuldt af v2; v1-vurderingen er uændret"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K06 type C (faglig ændring): ingen arv; v2 starter forfra, v1-historikken bevares"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K07 type D (ny kritisk delkompetence): kun uændrede delkompetencer arves; mestring arves ikke uden ny dækning"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K08 kæder og godkendelse: ikke-godkendt ændring giver ingen arv; v1→v2(B)→v3(C) giver ingen arv; kun fremad"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K09 A2 (koblingsfejl) rettes aldrig stiltiende: tilbagetrukket version bruges kun via en godkendt rettelsesrelation"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K11 A1 må ikke ændre faglig betydning, og B må ikke ændre delkompetencer"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K12 A2 kræver listede berørte poster; den berørte evidens kan identificeres præcist"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K13 historikken kan genskabes under sit oprindelige grundlag (grundlag_at før rettelsen)"
+  },
+  {
+   "fil": "l2-katalog.test.mjs",
+   "navn": "K10 determinisme og sporbarhed: samme katalog og log giver samme katalog-hash og samme vurdering"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L01 gyldige besvarelser: motorens input er kontraktens evidensposter, og resultatet er motorens"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L02 reproducerbart: samme rækker i anden rækkefølge giver samme resultat og samme hash"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L03 manglende metadata overføres som ukendt, aldrig som et gæt (mode, hjælp, opgaveversion)"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L04 ukendt hjælp er hverken uassisteret evidens eller en observeret afsløring af svaret (C8)"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L05 ukendt eksponeringshistorik markeres, og manglende introduktion udelukker ikke mestring alene (C4)"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L06 gamle svar før loggen (K2 G0) er aktivitet og tjekforslag, aldrig evidens"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L06b quiz_v1 med afledt kobling (K2 G1/G3, K8.3): højst formodet_kendt; forkerte svar er aldrig negative"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L07 dubletter: samme række to gange tælles én gang; samme submission med forskelligt indhold bruges ikke"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L07b samme id med modstridende indhold (forskellige submissions) bruges slet ikke (motorens dublet_konflikt)"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L08 forsinkede hændelser: en række registreret efter opgørelsestidspunktet tæller ikke; senere gør den"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L09 rettelser føres til motoren; fremtidige, ugyldige og løse rettelser afvises synligt"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L10 opgaveversioner: en ny indholdshash uden koblingspost afvises synligt; den gamle version bruges"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L11 koblingsversioner (K8): hver række tolkes under sin egen version; en senere version ændrer ikke gamle svar"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L11b modstridende koblingsposter i samme version bruges ikke; ny målversion indgår i hash"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L12 flere elever og læringsmål holdes adskilt; én række kan bære flere mål"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L13 modstridende observationer: forkerte svar efter mestring føres uændret til motoren"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L14 kilde og tid: testadapter/lokale rækker og tider uden tidszone afvises; intet gættes"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L15 robusthed: tomme, manglende og misdannede input giver et defineret svar, aldrig en undtagelse"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L16 alle koder er dokumenterede og adskilt fra motorens koder"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L17 isolation: kun motoren, node:crypto og skrivebeskyttet node:fs til kodehashen (ingen database, netværk eller filskrivning)"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L19 rundekontrol: mode skal være serverens served_mode (NULL → quiz_v1); modstrid og ukendt runde afvises"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L20 resultat-hash: omfatter parametre, motor-, læsemodel-, kontrakt-, mål- og koblingsversion, evidens, rettelser og tidspunkt"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L21 dataminimering: felter uden betydning for resultatet ændrer hverken input- eller resultat-hash"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L21b submission_id og created_at er ikke generelt irrelevante: grænsetilfælde ændrer udvælgelse og hash"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L23 tre hashes: motorinput, vurderingsgrundlag og udfald skelner hver sin ændring"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L22 deterministisk replay: samme log, versioner og tidspunkt giver samme hash; rækkefølge og dubletter ændrer intet"
+  },
+  {
+   "fil": "laesemodel.test.mjs",
+   "navn": "L18 regression: fast samlet scenarie giver uændret resultat-hash (ændres kun bevidst med ny version)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S01 [M1,M2] (pilot) mestrer allerede stoffet: påvisning, bekræftelse, retention"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S02 [M3] (pilot) lærer gradvist: øver, klaret i dag, mestret"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S03 [M4] (pilot) gætter tilfældigt: falsk mestring under 1 % (300 kørsler, 12 tjek)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S04 [M6] (pilot) korrekt efter hjælp tæller først, når eleven klarer sig uden hjælp"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S05 [M7,M8] (pilot) husker kortsigtet og glemmer: genopfrisk og kortere interval"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S06 [M9] (pilot) kan overføre: nær transfer registreres"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S07 [M10] (kontrakt) svingende præstation: aldrig mestret og aldrig over lav sikkerhed"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S08 [M11] (kontrakt) utilstrækkelig evidens giver årsag, ikke dom"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S09 [M12] (pilot) længere fravær ændrer sikkerheden, ikke tilstanden"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S10 [M5] (kontrakt) samme opgave 20 gange giver aldrig mestring (ejerkrav)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S11 [M4] (kontrakt) kun multiple choice med delvis viden når aldrig mestring"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S12 [M13] (kontrakt) aktiv misopfattelse blokerer mestring"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S13 [M14] (kontrakt) hurtig-klikker bedømmes som andre (svartid ignoreres)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S14 [M15] (kontrakt) gamle quizsvar: højst formodet kendt og aldrig negativt"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S15 [M16] (kontrakt) tvetydig opgave trækkes ud og kan komme tilbage"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S16 [M26] (kontrakt) læsevanskeligheder: oplæsning og lang svartid ændrer intet"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S17 [M12,M27] (pilot) stærk elev med lav motivation: få svar er nok, pauser straffes ikke"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S18 [M7] (pilot) hurtig læring, hurtig glemsel: genopfrisk, derefter øvelse, historik bevaret"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S19 [M27] (pilot) langsom læring, stabil mestring: ender lige så højt som andre"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S20 [M4] (kontrakt) genkendelse uden genkaldelse giver ikke mestring"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S21 [M9] (kontrakt) ét transfersvar alene er ikke mestring, og fejlet transfer sænker aldrig"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S22 [M11] (kontrakt) meget begrænset evidens: intet svar og ét svar"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S23 [M28] (kontrakt) rettet bedømmelse: som hvis svaret var bedømt rigtigt fra start"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S24 [M29] (kontrakt) dublerede hændelser tælles én gang"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S25 [M29] (kontrakt) samme id med modstridende indhold bruges slet ikke"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S26 [M30] (kontrakt) forsinket ankomne hændelser giver samme resultat"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S27 [M30] (kontrakt) hændelser efter now påvirker ikke resultatet"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S28 [M31] (kontrakt) ukendt opgaveversion er aldrig mestringsevidens (K1)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S29 [M22] (kontrakt) manglende tidspunkt kan ikke opfylde en tidsregel"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S30 [M32] (kontrakt) lærervurdering gælder, sletter intet, og ny evidens tæller igen"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S31 [M3] (kontrakt) terperi: ti korrekte på én time er ikke mestring"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "S32 [M1] (kontrakt) forkert diagnostik er aldrig negativ, heller ikke efter undervisning"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G01 [M3] (pilot) forsinkelse: lige under grænsen er ikke nok, lige over er nok"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G02 [M3] (pilot) ny øvelse nulstiller forsinkelsesuret"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G03 [M2] (kontrakt) påvisning kan ikke bekræftes med den samme opgave"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G04 [M23] (kontrakt) mestring kræver dækning af kritiske delmål"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G05 [M25] (kontrakt) sandt/falsk og lille match par er hverken positiv eller negativ evidens"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G06 [M17] (kontrakt) delvise svar er hverken positiv eller negativ evidens"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G07 [M6] (kontrakt) ukendte hints er hverken positiv eller negativ evidens"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G08 [M24] (kontrakt) holdt-tilbage-opgaver påvirker aldrig folden"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G09 [M19] (kontrakt) evidens fra et andet mål påvirker aldrig målet"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G10 [M13] (kontrakt) misopfattelse ophæves af korrekt svar på samme misopfattelse"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G11 [M27] (kontrakt) tre øvelsesfejl giver hjælpeflag og ingen negativ tilstand"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G12 [M5] (kontrakt) næsten-identiske varianter tæller som én opgave"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G13 [M23] (pilot) manglende gætteloft behandles konservativt"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G14 [M33] (pilot) parametrene læses fra konfigurationen"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G15 [M20,M11] (kontrakt) hver overgang er forklaret uden negativ omtale"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G16 [M22] (kontrakt) manglende mål giver eksplicit fejl, ikke en tilstand"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G17 [M3] (pilot) forsinkelse måles også fra klaret i dag, selv om øvelsen er gammel"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "G18 [M34] (kontrakt) hver post kan spores: talt eller udelukket med kode"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P01 [M18] (kontrakt) determinisme: samme input giver byte-identisk resultat"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P02 [M30] (kontrakt) rækkefølgen af input er ligegyldig"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P03 [M29] (kontrakt) idempotens: gentagne leverancer ændrer ikke vurderingen"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P04 [M14,M21,M26] (kontrakt) niveau, XP, svartid og hjælpemidler ændrer intet"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P05 [M1,M15] (kontrakt) forkerte diagnostiske svar og quizsvar ændrer aldrig tilstanden"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P06 [M30] (kontrakt) replay til tidspunkt t svarer til kun at kende hændelserne til og med t"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P07 [M35] (kontrakt) tidsforskydning af hele forløbet ændrer ikke vurderingen"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P08 [M27] (kontrakt) monotoni: ét ekstra korrekt, gyldigt tjek sænker aldrig en påvist tilstand"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P09 [M5] (kontrakt) vilkårligt mange svar på én opgave giver aldrig mestring (1-60 svar, op til 120 dage)"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P10 [M22] (kontrakt) ugyldige input giver aldrig undtagelse eller mestring"
+  },
+  {
+   "fil": "mastery-spec.test.mjs",
+   "navn": "P11 [M36] (kontrakt) invariant: mestret hviler altid på gyldig evidens fra flere opgaver og dage"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F01 kompetent fra begyndelsen: fremgangspunkt ved start og høj sikkerhed efter retention"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F02 langsom fremgang: tidlige fejl bevares og sænker kun midlertidigt; høj kan nås"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F03 pludselig reel fremgang: mange fejl, derefter en fuldført serie → nyt fremgangspunkt"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F04 midlertidig succes: fejl efter fremgangspunktet uden genopretning giver lav"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F05 tilbagevendende misopfattelse: bryder fremgangen (lav); en ny serie giver højst middel, aldrig høj"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F06 tilfældig sjuskefejl: én fejl efter fremgang opklares af senere tidsadskilte korrekte svar"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F07 længere fravær: sikkerheden falder ét trin, men fremgangspunkt og historik bevares"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F08 reel glemsel: nye fejl efter lang tid sænker sikkerheden til lav"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F09 ikke-cirkulær: fremgangspunktet afhænger ikke af motorens tilstand, kun af observationer"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F10 gætter: kun korrekte multiple choice-svar giver intet fremgangspunkt"
+  },
+  {
+   "fil": "sikkerhed-fremgang.test.mjs",
+   "navn": "F11 ugyldige observationer (hjælp, øvelse, afledte) tæller hverken for eller imod"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-01 genbrug + manglende delmål: 0.6.0 hænger (afbrudt af tidsgrænsen); 0.6.1 stopper registreret"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-02 tom bank med genbrug: 0.6.0 bruger opgave 0 uden for banken; 0.6.1 bruger ingen opgave"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-03 udtømt delmål uden genbrug: 0.6.0 skifter tavst til A; 0.6.1 registrerer 'delmål_udtømt' og stopper"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-04 opbrugt bank uden genbrug: 0.6.0 kaster og stopper hele kørslen; 0.6.1 stopper aktiviteten deterministisk"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-05 genbrug med delmål: genbrugte opgaver er altid i det ønskede delmål"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-06 regression: uden udtømning er 0.6.1 elev for elev identisk med 0.6.0 (alle 0.6.0-felter)"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-07 udvælgeren får målets historik (delmål og udfald), som en server kan se"
+  },
+  {
+   "fil": "sim-model-061.test.mjs",
+   "navn": "S61-08 versionerne er adskilte; den fastlåste model er uændret"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM01 pausen regnes fra seneste kontakt med målet: håndværdier"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM02 glemselskurven: exp(-pause/τ), og 0 i første session"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM03 sessioner uden svar i målet flytter ikke 'seneste kontakt' (fejlen fra FASE 0.5)"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM04 glemsel mellem sessioner: trinfunktion giver kendte svar"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM05 ingen glemsel inden for en session: 'kender' går aldrig fra ja til nej i samme session"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM06 genlæring efter øvelse (R1): øvelsen er forkert, de tre tjek bagefter er rigtige"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM07 genlæring efter feedback (R2): første tjek forkert, resten rigtige; uden feedback (R4) alle forkerte"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM08 genlæring via beslægtet mål: usynlig genopfriskning før første svar"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM09 banken: ingen opgave genbruges i standardbanken (200 pr. type)"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM10 banken: tom bank uden genbrug er en fejl, ikke stille genbrug"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM11 banken: med genbrug tælles hvert genbrugte valg præcis én gang"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM12 latent tilstand: svar-tilstand og ét-delmål-elev"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM13 falsk positiv mestring og tid til mestring for en elev, der altid svarer rigtigt, men ikke bør mestres"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM14 falsk negativ: en elev, der bør mestres, men altid laver fejl"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM15 uberettiget overgang og tid til korrektion: mestret i session 1, korrigeret ved repetitionen i session 9"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM16 for tidlig mestring for en kompetent elev (sand fra session 3) og varighed"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM17 tidshorisonten: antal sessioner følger S (og typens minimum)"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM18 aggregering: summer, histogram og andele er håndberegnede"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM19 aggregering: sammenlægning af batches er uafhængig af opdeling og rækkefølge"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM20 Wilson-interval og median: kendte værdier"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM21 samme seed giver samme elev; seeds giver ikke alle samme forløb"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM22 checkpoint: afbrudt + genoptaget = fuld kørsel = anden batchstørrelse; fremmed og dobbelt linje afvises"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM23 udvælgeren: retention før genopfriskning, når et forsinket tjek er forfaldent"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM24 udvælgeren: læring før test, frustration, arbejdsbelastning"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM25 udvælgeren: manglende delmål, opgavebank og niveaumotorens begrænsning"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM26 udvælgeren er ren og ser ikke elevens latente tilstand"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM27 regression: de gamle ruter giver samme tal som den rettede 0.5-model"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "hvert acceptkriterium M1-M36 er dækket af mindst ét testtilfælde"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "profilerne S1-S32 findes, og alle id'er er entydige"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "hvert testtilfælde afviser mindst én forkert fold"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "ingen forkert fold består mere end en tredjedel af suiten"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "suiten kaster ikke selv undtagelser på en fold med korrekt outputform"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "målrettede tilfælde fanger den fejltype, de er skrevet til"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "generatorerne er deterministiske"
+  },
+  {
+   "fil": "suite-selfcheck.test.mjs",
+   "navn": "rapport: tilfælde, som endnu ikke er vist opfyldelige af nogen fold"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T00 positiv kontrol: det umanipulerede udtræk er autoritativt, og x tæller som evidens"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T01 manipuleret aktivitetstype: øvelse omskrevet til tjek udelukkes (og ville ellers tælle)"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T02 manipuleret læringsmål: rækken flyttet til et andet mål udelukkes for begge mål"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T03 forkert elev: en række omskrevet til en anden elev udelukkes for begge elever"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T04 forkert serverrunde: en runde, serveren ikke har registreret, udelukkes"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T05 ukendt opgaveversion udelukkes i serverautoritativ tilstand"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T06 manglende rundekontrol: serverautoritativ tilstand giver ingen resultater; udvikling er markeret ikke-autoritativ"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T07 genbrug af en anden elevs præsentation og runde udelukkes"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T08 præsentation registreret efter svaret udelukkes (K9)"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T09 manipuleret hjælp: hints_used sænket under serverens L3-log udelukkes"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T10 dublerede og modstridende hændelser: identisk dublet tæller én gang; modstrid tæller slet ikke"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T11 manglende serverautoritet: en række fra klienten udelukkes, uanset indhold"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T12 manglende binding: instans uden registreret elev udelukkes (proveniens_mangler)"
+  },
+  {
+   "fil": "tillidsgraense.test.mjs",
+   "navn": "T13 lærerbedømt række er ikke evidens i serverautoritativ tilstand, før H4/G7 er besluttet"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V01 checkpoint: gyldige poster accepteres; sidste batch må være mindre"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V02 checkpoint: afbrudt SIDSTE linje accepteres med advarsel; beskadiget linje midt i afvises"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V03 checkpoint: dobbelt batch, ugyldigt batchnummer og forkert antal observationer afvises"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V04 checkpoint: ukendte celler og forkert plan afvises"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V05 checkpoint: manglende eller beskadigede målefelter og blandede planer afvises"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V06 motorens mutationsprøve: rød basiskørsel giver kode 2 og ingen 'fanget'"
+  },
+  {
+   "fil": "vaerktoej.test.mjs",
+   "navn": "V07 simulationens mutationsprøve: rød basis giver kode 2; en mutant, der ikke kan indlæses, er UGYLDIG, ikke fanget"
+  }
+ ]
+}

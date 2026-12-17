@@ -1,0 +1,30 @@
+{
+  "formål": "FASE 0.7 DEL 8: afgrænset undersøgelse af hypotesen om, at P1 stopper for tidligt og overser modstridende evidens. Fastlagt FØR kørslen. Kun syntetisk.",
+  "grundlag": "sim-model 0.6.1 (ny modelversion; tallene blandes ikke med FASE 0.6's fastlåste resultater), motor mastery-fold-0.3.0, konfiguration E_to_stærke_forsinkede, 14 sessioner, 200 elever pr. type og variant, frø 7000000 + 1000 * typenummer + i (samme frø for alle varianter).",
+  "varianter": {
+    "R2": "reference: R2_tjek_først",
+    "P1": "eksisterende P1 (evidens-udvaelger-0.1, uændret)",
+    "X1": "P1 + ét ekstra uafhængigt tjek (stærk, ny opgave, intet delmålsønske) i den session, hvor P1 ellers ville stoppe i klaret_i_dag/formodet_kendt",
+    "X2": "som X1, men tjekket målrettes det kritiske delmål med færrest selvstændige tjek i målets historik (lighed: færrest korrekte, derefter A)"
+  },
+  "typer": {
+    "falsk_sandhed": ["M2_langsom_glemsel_gætter", "M6_genkender_sjusk", "D5_halvt_lært", "D10_ustabil", "D3_genkender"],
+    "kompetente": ["M3_kompetent_lange_pauser", "M4_eksamensnervøs", "M5_hjælp_halvdelen"],
+    "fremgang": ["M1_lærer_i_spring"]
+  },
+  "succeskriterier": {
+    "K1_falsk_mestring": "Puljet andel af elever med falsk mestring på et tidspunkt (typerne under falsk_sandhed) er for X1 eller X2 mindst 3 procentpoint ELLER mindst 20 % relativt lavere end P1.",
+    "K2_arbejdsbelastning": "For hver kompetent type er gennemsnitligt antal svar for varianten <= 1,10 x R2 (samme krav som den fastlåste evaluering), og samlet <= 1,15 x P1.",
+    "K3_kompetente": "FN-andel (sessioner, hvor en kompetent elev ikke vurderes mestret, når sandheden er mestret) er for hver kompetent type højst 2 procentpoint værre end P1.",
+    "K4_fremgang": "M1: andel mestret ved slut er højst 3 procentpoint lavere end P1.",
+    "afgørelse": "En variant er en konkret kandidat til en lokal prototypeforbedring, hvis K1-K4 alle er opfyldt. Ellers forkastes den for denne undersøgelse. Ingen standardændring under nogen udfald."
+  },
+  "mekanismer_der_adskilles": {
+    "flere_observationer": "ekstra svar pr. elev (X1 - P1)",
+    "ændret_udvælgelse": "X2 - X1 (samme antal ekstra tjek, anden målretning)",
+    "modstridende_evidens": "andel ekstra tjek, der fejler, og andel elever med mindst ét fejlet ekstra tjek",
+    "genlæring": "forskel i effekt mellem typer med genlæring i sessionen (M2, relearn 0,7) og uden (D5, D10, svarmodel)",
+    "mestringsmuligheder": "antal sessioner, der slutter i klaret_i_dag/formodet_kendt eller mestret (kandidatsessioner)"
+  },
+  "ikke_omfattet": "Ingen parameteroptimering, ingen ændring af den fastlåste udvælger, ingen ny fastlåst evaluering."
+}
