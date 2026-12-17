@@ -42,6 +42,7 @@ export const OFFLINE_SPECS = Object.freeze([
   "item-category-menu.spec.ts",
   "wardrobe-in-place.spec.ts",
   "social-profiles-leaderboard.spec.ts",
+  "class-groups-teacher.spec.ts",
 ]);
 
 // Environment variables an offline run must not carry, even when the calling shell exported them.

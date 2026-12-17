@@ -47,3 +47,18 @@ export function isReviewedD394(dir, name) {
   if (createHash("sha256").update(bytes).digest("hex") !== D394_SHA256) return false;
   return onlyReviewedLeaderboardRead(bytes.toString("utf8"));
 }
+
+// The SAME kind of exception, reviewed separately, for D-396's re-definition of get_classroom_leaderboard() (a pupil's
+// "Min klasse" becomes the pupil plus social_same_class; teacher branch and spotlight join unchanged — it only NARROWS).
+// Same three conditions; its SHA-256 is recorded in docs/decisions/D-396.md. The list is closed: a new file needs its own entry.
+export const D396_LEADERBOARD_FILE = "20261203220400_classroom_leaderboard_social_class_d396.sql";
+export const D396_LEADERBOARD_SHA256 = "ee35da5e8a9efa437ddc071dea3569e69e28613cb016065f352b13ba5f991b7f";
+
+/** Whether `name` is one of the reviewed leaderboard re-definitions (D-394 or D-396) the ordering guard exempts. */
+export function isReviewedLeaderboardRedefinition(dir, name) {
+  if (isReviewedD394(dir, name)) return true;
+  if (name !== D396_LEADERBOARD_FILE) return false;
+  const bytes = readFileSync(join(dir, name));
+  if (createHash("sha256").update(bytes).digest("hex") !== D396_LEADERBOARD_SHA256) return false;
+  return onlyReviewedLeaderboardRead(bytes.toString("utf8"));
+}
