@@ -122,6 +122,8 @@ export function extractSchemaPart(file, sql) {
 // 2026-10-25). CI mirrors production, so they are not replayed; a PR that applies one of them must
 // remove it from this list in the same change.
 export const NOT_IN_PRODUCTION = Object.freeze({
+  "20261215120000_profiles_revoke_insert_delete.sql":
+    "Defence in depth (owner approval 2026-12-15), not applied in production: it revokes INSERT and DELETE on public.profiles from PUBLIC, anon and authenticated, which today hold them and are stopped only by the absence of an INSERT/DELETE policy; service_role (create-student, create-teacher, reset-student), SELECT, the column UPDATE grants and every policy are unchanged; applying it needs its own owner GO",
   "20261203200400_student_display_name_foundation_d395.sql":
     "D-395 part 1 (D-391 F3, release phase A), not applied in production: it adds the administrative profiles.display_name (set once at account creation from the teacher-entered address, no backfill of existing pupils; set by the pupil's teacher or a super_admin), the name rule student_display_name() and the setter; it changes no leaderboard, so production's names are unchanged until part 2; applying it needs its own owner GO",
   "20261203200500_student_display_name_administrative_d395.sql":

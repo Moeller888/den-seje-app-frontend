@@ -207,3 +207,8 @@ navnet kommer fra `student_display_name()` (del 1). Elever uden registreret navn
 ikke anvendt i produktionen, hvor `get_classroom_leaderboard` stadig sender lærerens spotlight-besked på alle rækker og
 navngiver elever efter e-mailen. Den ændrer to udtryk (beskeden kun på egen række, navnet fra D-395); kolonner, typer og
 rettigheder er uændrede. Den kræver D-395.
+
+`20261215120000_profiles_revoke_insert_delete` (forsvar i dybden, ejergodkendt klargøring 2026-12-15) står i `NOT_IN_PRODUCTION`: den er
+ikke anvendt i produktionen, hvor `anon` og `authenticated` stadig har INSERT og DELETE på `public.profiles` og kun stoppes af, at der
+ikke findes en INSERT- eller DELETE-policy. Den tilbagekalder netop de to rettigheder fra PUBLIC, `anon` og `authenticated`;
+`service_role`, SELECT, kolonne-UPDATE og alle policies er uændrede.
