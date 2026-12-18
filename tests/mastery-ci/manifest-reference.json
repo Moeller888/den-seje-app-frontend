@@ -1,0 +1,18 @@
+{
+ "beskrivelse": "Manifestvagtens referencer (B10c). Findes et manifest ikke i PR-basen, bruges den betroede reference (en versionssikret commit, som skal være forfader til HEAD), ellers skal første etablering være angivet eksplicit og godkendes gennem review. Filen er selv en kontrolfil.",
+ "manifester": {
+  "historisk": { "sti": "tests/mastery/ci-manifest.json", "betroet_reference": "d4fd20a10b90b2d6d47426c41eb77dac187345e4" },
+  "pilot": { "sti": "tests/mastery/ci-manifest-pilot.json", "første_etablering": true }
+ },
+ "kontrolfiler": [
+  "tools/mastery-fold/ci-mastery.mjs",
+  "tools/mastery-fold/manifest-vagt.mjs",
+  "tools/mastery-fold/runner-udfald.mjs",
+  "tools/mastery-fold/mutationsklasse.mjs",
+  "tests/mastery/support/pilot-forventninger.mjs",
+  "tests/mastery-ci/manifest-reference.json",
+  ".github/workflows/mastery.yml",
+  ".github/CODEOWNERS"
+ ],
+ "testmapper": ["tests/mastery", "tests/mastery-ci"]
+}

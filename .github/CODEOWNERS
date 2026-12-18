@@ -144,3 +144,11 @@
 /tests/unit/review-answer-authorization.test.mjs @Moeller888
 /tests/unit/profiles-self-update-columns-guard.test.mjs @Moeller888
 /tests/unit/d237-guard-exception.test.mjs   @Moeller888
+
+# --- Mestringssuiten (D-277/T36): motorer, gates, manifester, forventninger og deres egne kontroller ---
+# Workflowet .github/workflows/mastery.yml er ejet via /.github/ ovenfor. Ejerskabet her gør gates' afgørelse
+# (wrapper, manifester, versionsspecifikke forventninger, manifestvagt) til en ejerændring; det er først en teknisk
+# beskyttelse, når main-regelsættet får "Require review from Code Owners" (se STATUS øverst).
+/tools/mastery-fold/                        @Moeller888
+/tests/mastery/                             @Moeller888
+/tests/mastery-ci/                          @Moeller888

@@ -10,10 +10,12 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, appendFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, appendFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deepFreeze } from "./support/contract.mjs";
+// B11/F15: eval-runners udfald oversættes eksplicit (exitkode 3 er både planlagt stop og ressourcestop).
+import { klassificérRunner, vurdérResultatfil, beskriv } from "../../tools/mastery-fold/runner-udfald.mjs";
 import { CONFIGS } from "../../tools/mastery-fold/configs-fase06.mjs";
 
 const load = async (env, def) => import(pathToFileURL(resolve(process.env[env] ?? def)).href);
@@ -241,19 +243,66 @@ test("SM22 checkpoint: afbrudt + genoptaget = fuld kørsel = anden batchstørrel
   const runner = resolve("tools/mastery-fold/eval-runner.mjs");
   const dir = mkdtempSync(join(tmpdir(), "sim-cp-"));
   const run = (out, ...x) => spawnSync(process.execPath, [runner, "selvtest", "--out", join(dir, out), ...x], { encoding: "utf8" });
-  assert.equal(run("a").status, 0);
-  assert.equal(run("b", "--stop-after", "3").status, 3);
-  assert.equal(run("b").status, 0);
-  assert.equal(run("c", "--batch", "7").status, 0);
+  // B11: hvert udfald kræves eksplicit; en ressourceafbrydelse fejler testen med en tydelig AFBRUDT-tekst, aldrig som bestået.
+  const forvent = (r, udfald, besked) => assert.equal(klassificérRunner(r), udfald, `${besked ?? udfald}: ${beskriv(klassificérRunner(r), r.stderr)}`);
+  const a = run("a");
+  assert.equal(a.status, 0, beskriv(klassificérRunner(a), a.stderr));
+  forvent(a, "fuldført");
+  const b1 = run("b", "--stop-after", "3");
+  assert.equal(b1.status, 3);
+  forvent(b1, "planlagt_stop", "--stop-after er et planlagt stop, ikke et ressourcestop");
+  const b2 = run("b");
+  assert.equal(b2.status, 0, beskriv(klassificérRunner(b2), b2.stderr));
+  const c = run("c", "--batch", "7");
+  assert.equal(c.status, 0, beskriv(klassificérRunner(c), c.stderr));
   const res = (d) => JSON.parse(readFileSync(join(dir, d, "selvtest.resultat.json"), "utf8")).resultater;
   assert.deepEqual(res("b"), res("a"));
   assert.deepEqual(res("c"), res("a"));
   const cp = join(dir, "b", "selvtest.checkpoint.jsonl");
   const first = readFileSync(cp, "utf8").split("\n")[0];
   appendFileSync(cp, first + "\n");
-  assert.equal(run("b").status, 2, "dobbelt batch skal afvises");
+  const bd = run("b");
+  assert.equal(bd.status, 2, "dobbelt batch skal afvises");
+  forvent(bd, "ugyldigt_input");
   appendFileSync(join(dir, "c", "selvtest.checkpoint.jsonl"), JSON.stringify({ planHash: "fremmed", cell: "x", batch: 0, agg: {} }) + "\n");
-  assert.equal(run("c", "--batch", "7").status, 2, "fremmed plan skal afvises");
+  const cf = run("c", "--batch", "7");
+  assert.equal(cf.status, 2, "fremmed plan skal afvises");
+  forvent(cf, "ugyldigt_input");
+});
+
+test("SM22b ressourcestop fremtvunget deterministisk: AFBRUDT, ikke fuldført; et gammelt resultat kan ikke godkende kørslen; genoptagelse giver fuld kørsel", () => {
+  // B11 (i teknisk review kaldt "SM23"; id'et SM23 er allerede udvælgertesten nedenfor). Stoppet fremtvinges med en
+  // fri-hukommelsesgrænse, ingen maskine opfylder (--min-free-mb 100000000), så maskinens hukommelse aldrig udtømmes.
+  const runner = resolve("tools/mastery-fold/eval-runner.mjs");
+  const dir = mkdtempSync(join(tmpdir(), "sim-rs-"));
+  const run = (...x) => spawnSync(process.execPath, [runner, "selvtest", "--out", dir, ...x], { encoding: "utf8" });
+  const resultat = join(dir, "selvtest.resultat.json");
+  const ref = run();
+  assert.equal(klassificérRunner(ref), "fuldført", beskriv(klassificérRunner(ref), ref.stderr));
+  const før = JSON.parse(readFileSync(resultat, "utf8"));
+  // Ny mappe med et delvist checkpoint (2 batches) og et tidligere gyldigt resultat, der ligger tilbage.
+  const linjer = readFileSync(join(dir, "selvtest.checkpoint.jsonl"), "utf8").split("\n").filter(Boolean);
+  const delvis = linjer.slice(0, 2).join("\n") + "\n";
+  const dir2 = mkdtempSync(join(tmpdir(), "sim-rs2-"));
+  const run2 = (...x) => spawnSync(process.execPath, [runner, "selvtest", "--out", dir2, ...x], { encoding: "utf8" });
+  appendFileSync(join(dir2, "selvtest.checkpoint.jsonl"), delvis);
+  appendFileSync(join(dir2, "selvtest.resultat.json"), JSON.stringify(før)); // forældet, tidligere gyldigt resultat
+  const startet2 = statSync(join(dir2, "selvtest.resultat.json")).mtimeMs + 1; // kørslen starter efter det gamle resultat
+  const rs = run2("--min-free-mb", "100000000");
+  assert.equal(rs.status, 3);
+  assert.equal(klassificérRunner(rs), "ressourcestop", beskriv(klassificérRunner(rs), rs.stderr));
+  assert.match(rs.stderr, /RESSOURCEGRÆNSE/);
+  const v = vurdérResultatfil({ udfald: klassificérRunner(rs), sti: join(dir2, "selvtest.resultat.json"), startetMs: startet2 });
+  assert.deepEqual(v, { brugbar: false, grund: "udfald_ressourcestop" });
+  // Selv hvis udfaldet fejlagtigt blev læst som fuldført, er filen forældet i forhold til kørslens start.
+  assert.equal(vurdérResultatfil({ udfald: "fuldført", sti: join(dir2, "selvtest.resultat.json"), startetMs: startet2 }).grund, "resultatfil_forældet");
+  assert.equal(readFileSync(join(dir2, "selvtest.checkpoint.jsonl"), "utf8"), delvis, "ressourcestoppet bevarer checkpointet uændret");
+  // Genoptagelse med de normale grænser giver præcis den fulde kørsel.
+  const start3 = Date.now();
+  const gen = run2();
+  assert.equal(klassificérRunner(gen), "fuldført", beskriv(klassificérRunner(gen), gen.stderr));
+  assert.equal(vurdérResultatfil({ udfald: "fuldført", sti: join(dir2, "selvtest.resultat.json"), startetMs: start3, planHash: før.planHash }).brugbar, true);
+  assert.deepEqual(JSON.parse(readFileSync(join(dir2, "selvtest.resultat.json"), "utf8")).resultater, før.resultater);
 });
 
 // ---------------------------------------------------------------------------- Evidensudvælgeren

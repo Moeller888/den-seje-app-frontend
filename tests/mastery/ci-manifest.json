@@ -1,11 +1,14 @@
 {
  "beskrivelse": "Forventede testidentiteter for mestringssuiten (ci-mastery). Ændres kun bevidst i samme commit som testene; diffen viser hver tilføjet, fjernet eller omdøbt test.",
+ "gate": "historisk",
  "motor": {
   "modul": "tools/mastery-fold/fold.mjs",
-  "engine_version": "mastery-fold-0.3.0"
+  "engine_version": "mastery-fold-0.3.0",
+  "kode_sha256": "19cf5f7e6e7ef40151300f4b3247d0d97819e77336ee8aece466eb0bd78a1966"
  },
  "testmappe": "tests/mastery",
  "filer": [
+  "ci-identitet.test.mjs",
   "evidenskaede.test.mjs",
   "f10-tidsfelter.test.mjs",
   "fase04.test.mjs",
@@ -1445,6 +1448,38 @@
   {
    "fil": "f10-tidsfelter.test.mjs",
    "navn": "F10-6/7 pilot: ukendt hjælp på et korrekt svar og en tilbagetrukket opgaveversion giver ingen uberettiget aktualitet"
+  },
+  {
+   "fil": "sim-model.test.mjs",
+   "navn": "SM22b ressourcestop fremtvunget deterministisk: AFBRUDT, ikke fuldført; et gammelt resultat kan ikke godkende kørslen; genoptagelse giver fuld kørsel"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-1 de tre motorversioner: filens kodehash, ENGINE_VERSION og tidskontraktens register stemmer overens"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-2 manifesterne: hver gate er bundet til sin motors sti, version og faktiske kodehash; samme testidentiteter i begge"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-3 M12 (strukturelt verificeret): pilotkernen kræver, at den kørte motor er pilotmotoren med registrets kodehash"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-4 M13 (strukturelt verificeret): tidskontrakten afviser et resultat, hvis motor-version ikke er den valgte"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-5 pilotforventningerne: præcis de 52 tests, kun motor 0.5.0, dokumenteret og med en kendt tilpasning"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-6 tilpasningerne ændrer kun det deklarerede og er robuste over for ugyldigt input"
+  },
+  {
+   "fil": "ci-identitet.test.mjs",
+   "navn": "CI-7 de fire case-filer bruger forventningerne via motorens egen version; den historiske motor får ingen"
   }
  ]
 }

@@ -63,7 +63,11 @@ for (const [name, file, env, find, repl] of MUTANTS) {
     if (load.status !== 0) { invalid.push(name); console.log(`UGYLDIG   ${name} (kopien kan ikke indlæses)`); continue; }
     const r = spawnSync(process.execPath, TEST_ARGS, { cwd: root, encoding: "utf8", env: cleanEnv({ [env]: copy }) });
     if (r.status === null || r.error) { aborted.push(name); console.log(`AFBRUDT   ${name} (${r.signal ?? r.error?.code ?? "ukendt"})`); continue; }
-    const failed = r.status !== 0 && /^ℹ fail [1-9]/m.test(r.stdout);
+    // F09 (CI-leverancen): et ressourcestop (eval-runners RESSOURCEGRÆNSE, som SM22/SM22b nu rapporterer eksplicit) er en
+    // afbrudt kørsel, ikke en fanget mutant. Fanget kræver desuden en assertion-fejl (mutationsklasse.mjs, klasse A).
+    if (/RESSOURCEGRÆNSE/.test(`${r.stdout}\n${r.stderr}`)) { aborted.push(name); console.log(`AFBRUDT   ${name} (RESSOURCEGRÆNSE)`); continue; }
+    const failed = r.status !== 0 && /^ℹ fail [1-9]/m.test(r.stdout) && /AssertionError/.test(r.stdout);
+    if (r.status !== 0 && /^ℹ fail [1-9]/m.test(r.stdout) && !failed) { invalid.push(name); console.log(`UGYLDIG   ${name} (fejlede tests uden assertion-fejl)`); continue; }
     if (failed) caught++; else if (r.status === 0) survivors.push(name); else { invalid.push(name); console.log(`UGYLDIG   ${name} (testkørslen fejlede uden fejlede tests)`); continue; }
     console.log(`${failed ? "fanget  " : "OVERLEVET"} ${name}`);
   } finally {

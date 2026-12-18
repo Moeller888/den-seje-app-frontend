@@ -1,73 +1,135 @@
 #!/usr/bin/env node
-// Lokal CI-wrapper for mestringssuiten (FASE 0.9 DEL 11). Formål: forhindre et falsk grønt resultat.
-// Ingen netværk, ingen database, ingen skrivning. Ændrer ingen GitHub Actions-workflow.
+// Lokal CI-wrapper for mestringssuiten (FASE 0.9 DEL 11; CI-leverancen 0.2.0). Formål: forhindre et falsk grønt resultat.
+// Ingen netværk, ingen database. Skriver kun den resultatfil, der eksplicit angives med --resultat.
 //
 // Kendt fælde: uden korrekt indlæst motor rapporterer `node --test tests/mastery/*.test.mjs` exit 0 med ~100 beståede og
 // 105 TODO-tests. Det må aldrig blive godkendt. Derfor afgør wrapperen ALDRIG på exit-kode, antal eller tekst alene, men
 // på hver enkelt tests identitet og status mod et versionsstyret manifest:
-//   1. MASTERY_FOLD_MODULE er sat, peger på manifestets modul, findes, kan indlæses og har manifestets ENGINE_VERSION.
-//   2. Testfilerne i tests/mastery er præcis manifestets filer (ingen forsvundne, ingen ukendte).
-//   3. Suiten afvikles af wrapperen selv (node:test `run`, én proces pr. fil); ekstra argumenter afvises.
-//   4. Hver forventet test (fil + navn) findes og består. Kun de navngivne, forventede TODO-tests (i dag S11b, en afventende
-//      ejerbeslutning) må være TODO, og de SKAL være TODO. Ingen skip. Ingen ukendte tests. Ingen fejl.
+//   1. MASTERY_FOLD_MODULE er sat og er manifestets modulsti. Filens faktiske SHA-256 er manifestets kodehash. FØRST
+//      derefter indlæses modulet, og dets ENGINE_VERSION skal være manifestets (en selvangivet version alene er ikke nok).
+//      Er manifestet bundet til et forventningsmodul (pilotgaten), skal dets SHA-256 også passe.
+//   2. Testfilerne i testmappen er præcis manifestets filer (ingen forsvundne, ingen ukendte).
+//   3. Suiten afvikles af wrapperen selv (node:test `run`, én proces pr. fil, én fil ad gangen) med en tidsgrænse pr. test,
+//      pr. fil og for hele kørslen. Ved en tidsgrænse afbrydes filens underproces. Ekstra argumenter afvises.
+//   4. Hver forventet test (fil + navn) findes og består. Kun manifestets navngivne TODO-tests (i dag S11b) må være TODO,
+//      og de SKAL være TODO. Ingen skip. Ingen ukendte tests. Ingen fejl. Hver fil skal afslutte med en samlet opgørelse.
 //
-//   MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs node tools/mastery-fold/ci-mastery.mjs
-//   node tools/mastery-fold/ci-mastery.mjs --vis     (udskriver de fundne testidentiteter; godkender intet)
+// Gates (eksplicit versioneret konfiguration, ingen fallback mellem dem):
+//   --gate historisk  tests/mastery/ci-manifest.json        motor 0.3.0 (standard, når --gate ikke angives)
+//   --gate pilot      tests/mastery/ci-manifest-pilot.json  motor 0.5.0 med versionsspecifikke forventninger
+//
+// Udfald og exitkoder (F15):  0 = GODKENDT · 1 = AFVIST · 2 = UGYLDIG ANVENDELSE · 3 = AFBRUDT (tidsgrænse, afbrydelse)
+//
+//   MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs node tools/mastery-fold/ci-mastery.mjs [--gate historisk]
+//   MASTERY_FOLD_MODULE=tools/mastery-fold/fold-0.5.0.mjs node tools/mastery-fold/ci-mastery.mjs --gate pilot
+//   … --resultat <fil> --run-id <id> --commit <sha>     skriver en resultatfil bundet til netop denne kørsel
+//   node tools/mastery-fold/ci-mastery.mjs --verificér <fil> --gate <g> --run-id <id> --commit <sha>
+//   node tools/mastery-fold/ci-mastery.mjs --vis       (udskriver de fundne testidentiteter; godkender intet; exit 2)
 import { run } from "node:test";
-import { readFileSync, readdirSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync, writeFileSync, renameSync } from "node:fs";
 import { resolve, join, basename } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 
-export const CI_VERSION = "ci-mastery-0.1.0";
+export const CI_VERSION = "ci-mastery-0.2.0";
+export const GATES = Object.freeze({
+  historisk: "tests/mastery/ci-manifest.json",
+  pilot: "tests/mastery/ci-manifest-pilot.json",
+});
+export const EXIT = Object.freeze({ godkendt: 0, afvist: 1, ugyldig: 2, afbrudt: 3 });
+/** Fejlkoder, der betyder, at kørslen ikke blev gennemført (ikke en faglig afvisning). */
+export const AFBRUDT_KODER = Object.freeze(["test_timeout", "fil_timeout", "kørsel_timeout", "fil_afbrudt", "ufuldstændig_kørsel"]);
+const STANDARD_GRÆNSER = Object.freeze({ test_ms: 120_000, fil_ms: 300_000, kørsel_ms: 1_200_000 });
 const byStr = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+const filSha = (sti) => sha256(readFileSync(sti));
 
-/** Afvikler testfilerne og returnerer hver tests identitet og status. */
-async function afvikl(filer, modul) {
+/** Afvikler testfilerne én ad gangen og returnerer hver tests identitet og status samt afbrydelser. */
+async function afvikl(filer, modul, grænser = STANDARD_GRÆNSER, cwd = process.cwd()) {
   const gammel = { m: process.env.MASTERY_FOLD_MODULE, c: process.env.NODE_TEST_CONTEXT };
   delete process.env.NODE_TEST_CONTEXT; // ellers kan børneprocesser tro, de er en del af en anden kørsel
-  if (modul === undefined) delete process.env.MASTERY_FOLD_MODULE; else process.env.MASTERY_FOLD_MODULE = modul;
+  if (modul === undefined || modul === null) delete process.env.MASTERY_FOLD_MODULE; else process.env.MASTERY_FOLD_MODULE = modul;
   const tests = [];
   const filfejl = [];
+  const afbrudt = [];
+  const kørsel = AbortSignal.timeout(grænser.kørsel_ms);
   try {
-    const strøm = run({ files: filer, concurrency: 1 });
-    for await (const h of strøm) {
-      if (h.type !== "test:pass" && h.type !== "test:fail") continue;
-      const d = h.data ?? {};
-      const fil = d.file ? basename(d.file) : null;
-      // Fejl på filniveau (fx en fil, der kaster ved indlæsning) rapporteres med filstien som navn.
-      if (d.file && (d.name === d.file || resolve(d.name ?? "") === resolve(d.file))) { if (h.type === "test:fail") filfejl.push(fil); continue; }
-      if (d.nesting !== 0) continue;
-      const status = d.todo !== undefined && d.todo !== false ? "todo" : d.skip !== undefined && d.skip !== false ? "skip" : h.type === "test:pass" ? "pass" : "fail";
-      tests.push({ fil, navn: d.name, status });
+    for (const fil of filer) {
+      const navn = basename(fil);
+      if (kørsel.aborted) { afbrudt.push({ kode: "kørsel_timeout", detalje: `${navn} blev ikke kørt` }); continue; }
+      const filSignal = AbortSignal.timeout(grænser.fil_ms);
+      const signal = AbortSignal.any([kørsel, filSignal]);
+      let opgørelse = false;
+      // Én fil pr. run(): en afbrydelse (signal) afslutter netop denne fils underproces. Underprocessen kører altid i
+      // repo-roden, så relative stier (MASTERY_FOLD_MODULE) betyder det samme uanset, hvorfra wrapperen startes.
+      const strøm = run({ files: [fil], concurrency: 1, timeout: grænser.test_ms, signal, cwd });
+      for await (const h of strøm) {
+        if (h.type === "test:summary" && h.data?.file === undefined) { opgørelse = true; continue; }
+        if (h.type !== "test:pass" && h.type !== "test:fail") continue;
+        const d = h.data ?? {};
+        const f = d.file ? basename(d.file) : null;
+        const ft = d.details?.error?.failureType;
+        // Fejl på filniveau (fx en fil, der kaster ved indlæsning) rapporteres med filstien som navn.
+        if (d.file && (d.name === d.file || resolve(d.name ?? "") === resolve(d.file))) {
+          if (h.type === "test:fail") { if (ft === "testAborted" || ft === "cancelledByParent") afbrudt.push({ kode: "fil_afbrudt", detalje: f }); else filfejl.push(f); }
+          continue;
+        }
+        if (d.nesting !== 0) continue;
+        if (h.type === "test:fail" && ft === "testTimeoutFailure") afbrudt.push({ kode: "test_timeout", detalje: `${f}: ${d.name}` });
+        else if (h.type === "test:fail" && (ft === "testAborted" || ft === "cancelledByParent")) afbrudt.push({ kode: "fil_afbrudt", detalje: `${f}: ${d.name}` });
+        const status = d.todo !== undefined && d.todo !== false ? "todo" : d.skip !== undefined && d.skip !== false ? "skip" : h.type === "test:pass" ? "pass" : "fail";
+        tests.push({ fil: f, navn: d.name, status });
+      }
+      if (kørsel.aborted) afbrudt.push({ kode: "kørsel_timeout", detalje: navn });
+      else if (filSignal.aborted) afbrudt.push({ kode: "fil_timeout", detalje: navn });
+      else if (!opgørelse) afbrudt.push({ kode: "ufuldstændig_kørsel", detalje: `${navn}: ingen samlet opgørelse` });
     }
   } finally {
     if (gammel.m === undefined) delete process.env.MASTERY_FOLD_MODULE; else process.env.MASTERY_FOLD_MODULE = gammel.m;
     if (gammel.c !== undefined) process.env.NODE_TEST_CONTEXT = gammel.c;
   }
-  return { tests, filfejl };
+  return { tests, filfejl, afbrudt };
 }
 
 /**
  * @param {object} o
  * @param {string} o.rod        repo-rod
- * @param {object} o.manifest   { motor: { modul, engine_version }, testmappe, filer: [..], tests: [{fil, navn}], todo: [{fil, navn, grund}] }
+ * @param {object} o.manifest   { gate?, motor: { modul, engine_version, kode_sha256 }, forventninger?: { modul, sha256 },
+ *                                testmappe, filer: [..], tests: [{fil, navn}], todo: [{fil, navn, grund}], grænser? }
  * @param {string|undefined} o.modul  værdien af MASTERY_FOLD_MODULE
  * @param {string[]} [o.argv]   ekstra argumenter (skal være tomme)
- * @returns {Promise<{ ok: boolean, fejl: Array<{kode:string, detalje:string}>, tal: object, version: string }>}
+ * @returns {Promise<{ ok: boolean, status: "godkendt"|"afvist"|"afbrudt", fejl: Array<{kode:string, detalje:string}>, tal: object, version: string, identitet: object }>}
  */
 export async function kørCi({ rod, manifest, modul, argv = [] }) {
   const fejl = [];
   const f = (kode, detalje = "") => fejl.push({ kode, detalje: String(detalje) });
   const tal = { forventede: 0, bestået: 0, todo: 0, skip: 0, fejlet: 0, fundet: 0 };
-  const svar = () => ({ ok: fejl.length === 0, fejl, tal, version: CI_VERSION });
+  const identitet = { motor_kode_sha256: null, forventninger_sha256: null };
+  const svar = () => {
+    const afbrudt = fejl.some((x) => AFBRUDT_KODER.includes(x.kode));
+    const status = fejl.length === 0 ? "godkendt" : afbrudt ? "afbrudt" : "afvist";
+    return { ok: status === "godkendt", status, fejl, tal, version: CI_VERSION, identitet };
+  };
   if (argv.length) { f("ukendt_argument", argv.join(" ")); return svar(); }
   if (!manifest || !manifest.motor || !Array.isArray(manifest.filer) || !Array.isArray(manifest.tests) || !Array.isArray(manifest.todo)) { f("ugyldigt_manifest"); return svar(); }
+  if (typeof manifest.motor.kode_sha256 !== "string" || !/^[0-9a-f]{64}$/.test(manifest.motor.kode_sha256)) { f("manifest_uden_kodehash"); return svar(); }
+  const grænser = { ...STANDARD_GRÆNSER, ...(manifest.grænser ?? {}) };
+  for (const [k, v] of Object.entries(grænser)) if (!Number.isFinite(v) || v <= 0) { f("ugyldigt_manifest", `grænse ${k}`); return svar(); }
 
-  // 1. Motoren.
+  // 1. Motoren: sti, faktisk kodehash (før indlæsning), derefter eksport og version.
   if (!modul) { f("motor_mangler", "MASTERY_FOLD_MODULE er ikke sat"); return svar(); }
   if (modul !== manifest.motor.modul) f("modulsti_afviger", `${modul} ≠ ${manifest.motor.modul}`);
   const sti = resolve(rod, modul);
   if (!existsSync(sti)) { f("modul_findes_ikke", modul); return svar(); }
+  if (fejl.length) return svar();
+  identitet.motor_kode_sha256 = filSha(sti);
+  if (identitet.motor_kode_sha256 !== manifest.motor.kode_sha256) { f("kodehash_afviger", `${identitet.motor_kode_sha256} ≠ ${manifest.motor.kode_sha256}`); return svar(); }
+  if (manifest.forventninger !== undefined) {
+    const fsti = typeof manifest.forventninger?.modul === "string" ? resolve(rod, manifest.forventninger.modul) : null;
+    if (!fsti || !existsSync(fsti)) { f("forventninger_mangler", manifest.forventninger?.modul); return svar(); }
+    identitet.forventninger_sha256 = filSha(fsti);
+    if (identitet.forventninger_sha256 !== manifest.forventninger.sha256) { f("forventninger_afviger", `${identitet.forventninger_sha256} ≠ ${manifest.forventninger.sha256}`); return svar(); }
+  }
   try {
     const m = await import(pathToFileURL(sti).href);
     if (typeof m.foldMastery !== "function") f("modul_uden_motor", "foldMastery mangler");
@@ -84,8 +146,9 @@ export async function kørCi({ rod, manifest, modul, argv = [] }) {
   if (!fundne.length) { f("ingen_tests", mappe); return svar(); }
 
   // 3. Afvikling.
-  const { tests, filfejl } = await afvikl(fundne.map((n) => join(mappe, n)), modul);
+  const { tests, filfejl, afbrudt } = await afvikl(fundne.map((n) => join(mappe, n)), modul, grænser, rod);
   for (const n of filfejl) f("fil_fejlede", n);
+  for (const x of afbrudt) f(x.kode, x.detalje);
   tal.fundet = tests.length;
   if (!tests.length) f("ingen_tests", "ingen tests blev afviklet");
 
@@ -113,21 +176,101 @@ export async function kørCi({ rod, manifest, modul, argv = [] }) {
   return svar();
 }
 
+// ------------------------------------------------------------------------------------------- Resultatfiler (F15)
+/** Skriver resultatfilen atomisk (midlertidig fil + omdøbning), så en halvt skrevet fil aldrig kan læses. */
+function skrivAtomisk(sti, obj) {
+  const tmp = `${sti}.${process.pid}.tmp`;
+  writeFileSync(tmp, JSON.stringify(obj, null, 1) + "\n");
+  renameSync(tmp, sti);
+}
+/** De identiteter, en resultatfil bindes til: gate, manifest, motor, forventninger og wrapper. */
+export function kørselsidentitet(rod, gate) {
+  const mSti = join(rod, GATES[gate]);
+  const manifest = JSON.parse(readFileSync(mSti, "utf8"));
+  return {
+    gate, ci_version: CI_VERSION, ci_kode_sha256: filSha(fileURLToPath(import.meta.url)),
+    manifest_sti: GATES[gate], manifest_sha256: filSha(mSti), motor_kode_sha256: manifest.motor?.kode_sha256 ?? null,
+    forventninger_sha256: manifest.forventninger?.sha256 ?? null,
+  };
+}
+/**
+ * Kontrollerer en resultatfil mod den aktuelle kørsel. Godkender kun, hvis filen tilhører netop denne kørsel (run-id og
+ * commit), alle identiteter svarer til de aktuelle filer, og kørslen sluttede som godkendt og fuldstændig.
+ */
+export function verificérResultat({ rod, sti, gate, runId, commit }) {
+  const fejl = [];
+  let r = null;
+  if (!existsSync(sti)) return { ok: false, fejl: ["resultatfil_mangler"] };
+  try { r = JSON.parse(readFileSync(sti, "utf8")); } catch { return { ok: false, fejl: ["resultatfil_ugyldig"] }; }
+  if (r?.run_id !== runId) fejl.push("run_id_afviger");
+  if (r?.commit !== commit) fejl.push("commit_afviger");
+  const nu = kørselsidentitet(rod, gate);
+  for (const k of Object.keys(nu)) if (r?.[k] !== nu[k]) fejl.push(`${k}_afviger`);
+  if (r?.status !== "godkendt") fejl.push(`status_${r?.status ?? "mangler"}`);
+  if (r?.afsluttet !== true) fejl.push("ikke_afsluttet");
+  return { ok: fejl.length === 0, fejl };
+}
+
+// ------------------------------------------------------------------------------------------- Kommandolinje
+export function parseArgs(argv) {
+  const o = { gate: undefined, resultat: undefined, runId: undefined, commit: undefined, verificér: undefined, vis: false, ukendte: [] };
+  const værdi = new Set(["--gate", "--resultat", "--run-id", "--commit", "--verificér"]);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--vis") { o.vis = true; continue; }
+    if (værdi.has(a)) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith("--")) { o.ukendte.push(`${a} (mangler værdi)`); continue; }
+      i++;
+      if (a === "--gate") o.gate = v; else if (a === "--resultat") o.resultat = v; else if (a === "--run-id") o.runId = v;
+      else if (a === "--commit") o.commit = v; else o.verificér = v;
+      continue;
+    }
+    o.ukendte.push(a);
+  }
+  return o;
+}
+
 const erHoved = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (erHoved) {
   const rod = resolve(fileURLToPath(new URL("../..", import.meta.url)));
-  const manifest = JSON.parse(readFileSync(join(rod, "tests/mastery/ci-manifest.json"), "utf8"));
-  const argv = process.argv.slice(2);
-  if (argv[0] === "--vis") {
+  const a = parseArgs(process.argv.slice(2));
+  const ugyldig = (t) => { process.stdout.write(`${CI_VERSION}: UGYLDIG ANVENDELSE – ${t}\n`); process.exitCode = EXIT.ugyldig; };
+  const gate = a.gate ?? "historisk";
+  if (a.ukendte.length) ugyldig(`ukendt_argument: ${a.ukendte.join(" ")}`);
+  else if (!Object.hasOwn(GATES, gate)) ugyldig(`ukendt gate: ${gate} (kendte: ${Object.keys(GATES).join(", ")})`);
+  else if (a.verificér !== undefined) {
+    if (!a.runId || !a.commit || a.resultat !== undefined || a.vis) ugyldig("--verificér kræver --run-id og --commit og tager ikke --resultat eller --vis");
+    else {
+      const v = verificérResultat({ rod, sti: resolve(a.verificér), gate, runId: a.runId, commit: a.commit });
+      process.stdout.write(`${CI_VERSION}: resultatfil ${v.ok ? "GYLDIG" : "AFVIST"} (${gate})${v.ok ? "" : ": " + v.fejl.join(", ")}\n`);
+      process.exitCode = v.ok ? EXIT.godkendt : EXIT.afvist;
+    }
+  } else if (a.vis) {
+    const manifest = JSON.parse(readFileSync(join(rod, GATES[gate]), "utf8"));
     const mappe = join(rod, manifest.testmappe);
-    const r = await afvikl(readdirSync(mappe).filter((n) => n.endsWith(".test.mjs")).sort(byStr).map((n) => join(mappe, n)), process.env.MASTERY_FOLD_MODULE);
+    const r = await afvikl(readdirSync(mappe).filter((n) => n.endsWith(".test.mjs")).sort(byStr).map((n) => join(mappe, n)), process.env.MASTERY_FOLD_MODULE, STANDARD_GRÆNSER, rod);
     process.stdout.write(JSON.stringify(r, null, 1) + "\n");
-    process.exitCode = 2; // --vis er aldrig et godkendt resultat
-  } else {
-    const r = await kørCi({ rod, manifest, modul: process.env.MASTERY_FOLD_MODULE, argv });
-    process.stdout.write(`${CI_VERSION}: ${r.ok ? "GODKENDT" : "AFVIST"} – forventede ${r.tal.forventede}, fundet ${r.tal.fundet}, bestået ${r.tal.bestået}, todo ${r.tal.todo}, skip ${r.tal.skip}, fejlet ${r.tal.fejlet}\n`);
+    process.exitCode = EXIT.ugyldig; // --vis er aldrig et godkendt resultat
+  } else if (a.resultat !== undefined && (!a.runId || !a.commit)) ugyldig("--resultat kræver --run-id og --commit");
+  else if (a.resultat === undefined && (a.runId || a.commit)) ugyldig("--run-id og --commit bruges kun med --resultat eller --verificér");
+  else {
+    const resultatSti = a.resultat === undefined ? null : resolve(a.resultat);
+    const id = resultatSti ? { run_id: a.runId, commit: a.commit, ...kørselsidentitet(rod, gate), startet: new Date().toISOString() } : null;
+    // Resultatfilen overskrives FØR kørslen med status "startet": en tidligere godkendt fil kan aldrig stå tilbage.
+    if (resultatSti) skrivAtomisk(resultatSti, { ...id, status: "startet", afsluttet: false });
+    let r;
+    try {
+      const manifest = JSON.parse(readFileSync(join(rod, GATES[gate]), "utf8"));
+      r = await kørCi({ rod, manifest, modul: process.env.MASTERY_FOLD_MODULE, argv: [] });
+    } catch (e) {
+      r = { ok: false, status: "afbrudt", fejl: [{ kode: "wrapperfejl", detalje: String(e?.message ?? e) }], tal: {}, version: CI_VERSION, identitet: {} };
+    }
+    const etiket = r.status === "godkendt" ? "GODKENDT" : r.status === "afbrudt" ? "AFBRUDT" : "AFVIST";
+    process.stdout.write(`${CI_VERSION} [${gate}]: ${etiket} – forventede ${r.tal.forventede}, fundet ${r.tal.fundet}, bestået ${r.tal.bestået}, todo ${r.tal.todo}, skip ${r.tal.skip}, fejlet ${r.tal.fejlet}\n`);
     for (const x of r.fejl.slice(0, 50)) process.stdout.write(`  ${x.kode}: ${x.detalje}\n`);
     if (r.fejl.length > 50) process.stdout.write(`  … ${r.fejl.length - 50} flere\n`);
-    process.exitCode = r.ok ? 0 : 1;
+    if (resultatSti) skrivAtomisk(resultatSti, { ...id, status: r.status, afsluttet: true, sluttet: new Date().toISOString(), tal: r.tal, fejl: r.fejl, identitet_målt: r.identitet });
+    process.exitCode = EXIT[r.status];
   }
 }
