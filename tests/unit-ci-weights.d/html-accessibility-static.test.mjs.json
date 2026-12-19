@@ -1,0 +1,1 @@
+{ "seconds": 0.3, "source": "ESTIMATE: local Windows run 0.44-1.2 s incl. node start (2026-12-13, 4 tests, reads the 31 RUNTIME_HTML files, no browser or database); replace with the CI measurement of this PR's first unit run" }

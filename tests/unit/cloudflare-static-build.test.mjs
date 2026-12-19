@@ -109,6 +109,19 @@ test("all 31 runtime HTML pages are copied", () => {
   for (const p of RUNTIME_HTML) assert.ok(has(p), `missing ${p}`);
 });
 
+// T56: a page without `lang` is read aloud by screen readers with the wrong voice and
+// pronunciation rules. Checked on the BUILT output, so the generated 404.html is covered too and a
+// page added to RUNTIME_HTML is covered without touching this test.
+test("every shipped HTML page declares Danish as its document language", () => {
+  const pages = [...outFiles].filter((f) => f.endsWith(".html"));
+  assert.ok(pages.length >= RUNTIME_HTML.length + 1, "expected every runtime page plus 404.html");
+  const wrong = pages.filter((p) => {
+    const tag = read(p).match(/<html\b[^>]*>/i);
+    return !tag || !/\slang\s*=\s*["']da["']/i.test(tag[0]);
+  });
+  assert.deepEqual(wrong, [], `<html lang="da"> missing on: ${wrong.join(", ")}`);
+});
+
 test("the role-routing and password-recovery targets ship — js/login.js sends users to them", () => {
   const login = read("js/login.js");
   assert.match(login, /teacher\.html/);
