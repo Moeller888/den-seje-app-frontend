@@ -1,5 +1,5 @@
 {
- "beskrivelse": "Selvtestgaten (reviewfund F-7): wrapperens, manifestvagtens, klassifikationens, workflowets og F02-kontrollens egne tests i tests/mastery-ci, kørt gennem samme wrapper som motorgaterne, så en forsvundet, skippet eller TODO-markeret selvtest afviser kørslen. Motor 0.3.0 er bundet for et ensartet miljø; F02-kontrollen indlæser selv pilotmotoren 0.5.0 og dens mutanter. Første etablering; godkendes ved ejerens merge.",
+ "beskrivelse": "Selvtestgaten (reviewfund F-7): wrapperens, manifestvagtens, klassifikationens, workflowets og F02-kontrollens egne tests i tests/mastery-ci, kørt gennem samme wrapper som motorgaterne, så en forsvundet, skippet eller TODO-markeret selvtest afviser kørslen. Motor 0.3.0 er bundet for et ensartet miljø; F02-kontrollen indlæser selv pilotmotoren 0.5.0 og dens mutanter. Første etablering; godkendes ved ejerens merge. D-399: vagtens tests er omskrevet til 0.3.0 (V01–V21, midlertidige git-repoer), workflowtestene til tre gates plus sammenhængen workflow ↔ expected-checks.json (W01–W06), og F02-kontrollen har fået kontrakttesten for M1 (F02-M1, F02-M1b og ækvivalensen).",
  "gate": "selvtest",
  "motor": {
   "modul": "tools/mastery-fold/fold.mjs",
@@ -129,6 +129,18 @@
    "navn": "F02-E MUT-E F02 kun for den første kritiske delkompetence: alle 52 fejler med en assertion-fejl"
   },
   {
+   "fil": "f02-kontrol.test.mjs",
+   "navn": "F02-M1 kontrakt: regelbaseret mestret ⇒ delmål_uden_stærk_evidens = [] i pilotmotoren; datasættet er ikke tomt"
+  },
+  {
+   "fil": "f02-kontrol.test.mjs",
+   "navn": "F02-M1b negativ kontrol: en motor, der bryder kontrakten under regelbaseret mestring, fanges af invarianten"
+  },
+  {
+   "fil": "f02-kontrol.test.mjs",
+   "navn": "F02-M1 ækvivalens: M1 giver præcis samme output som pilotmotoren på hele datasættet (ingen adfærd at opdage)"
+  },
+  {
    "fil": "klassifikation.test.mjs",
    "navn": "K01 eval-runner: exitkode 3 er aldrig én bestemt hændelse; teksten afgør planlagt stop eller ressourcestop"
   },
@@ -162,47 +174,71 @@
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V06 første etablering kan ikke selvgodkendes: basis uden (gyldig) vagtkonfiguration giver INGEN BETROET BASIS, exit 1"
+   "navn": "V06 ingen betroet basis: manglende eller løs konfiguration, en commit uden to forældre og ugyldigt input giver INGEN BETROET BASIS (exit 1)"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V07 uændret indhold: UÆNDRET, exit 0; lokale simulationsfiler under basisens ignorer-præfiks tæller ikke"
+   "navn": "V07 UÆNDRET: ændringer uden for de beskyttede stier og usporede lokale filer tæller ikke (N-5: git-træet, ikke disken)"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V08 svækket assertion, ændret fixture, slettet og ny testfil: KRÆVER EJERGODKENDELSE, exit 1, med forklaring"
+   "navn": "V08 svækket assertion, ændret fixture, ny og slettet testfil og en committet .sim-fil kræver godkendelse; forslaget er præcist"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V09 PR'en ændrer vagtens konfiguration (fjerner beskyttelsen) og en test: konfigurationen læses fra basis; begge kræver godkendelse"
+   "navn": "V09 PR'en løsner konfigurationen og ændrer en test: konfigurationen læses fra basis, og begge afvigelser kræver godkendelse"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V10 PR'en godkender sig selv i registret (og fjerner en TODO i manifestet): registret læses fra basis; intet godkendes"
+   "navn": "V10 PR'en ændrer vagten eller kommandolinjen: basisens vagt dømmer; en PR-kopi, der afviger fra basis, nægter at køre (exit 2)"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V11 PR'en ændrer vagten selv: basisens vagt kører og kræver godkendelse; PR-kopien af vagten nægter at køre (exit 2)"
+   "navn": "V11 godkendelsesprocessen: en post for præcis denne PR, denne basis og denne ændringsmængde giver GODKENDT, også efter opdatering"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V12 godkendelsesprocessen: en gyldig godkendelse i basis med præcis filhashen giver GODKENDT; forkert hash og ugyldige poster tæller ikke"
+   "navn": "V12 N-3: anden PR, anden basis, delmængde, overmængde, kombination, anden hash og ugyldige poster matcher ikke; sletning kan godkendes"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V13 symbolske links kan aldrig godkendes; stier uden for træet er ugyldige"
+   "navn": "V13 N-4: ændrer main's beskyttede indhold sig, er godkendelsen ugyldig; en ændring uden for den beskyttede mængde rører den ikke"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V14 ugyldig anvendelse: forkerte argumenter, manglende mappe og samme mappe som basis og PR giver exit 2"
+   "navn": "V14 N-2 registerreglen: en ren tilføjelse er REGISTERÆNDRING og vises fuldt; alt andet i en register-PR kræver godkendelse"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V15 repoets egen konfiguration er betroet-gyldig, beskytter hele mestringssuiten og workflowet, og leverancen godkender intet selv"
+   "navn": "V14b reviewfund V-1: en gammel post, der er blevet ugyldig (fx efter en indsnævret konfiguration), låser ikke registret"
   },
   {
    "fil": "manifest-vagt.test.mjs",
-   "navn": "V16 ende-til-ende på repoets egne beskyttede filer: en kopi er UÆNDRET; én fjernet assertion i cases.mjs kræver godkendelse"
+   "navn": "V15 symbolske links og gitlinks kan aldrig godkendes; stier uden for træet er ugyldige"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V16 N-6 kommandolinjen fejler lukket: ugyldige argumenter giver exit 2; et ugyldigt repo giver exit 1 uden statuslinje"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V17 N-6 biblioteket har ingen sideeffekter: import og direkte kørsel vurderer intet og udskriver intet"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V18 rapporten: en PR-styret tekst med linjeskift kan ikke danne en ekstra statuslinje"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V19 repoets egen konfiguration og register: skema 3 og 2, hele mestringssuiten og begge workflows beskyttet, registret gyldigt"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V20 ende-til-ende på repoets egne beskyttede filer: en kopi er UÆNDRET; én fjernet assertion i cases.mjs kræver godkendelse"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
+   "navn": "V21 etableringen i miniature: E0 uden vagtworkflow, E2 rød indtil E1, E1 er REGISTERÆNDRING, E2 derefter GODKENDT"
   },
   {
    "fil": "workflow.test.mjs",
@@ -210,7 +246,7 @@
   },
   {
    "fil": "workflow.test.mjs",
-   "navn": "W02 fire entydige check, hver med tidsgrænse; actions låst til commit-SHA; Node låst til præcis version (F-9); ingen vedvarende git-legitimation"
+   "navn": "W02 tre entydige check, hver med tidsgrænse; actions låst til commit-SHA; Node låst til præcis version (F-9); ingen vedvarende git-legitimation"
   },
   {
    "fil": "workflow.test.mjs",
@@ -218,11 +254,15 @@
   },
   {
    "fil": "workflow.test.mjs",
-   "navn": "W04 CODEOWNERS ejer workflowet og mestringssuitens kontrolfiler (dokumentation, ikke håndhævet review)"
+   "navn": "W04 CODEOWNERS ejer workflowene og mestringssuitens kontrolfiler (dokumentation, ikke håndhævet review)"
   },
   {
    "fil": "workflow.test.mjs",
-   "navn": "W05 manifestvagten (F-1): kun pull requests, basis = merge-committens første forælder, vagten køres fra basisens kopi; manglende basis fejler"
+   "navn": "W05 D-399 (N-1): et workflow og dets checks i expected-checks.json ændres altid sammen; alle mestringschecks forventer success"
+  },
+  {
+   "fil": "workflow.test.mjs",
+   "navn": "W06 D-399 (N-6, N-7): vagtworkflowet har ingen job-betingelse, kører fra basisens kopi og kræver statuslinjen; i E0 findes det ikke"
   }
  ]
 }

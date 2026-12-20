@@ -1,13 +1,13 @@
 {
- "beskrivelse": "Manifestvagtens konfiguration (reviewfund F-1). Læses KUN fra den betroede basis (main), aldrig fra den PR, der kontrolleres. Alt indhold under de beskyttede stier sammenlignes fil for fil med basis; enhver afvigelse kræver ejergodkendelse via registret. 'ignorer' dækker kun lokale, git-ignorerede simulationsfiler.",
- "skema": "manifest-vagt-konfig-2",
+ "beskrivelse": "Manifestvagtens konfiguration, skema 3 (D-399; reviewfund F-1 og N-1 til N-7). Læses KUN fra den betroede basis (merge-committens første forælder), aldrig fra den PR, der kontrolleres. Alt sporet indhold under de beskyttede stier sammenlignes fra git-træerne med basis; der er ingen ignorer-liste (N-5). Enhver afvigelse kræver en godkendelse i basisens register, bundet til PR-nummer, basisens fingeraftryk og præcis ændringsmængde. Vagten, dens kommandolinje, denne konfiguration, registret og begge mestringsworkflows er selv beskyttede og risikoniveau 3.",
+ "skema": "manifest-vagt-konfig-3",
  "beskyttet": [
   "tests/mastery/",
   "tests/mastery-ci/",
   "tools/mastery-fold/",
-  ".github/workflows/mastery.yml"
+  ".github/workflows/mastery.yml",
+  ".github/workflows/mastery-vagt.yml"
  ],
- "ignorer": ["tools/mastery-fold/.sim-"],
  "register": "tests/mastery-ci/godkendelser.json",
  "manifester": {
   "historisk": "tests/mastery/ci-manifest.json",

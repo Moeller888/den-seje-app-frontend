@@ -1,30 +1,28 @@
 # Mestringssuiten (D-277/T36, CI-leverancen B10a; reviewrettelser F-1, F-5, F-6, F-7, F-9). Kun syntetiske tests;
 # ingen produktion, ingen hemmeligheder.
 #
-# Fire job med entydige checknavne:
+# Tre job med entydige checknavne:
 #   mastery-historisk       den historiske gate: motor 0.3.0 (fold.mjs) mod tests/mastery/ci-manifest.json
 #   mastery-pilot           pilotgaten: motor 0.5.0 (fold-0.5.0.mjs) mod tests/mastery/ci-manifest-pilot.json med de
 #                           versionsspecifikke forventninger (tests/mastery/support/pilot-forventninger.mjs)
 #   mastery-ci-selvtest     wrapperens, vagtens, klassifikationens, workflowets og F02-kontrollens egne tests
 #                           (tests/mastery-ci) gennem samme wrapper og et eget manifest (F-7): forsvundne, skippede eller
 #                           TODO-markerede selvtests afviser kørslen
-#   mastery-manifest-vagt   kun pull requests: manifestvagten fra BASISENS egen kopi mod PR'ens merge-commit (F-1)
 # Wrapperen (tools/mastery-fold/ci-mastery.mjs) er eneste dom for gaterne: den kontrollerer motorens sti, kodehash og
 # version, manifestet, hver testidentitet og hver status, med tidsgrænse pr. test, pr. fil og for hele kørslen.
 # Exitkoder: 0 godkendt, 1 afvist, 2 ugyldig anvendelse (også: --commit er ikke den udtjekkede commit), 3 afbrudt.
 # Resultatfilen bindes til run-id og commit og verificeres i et særskilt trin.
 #
-# Manifestvagtens tillidsgrænse: basis er merge-committens første forælder (main, som GitHub har bygget merge-committen
-# på; PR'en kan ikke vælge den). Vagten, dens konfiguration og godkendelsesregistret køres og læses fra basis. Har basis
-# ingen vagt (første etablering), er udfaldet INGEN BETROET BASIS og jobbet fejler: første etablering godkendes ved
-# ejerens bevidste merge, ikke af PR'en selv.
-# GRÆNSE (ikke etableret): under pull_request kører GitHub denne fil fra PR'ens merge-commit, så en PR kan ændre selve
-# workflowet. Det er en lokal, teknisk beskyttelse, ikke håndhævelse. Håndhævelse kræver, at checkene gøres obligatoriske
-# i regelsættet for main, og at ændringer af workflowet og vagten reviewes af en anden end forfatteren (eller at
-# vagten flyttes til en betroet konfiguration). Intet af det er etableret.
+# Manifestvagten (mastery-manifest-vagt) er IKKE i denne fil (D-399, reviewfund N-1 og N-7). Den kører i sit eget
+# workflow, .github/workflows/mastery-vagt.yml, uden job-betingelse, og etableres efter denne fil i rækkefølgen
+# E0 (denne fil, vagtens kode, konfiguration og tomt register) → E2 som draft (vagtworkflowet) → E1 (registerpost for E2)
+# → E2 færdig. Checklisten tools/merge/expected-checks.json ændres i samme PR som workflowet, der giver checkene.
+# GRÆNSE (F-1): under pull_request kører GitHub denne fil fra PR'ens merge-commit, så en PR kan ændre selve workflowet.
+# Filen er beskyttet af manifestvagten og risikoniveau 3; mekanisk lukkes grænsen først, når agenterne skriver under egne
+# identiteter uden Workflows-tilladelse (D-399).
 #
 # Ingen paths-filter: workflowet kører på alle pull requests mod main og alle push til main, så checkene altid får en
-# status. Manifestvagten springes over (job-betingelse) ved push til main; der er ændringen allerede merget.
+# status. Ingen job-betingelser.
 # Ingen pull_request_target, ingen workflow_dispatch, ingen deploy, ingen environments, ingen secrets.
 # Actions er låst til commit-SHA (v4.4.0). Node er låst til præcis version (F-9).
 name: Mastery
@@ -113,37 +111,3 @@ jobs:
         run: node tools/mastery-fold/ci-mastery.mjs --gate selvtest --resultat "$RUNNER_TEMP/selvtest.json" --run-id "$RUN_ID" --commit "$COMMIT"
       - name: Resultatfilen tilhører denne kørsel
         run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/selvtest.json" --gate selvtest --run-id "$RUN_ID" --commit "$COMMIT"
-
-  manifest-vagt:
-    name: mastery-manifest-vagt
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    env:
-      PR_BASE: ${{ github.event.pull_request.base.sha }}
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-          path: pr
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: 24.22.1
-      - name: Miljø (Node og fri hukommelse)
-        run: node --version && free -m
-      - name: Manifestvagt fra basisens egen kopi
-        run: |
-          set -euo pipefail
-          if ! git -C pr rev-parse --verify --quiet "HEAD^2" > /dev/null; then
-            echo "manifest-vagt: INGEN BETROET BASIS – checkoutet er ikke GitHubs merge-commit"
-            exit 1
-          fi
-          BASIS_SHA="$(git -C pr rev-parse "HEAD^1")"
-          echo "Basis: merge-committens første forælder $BASIS_SHA (hændelsens PR-base: $PR_BASE)"
-          git -C pr worktree add --detach "$RUNNER_TEMP/basis" "$BASIS_SHA"
-          if [ ! -f "$RUNNER_TEMP/basis/tools/mastery-fold/manifest-vagt.mjs" ]; then
-            echo "manifest-vagt: INGEN BETROET BASIS – basis har ingen manifestvagt; første etablering kan ikke selvgodkendes"
-            exit 1
-          fi
-          node "$RUNNER_TEMP/basis/tools/mastery-fold/manifest-vagt.mjs" --basis "$RUNNER_TEMP/basis" --pr pr

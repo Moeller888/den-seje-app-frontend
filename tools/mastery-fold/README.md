@@ -62,11 +62,13 @@ blandes ikke med den nye.
 **Kør altid** `node tools/mastery-fold/checkpoint-kontrol.mjs <checkpoint> --plan <plan>` **før en genoptagelse.**
 Runneren selv springer ulæselige linjer over.
 
-## CI-gates og godkendelsesvej (CI-leverancen; reviewrettelser F-1, F-7, F-10)
+## CI-gates og godkendelsesvej (CI-leverancen; reviewrettelser F-1, F-7, F-10; manifestvagt 0.3.0, D-399)
 
-Fire check i `.github/workflows/mastery.yml`: `mastery-historisk` (motor 0.3.0), `mastery-pilot` (motor 0.5.0 med
-`tests/mastery/support/pilot-forventninger.mjs`), `mastery-ci-selvtest` (`tests/mastery-ci` gennem samme wrapper og
-`tests/mastery-ci/ci-manifest-selvtest.json`) og `mastery-manifest-vagt` (kun pull requests).
+Tre check i `.github/workflows/mastery.yml`: `mastery-historisk` (motor 0.3.0), `mastery-pilot` (motor 0.5.0 med
+`tests/mastery/support/pilot-forventninger.mjs`) og `mastery-ci-selvtest` (`tests/mastery-ci` gennem samme wrapper og
+`tests/mastery-ci/ci-manifest-selvtest.json`). Manifestvagten `mastery-manifest-vagt` har sit eget workflow,
+`.github/workflows/mastery-vagt.yml`, uden job-betingelse; det etableres efter denne fil (D-399: E0 → E2 som draft → E1
+→ E2). Hvert check står i `tools/merge/expected-checks.json` med `success` og tilføjes i samme PR som sit workflow.
 
 Lokalt (samme kommandoer som i CI; `--gate` er obligatorisk, og `--commit` skal være den udtjekkede commit):
 
@@ -74,21 +76,33 @@ Lokalt (samme kommandoer som i CI; `--gate` er obligatorisk, og `--commit` skal 
 MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs       node tools/mastery-fold/ci-mastery.mjs --gate historisk
 MASTERY_FOLD_MODULE=tools/mastery-fold/fold-0.5.0.mjs node tools/mastery-fold/ci-mastery.mjs --gate pilot
 MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs       node tools/mastery-fold/ci-mastery.mjs --gate selvtest
-node <basis>/tools/mastery-fold/manifest-vagt.mjs --basis <basis-mappe> --pr <pr-mappe>
+node <basis-kopi>/tools/mastery-fold/manifest-vagt-cli.mjs --repo <checkout> --merge-commit <40 hex> --pr-nummer <n>
 ```
 
-En legitim ændring af en test, en forventning, et manifest, en motor eller vagten selv:
+Vagten (`manifest-vagt.mjs` er et bibliotek uden sideeffekter; `manifest-vagt-cli.mjs` er kommandolinjen) sammenligner
+alt sporet indhold under de beskyttede stier i merge-committen med basis (merge-committens første forælder), fra
+git-træerne og uden ignorer-liste. Konfiguration og register læses kun fra basis, og begge vagtfiler køres fra basisens
+kopi. Udfald: `UÆNDRET`, `GODKENDT` og `REGISTERÆNDRING` (exit 0); `KRÆVER EJERGODKENDELSE` og `INGEN BETROET BASIS`
+(exit 1); `UGYLDIG ANVENDELSE` (exit 2). Kommandolinjen fejler lukket: uden fuldført vurdering er exitkoden 1.
 
-1. Ret filerne. Opdatér de bindinger, ændringen berører: testidentiteter i manifestet (håndskrevet, ikke læst fra en
-   kørsel), `forventninger.sha256` i `ci-manifest-pilot.json` (SHA-256 af `pilot-forventninger.mjs`) og
-   `motor.kode_sha256` ved en (ikke låst) motorændring. Gaterne afviser, indtil bindingerne passer.
-2. Ændrings-PR'en viser `KRÆVER EJERGODKENDELSE` i `mastery-manifest-vagt` og udskriver et godkendelsesforslag med
-   de nye filhashes.
-3. Ejeren beslutter. Godkendelsen er en post i `tests/mastery-ci/godkendelser.json` (id, dato, ejerbeslutning, filer →
-   SHA-256 eller null for sletning) i en særskilt PR, der selv er rød, indtil ejeren merger den.
-4. Ændrings-PR'en køres igen og viser `GODKENDT`, fordi basis nu indeholder godkendelsen af præcis disse filhashes.
+En legitim ændring af en test, en forventning, et manifest, en motor, vagten eller et mestringsworkflow:
 
-Første etablering (basis uden vagt) giver `INGEN BETROET BASIS` og godkendes kun ved ejerens bevidste merge.
-Vagten er en lokal, teknisk beskyttelse: under `pull_request` kører workflowet fra PR'ens merge-commit, så en PR kan
-ændre workflowet. Reel håndhævelse (krævede check i regelsættet, review af en anden end forfatteren eller en betroet
-workflow-konfiguration) er ikke etableret.
+1. Ret filerne. Opdatér de bindinger, ændringen berører: testidentiteter i manifestet, `forventninger.sha256` i
+   `ci-manifest-pilot.json` (SHA-256 af `pilot-forventninger.mjs`) og `motor.kode_sha256` ved en (ikke låst)
+   motorændring. Gaterne afviser, indtil bindingerne passer.
+2. Ændrings-PR'en viser `KRÆVER EJERGODKENDELSE` og udskriver et godkendelsesforslag: PR-nummer, basisens fingeraftryk
+   og præcis ændringsmængden (sti → før/efter SHA-256, null for ny eller slettet fil).
+3. Ejeren beslutter. Godkendelsen er forslaget som en ny post i `tests/mastery-ci/godkendelser.json` (plus id, dato og
+   ejerbeslutning) i en særskilt register-PR, der kun ændrer registret. Den viser `REGISTERÆNDRING` med hele posten.
+   Registret er risikoniveau 3: posten bliver først gyldig, når ejeren selv har merget register-PR'en.
+4. Ændrings-PR'en får en ny head (fx en tom commit eller en opdatering fra main) og viser `GODKENDT`. En GitHub-"Re-run"
+   er ikke nok, fordi den genbruger den gamle merge-commit med basis uden posten. En ny head bevarer godkendelsen; en
+   ændring af main's beskyttede indhold gør den ugyldig (nyt fingeraftryk, ny godkendelse).
+
+En godkendelse gælder kun den ene PR, den ene basis og præcis den ene ændringsmængde: den kan ikke genbruges i en anden
+PR eller kombineret med andre poster. Symbolske links og gitlinks kan aldrig godkendes. Gamle poster valideres ikke igen;
+en post, der senere er blevet ugyldig, tæller ikke, men låser heller ikke registret.
+
+Grænse (F-1): under `pull_request` kører GitHub workflowfilerne fra PR'ens merge-commit, så en PR kan neutralisere
+vagttrinnet. Ændringen er beskyttet og risikoniveau 3, men stoppes mekanisk først, når agenterne skriver under egne
+identiteter uden Workflows-tilladelse (D-399). Gendannelse ved en defekt vagt på main er beskrevet i D-399.
