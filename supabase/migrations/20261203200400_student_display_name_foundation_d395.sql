@@ -27,7 +27,9 @@
 --      source. The teacher registers the name (set_student_display_name); the teacher surface (D-396, "Hold og navne") shows the
 --      login only as a suggestion the teacher must approve.
 --   4. public.set_student_display_name(p_student, p_display_name): the pupil's own teacher or a super_admin sets or clears it.
---      An unknown id and another teacher's pupil give the same 'forbidden' (no existence oracle).
+--      An unknown id and another teacher's pupil give the same 'forbidden' (no existence oracle). The authorisation is NULL-safe
+--      (fail closed): a caller without a profile or role, and a pupil without a teacher, are refused like everyone else
+--      (tests/unit/student-display-name-setter-fail-closed-d395.test.mjs).
 --      CLOSED in this file (owner orders 2026-12-15): NO API role holds EXECUTE — not PUBLIC, anon, authenticated or service_role
 --      (production's default privileges grant every new public function to anon, authenticated and service_role, so each is
 --      revoked by name). service_role has no use for it either: the function authorises on auth.uid(), which is NULL for a
@@ -147,8 +149,11 @@ BEGIN
   SELECT p.role INTO v_role FROM public.profiles p WHERE p.id = v_uid;
   SELECT p.role, p.teacher_id INTO v_target_role, v_target_teacher FROM public.profiles p WHERE p.id = p_student;
 
+  -- FAIL CLOSED (2026-12-20): every comparison is NULL-safe. With `=`, a caller without a profile or role (v_role NULL) or a
+  -- pupil without a teacher (v_target_teacher NULL) made the condition NULL, NOT NULL is NULL, and the IF did not refuse.
   IF v_target_role IS DISTINCT FROM 'student'
-     OR NOT (v_role = 'super_admin' OR (v_role = 'teacher' AND v_target_teacher = v_uid)) THEN
+     OR NOT (   v_role IS NOT DISTINCT FROM 'super_admin'
+             OR (v_role IS NOT DISTINCT FROM 'teacher' AND v_target_teacher IS NOT DISTINCT FROM v_uid)) THEN
     RAISE EXCEPTION 'forbidden' USING ERRCODE = '42501';
   END IF;
 
