@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
+import { klassificérMutant } from "./mutationsklasse.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../..");
@@ -47,9 +48,9 @@ const TEST_ARGS = ["--test", "--test-reporter=spec", "tests/mastery/sim-model.te
 // Basiskørslen skal være grøn; ellers ville enhver mutant fejlagtigt se "fanget" ud.
 const base = spawnSync(process.execPath, TEST_ARGS, { cwd: root, encoding: "utf8", env: cleanEnv() });
 if (base.status !== 0 || !/^ℹ fail 0$/m.test(base.stdout)) { console.error("basiskørslen af sim-model.test.mjs fejler; mutationsprøven er ugyldig"); process.exit(2); }
-// FASE 0.6 (færdiggørelse, DEL 9.1): en mutant tælles kun som fanget, hvis kopien kan indlæses, og testkørslen endte
-// normalt med fejlede tests. Kan kopien ikke indlæses (syntaksfejl, forkert modulsti, manglende afhængighed), er
-// mutanten UGYLDIG. Blev testkørslen afbrudt af et signal (fx ressourcestop), er resultatet AFBRUDT. Ingen af dem tælles.
+// FASE 0.6 (færdiggørelse, DEL 9.1) og reviewfund F-8: klassifikationen er den fælles i mutationsklasse.mjs
+// (klassificérMutant). Kun klasse A tælles som fanget, D som overlevende. Klasse E er UGYLDIG (kopien kan ikke
+// indlæses, eller kørslen fejlede uden assertion-fejl) eller AFBRUDT (signal, ressourcestop, timeout); E tælles ikke.
 let caught = 0;
 const survivors = [], invalid = [], aborted = [];
 for (const [name, file, env, find, repl] of MUTANTS) {
@@ -60,16 +61,16 @@ for (const [name, file, env, find, repl] of MUTANTS) {
   writeFileSync(copy, src.replace(find, repl));
   try {
     const load = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(pathToFileURL(copy).href)});`], { cwd: root, encoding: "utf8", env: cleanEnv() });
-    if (load.status !== 0) { invalid.push(name); console.log(`UGYLDIG   ${name} (kopien kan ikke indlæses)`); continue; }
-    const r = spawnSync(process.execPath, TEST_ARGS, { cwd: root, encoding: "utf8", env: cleanEnv({ [env]: copy }) });
-    if (r.status === null || r.error) { aborted.push(name); console.log(`AFBRUDT   ${name} (${r.signal ?? r.error?.code ?? "ukendt"})`); continue; }
-    // F09 (CI-leverancen): et ressourcestop (eval-runners RESSOURCEGRÆNSE, som SM22/SM22b nu rapporterer eksplicit) er en
-    // afbrudt kørsel, ikke en fanget mutant. Fanget kræver desuden en assertion-fejl (mutationsklasse.mjs, klasse A).
-    if (/RESSOURCEGRÆNSE/.test(`${r.stdout}\n${r.stderr}`)) { aborted.push(name); console.log(`AFBRUDT   ${name} (RESSOURCEGRÆNSE)`); continue; }
-    const failed = r.status !== 0 && /^ℹ fail [1-9]/m.test(r.stdout) && /AssertionError/.test(r.stdout);
-    if (r.status !== 0 && /^ℹ fail [1-9]/m.test(r.stdout) && !failed) { invalid.push(name); console.log(`UGYLDIG   ${name} (fejlede tests uden assertion-fejl)`); continue; }
-    if (failed) caught++; else if (r.status === 0) survivors.push(name); else { invalid.push(name); console.log(`UGYLDIG   ${name} (testkørslen fejlede uden fejlede tests)`); continue; }
-    console.log(`${failed ? "fanget  " : "OVERLEVET"} ${name}`);
+    const r = load.status === 0 ? spawnSync(process.execPath, TEST_ARGS, { cwd: root, encoding: "utf8", env: cleanEnv({ [env]: copy }) }) : null;
+    const output = r ? `${r.stdout ?? ""}\n${r.stderr ?? ""}` : "";
+    const fejlede = r ? /^ℹ fail [1-9]/m.test(r.stdout ?? "") : false;
+    const assertion = fejlede && /AssertionError/.test(r.stdout ?? "");
+    const k = klassificérMutant({ basisGrøn: true, indlæst: load.status === 0, status: r ? (r.error ? null : r.status) : 0, signal: r?.signal ?? null, output,
+      assertionFejl: assertion ? 1 : 0, andreFejl: fejlede && !assertion ? 1 : 0 });
+    if (k.klasse === "A") { caught++; console.log(`fanget    ${name}`); }
+    else if (k.klasse === "D") { survivors.push(name); console.log(`OVERLEVET ${name}`); }
+    else if (load.status !== 0 || /uden assertion-fejl|uden fejlede tests/.test(k.grund)) { invalid.push(name); console.log(`UGYLDIG   ${name} (${load.status !== 0 ? "kopien kan ikke indlæses" : k.grund})`); }
+    else { aborted.push(name); console.log(`AFBRUDT   ${name} (${k.grund})`); }
   } finally {
     rmSync(copy, { force: true });
   }

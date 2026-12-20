@@ -1,21 +1,32 @@
-# Mestringssuiten (D-277/T36, CI-leverancen B10a). Kun syntetiske tests; ingen produktion, ingen hemmeligheder.
+# Mestringssuiten (D-277/T36, CI-leverancen B10a; reviewrettelser F-1, F-5, F-6, F-7, F-9). Kun syntetiske tests;
+# ingen produktion, ingen hemmeligheder.
 #
-# Tre job med entydige checknavne:
-#   mastery-historisk   den historiske gate: motor 0.3.0 (fold.mjs) mod tests/mastery/ci-manifest.json
-#   mastery-pilot       pilotgaten: motor 0.5.0 (fold-0.5.0.mjs) mod tests/mastery/ci-manifest-pilot.json med de
-#                       versionsspecifikke forventninger (tests/mastery/support/pilot-forventninger.mjs)
-#   mastery-ci-vagt     wrapperens, manifestvagtens og klassifikationens egne tests (tests/mastery-ci) og manifestvagten
-#                       mod PR-basen (eller forrige commit på main)
+# Fire job med entydige checknavne:
+#   mastery-historisk       den historiske gate: motor 0.3.0 (fold.mjs) mod tests/mastery/ci-manifest.json
+#   mastery-pilot           pilotgaten: motor 0.5.0 (fold-0.5.0.mjs) mod tests/mastery/ci-manifest-pilot.json med de
+#                           versionsspecifikke forventninger (tests/mastery/support/pilot-forventninger.mjs)
+#   mastery-ci-selvtest     wrapperens, vagtens, klassifikationens, workflowets og F02-kontrollens egne tests
+#                           (tests/mastery-ci) gennem samme wrapper og et eget manifest (F-7): forsvundne, skippede eller
+#                           TODO-markerede selvtests afviser kørslen
+#   mastery-manifest-vagt   kun pull requests: manifestvagten fra BASISENS egen kopi mod PR'ens merge-commit (F-1)
 # Wrapperen (tools/mastery-fold/ci-mastery.mjs) er eneste dom for gaterne: den kontrollerer motorens sti, kodehash og
 # version, manifestet, hver testidentitet og hver status, med tidsgrænse pr. test, pr. fil og for hele kørslen.
-# Exitkoder: 0 godkendt, 1 afvist, 2 ugyldig anvendelse, 3 afbrudt. Resultatfilen bindes til run-id og commit og
-# verificeres i et særskilt trin, så et gammelt resultat aldrig kan godkende kørslen.
+# Exitkoder: 0 godkendt, 1 afvist, 2 ugyldig anvendelse (også: --commit er ikke den udtjekkede commit), 3 afbrudt.
+# Resultatfilen bindes til run-id og commit og verificeres i et særskilt trin.
+#
+# Manifestvagtens tillidsgrænse: basis er merge-committens første forælder (main, som GitHub har bygget merge-committen
+# på; PR'en kan ikke vælge den). Vagten, dens konfiguration og godkendelsesregistret køres og læses fra basis. Har basis
+# ingen vagt (første etablering), er udfaldet INGEN BETROET BASIS og jobbet fejler: første etablering godkendes ved
+# ejerens bevidste merge, ikke af PR'en selv.
+# GRÆNSE (ikke etableret): under pull_request kører GitHub denne fil fra PR'ens merge-commit, så en PR kan ændre selve
+# workflowet. Det er en lokal, teknisk beskyttelse, ikke håndhævelse. Håndhævelse kræver, at checkene gøres obligatoriske
+# i regelsættet for main, og at ændringer af workflowet og vagten reviewes af en anden end forfatteren (eller at
+# vagten flyttes til en betroet konfiguration). Intet af det er etableret.
 #
 # Ingen paths-filter: workflowet kører på alle pull requests mod main og alle push til main, så checkene altid får en
-# status og senere kan gøres obligatoriske i regelsættet uden at hænge som "expected" (se adventure-engine.yml for
-# den modsatte model). Kørslen tager få minutter.
+# status. Manifestvagten springes over (job-betingelse) ved push til main; der er ændringen allerede merget.
 # Ingen pull_request_target, ingen workflow_dispatch, ingen deploy, ingen environments, ingen secrets.
-# Actions er låst til commit-SHA (v4.4.0, samme hovedversion som repoets øvrige workflows).
+# Actions er låst til commit-SHA (v4.4.0). Node er låst til præcis version (F-9).
 name: Mastery
 
 on:
@@ -27,9 +38,10 @@ on:
 permissions:
   contents: read
 
+# F-6: på pull requests afbrydes en ældre kørsel af en nyere; på main afbrydes ingen kørsel.
 concurrency:
   group: mastery-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 defaults:
   run:
@@ -50,7 +62,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 24.22.1
       - name: Miljø (Node og fri hukommelse)
         run: node --version && free -m
       - name: Historisk gate (motor 0.3.0)
@@ -72,7 +84,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 24.22.1
       - name: Miljø (Node og fri hukommelse)
         run: node --version && free -m
       - name: Pilotgate (motor 0.5.0)
@@ -80,27 +92,58 @@ jobs:
       - name: Resultatfilen tilhører denne kørsel
         run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/pilot.json" --gate pilot --run-id "$RUN_ID" --commit "$COMMIT"
 
-  ci-vagt:
-    name: mastery-ci-vagt
+  selvtest:
+    name: mastery-ci-selvtest
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
-      PR_BASE: ${{ github.event.pull_request.base.sha }}
-      FORRIGE: ${{ github.event.before }}
+      MASTERY_FOLD_MODULE: tools/mastery-fold/fold.mjs
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMMIT: ${{ github.sha }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
-          fetch-depth: 0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 24.22.1
       - name: Miljø (Node og fri hukommelse)
         run: node --version && free -m
-      - name: Wrapperens, vagtens og klassifikationens egne tests (tests/mastery-ci)
-        run: node --test --test-concurrency=1 tests/mastery-ci/*.test.mjs
-      - name: Manifestvagt mod PR-basen eller forrige commit
+      - name: Selvtestgate (tests/mastery-ci)
+        run: node tools/mastery-fold/ci-mastery.mjs --gate selvtest --resultat "$RUNNER_TEMP/selvtest.json" --run-id "$RUN_ID" --commit "$COMMIT"
+      - name: Resultatfilen tilhører denne kørsel
+        run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/selvtest.json" --gate selvtest --run-id "$RUN_ID" --commit "$COMMIT"
+
+  manifest-vagt:
+    name: mastery-manifest-vagt
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PR_BASE: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          path: pr
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+      - name: Miljø (Node og fri hukommelse)
+        run: node --version && free -m
+      - name: Manifestvagt fra basisens egen kopi
         run: |
-          REF="${PR_BASE:-$FORRIGE}"
-          if [ -z "$REF" ] || [ "$REF" = "0000000000000000000000000000000000000000" ]; then REF="$(git rev-parse HEAD^)"; fi
-          node tools/mastery-fold/manifest-vagt.mjs --reference "$REF"
+          set -euo pipefail
+          if ! git -C pr rev-parse --verify --quiet "HEAD^2" > /dev/null; then
+            echo "manifest-vagt: INGEN BETROET BASIS – checkoutet er ikke GitHubs merge-commit"
+            exit 1
+          fi
+          BASIS_SHA="$(git -C pr rev-parse "HEAD^1")"
+          echo "Basis: merge-committens første forælder $BASIS_SHA (hændelsens PR-base: $PR_BASE)"
+          git -C pr worktree add --detach "$RUNNER_TEMP/basis" "$BASIS_SHA"
+          if [ ! -f "$RUNNER_TEMP/basis/tools/mastery-fold/manifest-vagt.mjs" ]; then
+            echo "manifest-vagt: INGEN BETROET BASIS – basis har ingen manifestvagt; første etablering kan ikke selvgodkendes"
+            exit 1
+          fi
+          node "$RUNNER_TEMP/basis/tools/mastery-fold/manifest-vagt.mjs" --basis "$RUNNER_TEMP/basis" --pr pr

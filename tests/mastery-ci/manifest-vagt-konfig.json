@@ -1,0 +1,17 @@
+{
+ "beskrivelse": "Manifestvagtens konfiguration (reviewfund F-1). Læses KUN fra den betroede basis (main), aldrig fra den PR, der kontrolleres. Alt indhold under de beskyttede stier sammenlignes fil for fil med basis; enhver afvigelse kræver ejergodkendelse via registret. 'ignorer' dækker kun lokale, git-ignorerede simulationsfiler.",
+ "skema": "manifest-vagt-konfig-2",
+ "beskyttet": [
+  "tests/mastery/",
+  "tests/mastery-ci/",
+  "tools/mastery-fold/",
+  ".github/workflows/mastery.yml"
+ ],
+ "ignorer": ["tools/mastery-fold/.sim-"],
+ "register": "tests/mastery-ci/godkendelser.json",
+ "manifester": {
+  "historisk": "tests/mastery/ci-manifest.json",
+  "pilot": "tests/mastery/ci-manifest-pilot.json",
+  "selvtest": "tests/mastery-ci/ci-manifest-selvtest.json"
+ }
+}

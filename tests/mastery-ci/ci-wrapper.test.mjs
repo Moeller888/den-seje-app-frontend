@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { kørCi, sha256, kørselsidentitet, verificérResultat } from "../../tools/mastery-fold/ci-mastery.mjs";
+import { kørCi, sha256, kørselsidentitet, verificérResultat, udtjekketCommit } from "../../tools/mastery-fold/ci-mastery.mjs";
 
 const MOTOR = `export const ENGINE_VERSION = "fx-1"; export function foldMastery() { return { state: "ikke_påvist" }; }\n`;
 /** Testfil, der som den rigtige suite bliver TODO, hvis motoren ikke er indlæst. `krop` pr. test: "ok", "fejl", "todo", "skip". */
@@ -200,11 +200,16 @@ const cli = (args, env = {}) => {
 };
 
 test("N20 exitkoder: ugyldig anvendelse giver 2, afvisning giver 1; ingen ukendt gate eller fallback", () => {
-  for (const args of [["--ukendt"], ["--gate", "findes-ikke"], ["--gate"], ["--resultat", "x.json"], ["--run-id", "1"], ["--verificér", "x.json"], ["--test-name-pattern=A1"]]) {
+  // Reviewfund F-11: --gate er obligatorisk (ingen standardgate). F-5: --commit skal være den udtjekkede commit.
+  for (const args of [[], ["--ukendt"], ["--gate", "findes-ikke"], ["--gate"], ["--resultat", "x.json"], ["--run-id", "1"], ["--verificér", "x.json"], ["--test-name-pattern=A1"],
+    ["--resultat", "x.json", "--run-id", "1", "--commit", "0".repeat(40)], ["--gate", "historisk", "--resultat", "x.json", "--run-id", "1", "--commit", "0".repeat(40)],
+    ["--gate", "historisk", "--verificér", "x.json", "--run-id", "1", "--commit", "c1"]]) {
     const r = cli(args);
     assert.equal(r.status, 2, `${args.join(" ")}: ${r.stdout}`);
     assert.match(r.stdout, /UGYLDIG ANVENDELSE/);
   }
+  assert.match(cli(["--gate", "historisk", "--resultat", "x.json", "--run-id", "1", "--commit", "0".repeat(40)]).stdout, /commit_afviger/);
+  assert.match(cli([]).stdout, /--gate er obligatorisk/);
   const af = cli(["--gate", "pilot"], { MASTERY_FOLD_MODULE: "tools/mastery-fold/fold.mjs" });
   assert.equal(af.status, 1, af.stdout);
   assert.match(af.stdout, /\[pilot\]: AFVIST/);
@@ -214,17 +219,20 @@ test("N20 exitkoder: ugyldig anvendelse giver 2, afvisning giver 1; ingen ukendt
 test("N21 F15: en ny, afvist kørsel overskriver en tidligere godkendt resultatfil; hverken gammelt eller nyt run-id kan godkendes", () => {
   const dir = mkdtempSync(join(tmpdir(), "ci-resultat-"));
   const sti = join(dir, "historisk.json");
+  const HEAD = udtjekketCommit(ROD);
+  assert.match(HEAD ?? "", /^[0-9a-f]{40}$/, "testen kræver et git-checkout (som i CI)");
   try {
     const id = kørselsidentitet(ROD, "historisk");
     writeFileSync(sti, JSON.stringify({ run_id: "A", commit: "c1", ...id, status: "godkendt", afsluttet: true }));
     assert.deepEqual(verificérResultat({ rod: ROD, sti, gate: "historisk", runId: "A", commit: "c1" }), { ok: true, fejl: [] }, "forudsætning: den gamle fil er gyldig for sin egen kørsel");
-    const r = cli(["--gate", "historisk", "--resultat", sti, "--run-id", "B", "--commit", "c1"], { MASTERY_FOLD_MODULE: "forkert/motor.mjs" });
+    const r = cli(["--gate", "historisk", "--resultat", sti, "--run-id", "B", "--commit", HEAD], { MASTERY_FOLD_MODULE: "forkert/motor.mjs" });
     assert.equal(r.status, 1, r.stdout);
     const ny = JSON.parse(readFileSync(sti, "utf8"));
     assert.equal(ny.run_id, "B");
     assert.equal(ny.status, "afvist");
     assert.equal(ny.afsluttet, true);
-    assert.equal(verificérResultat({ rod: ROD, sti, gate: "historisk", runId: "B", commit: "c1" }).ok, false);
+    assert.equal(ny.commit, HEAD);
+    assert.equal(verificérResultat({ rod: ROD, sti, gate: "historisk", runId: "B", commit: HEAD }).ok, false);
     assert.equal(verificérResultat({ rod: ROD, sti, gate: "historisk", runId: "A", commit: "c1" }).ok, false);
     // En kørsel, der aldrig når at skrive (fx dræbt), efterlader den gamle fil, men den har et andet run-id.
     writeFileSync(sti, JSON.stringify({ run_id: "A", commit: "c1", ...id, status: "godkendt", afsluttet: true }));
@@ -238,7 +246,7 @@ test("N21 F15: en ny, afvist kørsel overskriver en tidligere godkendt resultatf
     writeFileSync(sti, "{ ikke json");
     assert.deepEqual(verificérResultat({ rod: ROD, sti, gate: "historisk", runId: "A", commit: "c1" }).fejl, ["resultatfil_ugyldig"]);
     assert.deepEqual(verificérResultat({ rod: ROD, sti: join(dir, "mangler.json"), gate: "historisk", runId: "A", commit: "c1" }).fejl, ["resultatfil_mangler"]);
-    const v = cli(["--verificér", sti, "--gate", "historisk", "--run-id", "A", "--commit", "c1"]);
+    const v = cli(["--verificér", sti, "--gate", "historisk", "--run-id", "A", "--commit", HEAD]);
     assert.equal(v.status, 1, v.stdout);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

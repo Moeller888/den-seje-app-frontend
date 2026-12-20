@@ -1,0 +1,5 @@
+{
+ "beskrivelse": "Ejerens godkendelsesregister for beskyttede ændringer i mestringssuiten (reviewfund F-1). Gælder kun, som det står i den betroede basis (main): en PR kan ikke godkende sig selv. Hver godkendelse binder præcise filhashes (null = sletning). Tilføjelser sker i en særskilt PR, som ejeren selv merger. Poster fjernes eller ændres ikke.",
+ "skema": "godkendelser-1",
+ "godkendelser": []
+}

@@ -61,3 +61,34 @@ blandes ikke med den nye.
 
 **Kør altid** `node tools/mastery-fold/checkpoint-kontrol.mjs <checkpoint> --plan <plan>` **før en genoptagelse.**
 Runneren selv springer ulæselige linjer over.
+
+## CI-gates og godkendelsesvej (CI-leverancen; reviewrettelser F-1, F-7, F-10)
+
+Fire check i `.github/workflows/mastery.yml`: `mastery-historisk` (motor 0.3.0), `mastery-pilot` (motor 0.5.0 med
+`tests/mastery/support/pilot-forventninger.mjs`), `mastery-ci-selvtest` (`tests/mastery-ci` gennem samme wrapper og
+`tests/mastery-ci/ci-manifest-selvtest.json`) og `mastery-manifest-vagt` (kun pull requests).
+
+Lokalt (samme kommandoer som i CI; `--gate` er obligatorisk, og `--commit` skal være den udtjekkede commit):
+
+```
+MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs       node tools/mastery-fold/ci-mastery.mjs --gate historisk
+MASTERY_FOLD_MODULE=tools/mastery-fold/fold-0.5.0.mjs node tools/mastery-fold/ci-mastery.mjs --gate pilot
+MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs       node tools/mastery-fold/ci-mastery.mjs --gate selvtest
+node <basis>/tools/mastery-fold/manifest-vagt.mjs --basis <basis-mappe> --pr <pr-mappe>
+```
+
+En legitim ændring af en test, en forventning, et manifest, en motor eller vagten selv:
+
+1. Ret filerne. Opdatér de bindinger, ændringen berører: testidentiteter i manifestet (håndskrevet, ikke læst fra en
+   kørsel), `forventninger.sha256` i `ci-manifest-pilot.json` (SHA-256 af `pilot-forventninger.mjs`) og
+   `motor.kode_sha256` ved en (ikke låst) motorændring. Gaterne afviser, indtil bindingerne passer.
+2. Ændrings-PR'en viser `KRÆVER EJERGODKENDELSE` i `mastery-manifest-vagt` og udskriver et godkendelsesforslag med
+   de nye filhashes.
+3. Ejeren beslutter. Godkendelsen er en post i `tests/mastery-ci/godkendelser.json` (id, dato, ejerbeslutning, filer →
+   SHA-256 eller null for sletning) i en særskilt PR, der selv er rød, indtil ejeren merger den.
+4. Ændrings-PR'en køres igen og viser `GODKENDT`, fordi basis nu indeholder godkendelsen af præcis disse filhashes.
+
+Første etablering (basis uden vagt) giver `INGEN BETROET BASIS` og godkendes kun ved ejerens bevidste merge.
+Vagten er en lokal, teknisk beskyttelse: under `pull_request` kører workflowet fra PR'ens merge-commit, så en PR kan
+ændre workflowet. Reel håndhævelse (krævede check i regelsættet, review af en anden end forfatteren eller en betroet
+workflow-konfiguration) er ikke etableret.

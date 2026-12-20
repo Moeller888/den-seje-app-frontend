@@ -8,7 +8,7 @@
  },
  "forventninger": {
   "modul": "tests/mastery/support/pilot-forventninger.mjs",
-  "sha256": "f8690465527a57f2f32a47d50564a4fdaa8dcc23f2e65117905662d0d7eb1d83"
+  "sha256": "b0d5ef50d3876e0e1be5d5ff6fb0c530676606e797bc46502cc59a662ecabf5b"
  },
  "testmappe": "tests/mastery",
  "filer": [

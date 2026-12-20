@@ -58,6 +58,12 @@ test("CI-2 manifesterne: hver gate er bundet til sin motors sti, version og fakt
 test("CI-3 M12 (strukturelt verificeret): pilotkernen kræver, at den kørte motor er pilotmotoren med registrets kodehash", () => {
   // Fejlsituationen kan ikke fremkaldes gennem den godkendte offentlige pilotindgang (motoren er statisk bundet, og
   // registret er frosset). Kontrollen bevares som forsvar i dybden og verificeres her strukturelt, uden motorinjektion.
+  // Reviewfund F-4: mutationsklasse C (dokumenteret ækvivalent), ikke B. læs() sætter ud.motor til den motor, kalderen
+  // vælger (her konstanten PILOTMOTOR), og ud.motor_kode_sha256 til MOTORER[motor].kode_sha256 – præcis de udtryk,
+  // motorOk sammenligner med. motorOk er derfor sand for ethvert resultat uden fejl, og "const motorOk = true;" er
+  // ækvivalent inden for kontrakten (afprøvet gennem læs og vurdérPilot: ingen afvigelse). Denne test er en tekstlås: den
+  // fanger kun mutanter, der ændrer teksten. Den reelle beskyttelse mod en fremtidig ændring er manifestvagtens
+  // indholdsbinding af tools/mastery-fold/.
   const src = tekst("tools/mastery-fold/pilotkerne.mjs");
   assert.equal(src.split("const motorOk = ud.motor === PILOTMOTOR && ud.motor_kode_sha256 === MOTORER[PILOTMOTOR].kode_sha256;").length, 2);
   assert.match(src, /&& motorOk && r\.motor === PILOTMOTOR && \(r\.resultat\?\.ingen_evidensposter === true \|\| r\.resultat\?\.engine_version === PILOTMOTOR\)\)\) blokerende\.push\(blok\("pilotvej_brudt"\)\);/);
@@ -65,6 +71,11 @@ test("CI-3 M12 (strukturelt verificeret): pilotkernen kræver, at den kørte mot
 });
 
 test("CI-4 M13 (strukturelt verificeret): tidskontrakten afviser et resultat, hvis motor-version ikke er den valgte", () => {
+  // Reviewfund F-4: mutationsklasse C (dokumenteret ækvivalent), ikke B. FOLD er et modulprivat, statisk register
+  // version → foldMastery fra modulet med netop den ENGINE_VERSION, og hver motor sætter engine_version: ENGINE_VERSION.
+  // Grenen "motorversion_afviger" kan derfor ikke nås, og "if (r) return r;" foran kontrollen er ækvivalent inden for
+  // kontrakten (afprøvet: 5.349 kald med alle tre motorer, gyldige og ugyldige input, ingen afvigelse). Tekstlås; den
+  // reelle beskyttelse er manifestvagtens indholdsbinding.
   const src = tekst("tools/mastery-fold/fold-tidskontrakt.mjs");
   assert.equal(src.split(`  if (r && !r.error && r.engine_version !== motor) return { error: "motorversion_afviger", felter: [], tidskontrakt: TIDSKONTRAKT_VERSION };`).length, 2);
   assert.equal(src.split(`  if (!kendtMotor(motor)) return { error: "ukendt_motor", felter: [], tidskontrakt: TIDSKONTRAKT_VERSION };`).length, 2);
@@ -83,13 +94,24 @@ test("CI-5 pilotforventningerne: præcis de 52 tests, kun motor 0.5.0, dokumente
     assert.ok(alle.has(id), `${id} findes ikke`);
     assert.equal(alle.get(id).f, x.fil, `${id}: fil`);
     assert.notEqual(alle.get(id).c.basis, "åben", `${id}: en åben test må aldrig få en forventning`);
-    for (const k of ["historisk", "ændring", "ny", "begrundelse", "bevaret"]) assert.ok(typeof x[k] === "string" && x[k].length > 40, `${id}: ${k}`);
+    for (const k of ["intention", "historisk", "ændring", "ny", "begrundelse", "bevaret"]) assert.ok(typeof x[k] === "string" && x[k].length > 40, `${id}: ${k}`);
+    // Reviewfund F-3: begrundelsen nævner den tilpassede opgave (eller de kritiske delkompetencer).
+    assert.ok(x.tilpasning.type === "kunKritisk" ? /kritisk/.test(x.begrundelse + x.ny) : x.begrundelse.includes(x.tilpasning.værdi[0]), `${id}: begrundelsen nævner ikke tilpasningen`);
     assert.equal(typeof TILPASNINGER[x.tilpasning.type], "function", `${id}: tilpasning`);
     assert.ok(Array.isArray(x.tilpasning.værdi) && x.tilpasning.værdi.length === 1, `${id}: afgrænset tilpasning`);
     assert.equal(x.udækket, "B");
     assert.equal(forventningFor("mastery-fold-0.5.0", id), x);
   }
   assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "kunKritisk").sort(), ["X03", "Y06", "Y14"]);
+  const pIds = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11"];
+  assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "styrkReference").sort(), pIds);
+  // Reviewfund F-3: dokumentationen er individuel. Intentionen er unik for alle 52; begrundelsen er unik uden for P01–P11 (de deler
+  // forklaringen af ankeret, men har hver sin intention). Historik, ændring og ny forventning er unikke for alle tests uden
+  // for P01–P11. Feltet bevaret beskriver testens assertions og må falde sammen, når to tests har samme assertions.
+  assert.equal(new Set(ids.map((id) => FORVENTNINGER[id].intention)).size, 52);
+  const ikkeP = ids.filter((id) => !pIds.includes(id));
+  for (const k of ["historisk", "ændring", "ny", "begrundelse"]) assert.equal(new Set(ikkeP.map((id) => FORVENTNINGER[id][k])).size, ikkeP.length, `${k} er skabelontekst`);
+  for (const id of pIds) assert.equal(FORVENTNINGER[id].begrundelse, FORVENTNINGER.P01.begrundelse);
   assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "styrk" && FORVENTNINGER[id].tilpasning.værdi[0] !== "m2"), ["X23"]);
   assert.equal(FUND_F02_SKÆRPER.id, "CI-F1");
 });
@@ -106,8 +128,13 @@ test("CI-6 tilpasningerne ændrer kun det deklarerede og er robuste over for ugy
   const k = TILPASNINGER.kunKritisk(inp, ["A"]);
   assert.deepEqual(k.objective, { objective_id: "x", critical_subgoals: ["A"] });
   assert.equal(k.attempts, inp.attempts);
+  const ref = { attempts: ["m1", "s4", "s1", "m2", "s3"].map((q) => ({ question_id: `q-${q}`, guess_ceiling_partial: q.startsWith("s") ? 0.01 : 0.5 })) };
+  assert.equal(TILPASNINGER.styrkReference(ref, ["m2"]).attempts[3].guess_ceiling_partial, 0.02, "referenceforløbet tilpasses");
+  const andet = { attempts: [...ref.attempts, { question_id: "q-m4", guess_ceiling_partial: 0.5 }] };
+  assert.equal(TILPASNINGER.styrkReference(andet, ["m2"]), andet, "andre forløb tilpasses ikke");
   for (const u of [null, undefined, 3, "x", {}, { attempts: "nej" }, { objective: null }]) {
     assert.equal(TILPASNINGER.styrk(u, ["m2"]), u);
+    assert.equal(TILPASNINGER.styrkReference(u, ["m2"]), u);
     assert.equal(TILPASNINGER.kunKritisk(u, ["A"]), u);
   }
 });

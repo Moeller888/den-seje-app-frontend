@@ -15,26 +15,32 @@
 //      og de SKAL være TODO. Ingen skip. Ingen ukendte tests. Ingen fejl. Hver fil skal afslutte med en samlet opgørelse.
 //
 // Gates (eksplicit versioneret konfiguration, ingen fallback mellem dem):
-//   --gate historisk  tests/mastery/ci-manifest.json        motor 0.3.0 (standard, når --gate ikke angives)
+//   --gate historisk  tests/mastery/ci-manifest.json        motor 0.3.0
 //   --gate pilot      tests/mastery/ci-manifest-pilot.json  motor 0.5.0 med versionsspecifikke forventninger
+//   --gate selvtest   tests/mastery-ci/ci-manifest-selvtest.json  CI-værktøjets egne tests (wrapper, vagt, klassifikation,
+//                     workflow, F02-kontrol); motor 0.3.0 er bundet, så miljøet er det samme som i den historiske gate
+// --gate er obligatorisk (reviewfund F-11): der findes ingen standardgate.
+// --commit skal være den commit, der faktisk er tjekket ud (git rev-parse HEAD i repo-roden; reviewfund F-5).
 //
 // Udfald og exitkoder (F15):  0 = GODKENDT · 1 = AFVIST · 2 = UGYLDIG ANVENDELSE · 3 = AFBRUDT (tidsgrænse, afbrydelse)
 //
-//   MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs node tools/mastery-fold/ci-mastery.mjs [--gate historisk]
+//   MASTERY_FOLD_MODULE=tools/mastery-fold/fold.mjs node tools/mastery-fold/ci-mastery.mjs --gate historisk
 //   MASTERY_FOLD_MODULE=tools/mastery-fold/fold-0.5.0.mjs node tools/mastery-fold/ci-mastery.mjs --gate pilot
 //   … --resultat <fil> --run-id <id> --commit <sha>     skriver en resultatfil bundet til netop denne kørsel
 //   node tools/mastery-fold/ci-mastery.mjs --verificér <fil> --gate <g> --run-id <id> --commit <sha>
-//   node tools/mastery-fold/ci-mastery.mjs --vis       (udskriver de fundne testidentiteter; godkender intet; exit 2)
+//   node tools/mastery-fold/ci-mastery.mjs --vis --gate <g>  (udskriver de fundne testidentiteter; godkender intet; exit 2)
 import { run } from "node:test";
 import { readFileSync, readdirSync, existsSync, writeFileSync, renameSync } from "node:fs";
 import { resolve, join, basename } from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 
-export const CI_VERSION = "ci-mastery-0.2.0";
+export const CI_VERSION = "ci-mastery-0.3.0";
 export const GATES = Object.freeze({
   historisk: "tests/mastery/ci-manifest.json",
   pilot: "tests/mastery/ci-manifest-pilot.json",
+  selvtest: "tests/mastery-ci/ci-manifest-selvtest.json",
 });
 export const EXIT = Object.freeze({ godkendt: 0, afvist: 1, ugyldig: 2, afbrudt: 3 });
 /** Fejlkoder, der betyder, at kørslen ikke blev gennemført (ikke en faglig afvisning). */
@@ -231,13 +237,21 @@ export function parseArgs(argv) {
   return o;
 }
 
+/** Den commit, der er tjekket ud i repo-roden, eller null (ingen git, intet repo). */
+export function udtjekketCommit(rod) {
+  try { return execFileSync("git", ["rev-parse", "HEAD"], { cwd: rod, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return null; }
+}
+
 const erHoved = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (erHoved) {
   const rod = resolve(fileURLToPath(new URL("../..", import.meta.url)));
   const a = parseArgs(process.argv.slice(2));
   const ugyldig = (t) => { process.stdout.write(`${CI_VERSION}: UGYLDIG ANVENDELSE – ${t}\n`); process.exitCode = EXIT.ugyldig; };
-  const gate = a.gate ?? "historisk";
+  const gate = a.gate;
+  const head = a.commit !== undefined ? udtjekketCommit(rod) : null;
   if (a.ukendte.length) ugyldig(`ukendt_argument: ${a.ukendte.join(" ")}`);
+  else if (gate === undefined) ugyldig(`--gate er obligatorisk (kendte: ${Object.keys(GATES).join(", ")})`);
+  else if (a.commit !== undefined && head !== a.commit) ugyldig(`commit_afviger: --commit ${a.commit} er ikke den udtjekkede commit (${head ?? "ingen git"})`);
   else if (!Object.hasOwn(GATES, gate)) ugyldig(`ukendt gate: ${gate} (kendte: ${Object.keys(GATES).join(", ")})`);
   else if (a.verificér !== undefined) {
     if (!a.runId || !a.commit || a.resultat !== undefined || a.vis) ugyldig("--verificér kræver --run-id og --commit og tager ikke --resultat eller --vis");
