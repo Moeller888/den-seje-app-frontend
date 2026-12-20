@@ -435,6 +435,19 @@ test("V18 rapporten: en PR-styret tekst med linjeskift kan ikke danne en ekstra 
   } finally { s.repo.ryd(); }
 });
 
+// ALLE krav til repoets eget register står her og kun her, så V19 (repoets register) og V19b (et register med poster,
+// som efter E1) prøver præcis de samme krav. Registret skal være læsbart med skema 2, men må gerne have poster: hver
+// register-PR (E1 og senere) tilføjer en, og selvtesten kører også på dem (reviewfund K-1). Gamle poster behøver ikke
+// stadig at være gyldige: en senere indsnævret konfiguration må ikke låse registret (V-1); ugyldige poster tæller blot
+// ikke som godkendelser. At E0-leverancen selv har et tomt register, kontrolleres i reviewet, ikke af en permanent gate.
+function kontrollérRepoRegister(tekst, konfig) {
+  const reg = læsRegister(tekst, konfig.beskyttet, konfig.register);
+  assert.ok(reg.rå, "registret skal have skema 2 og være gyldig JSON");
+  assert.equal(reg.rå.skema, REGISTER_SKEMA);
+  assert.ok(reg.poster.every((g) => !Object.hasOwn(g.ændringer, konfig.register)), "ingen gyldig post godkender registret");
+  return reg;
+}
+
 test("V19 repoets egen konfiguration og register: skema 3 og 2, hele mestringssuiten og begge workflows beskyttet, registret gyldigt", () => {
   const k = JSON.parse(readFileSync(join(ROD, KONFIG_STI), "utf8"));
   const r = validérKonfig(k);
@@ -442,16 +455,29 @@ test("V19 repoets egen konfiguration og register: skema 3 og 2, hele mestringssu
   assert.deepEqual([...r.konfig.beskyttet].sort(), [".github/workflows/mastery-vagt.yml", ".github/workflows/mastery.yml", "tests/mastery-ci/", "tests/mastery/", "tools/mastery-fold/"]);
   assert.deepEqual(Object.keys(r.konfig.manifester).sort(), ["historisk", "pilot", "selvtest"]);
   for (const m of Object.values(r.konfig.manifester)) assert.ok(existsSync(join(ROD, m)), m);
-  // Registret skal være læsbart med skema 2, men må gerne have poster: hver register-PR (E1 og senere) tilføjer en, og
-  // denne selvtest kører også på dem (reviewfund K-1). Den kræver heller ikke, at gamle poster stadig er gyldige: en
-  // senere indsnævret konfiguration må ikke låse registret (V-1); ugyldige poster tæller blot ikke som godkendelser.
-  // At E0-leverancen selv har et tomt register, kontrolleres i reviewet, ikke af en permanent gate.
-  const reg = læsRegister(readFileSync(join(ROD, r.konfig.register), "utf8"), r.konfig.beskyttet, r.konfig.register);
-  assert.ok(reg.rå, "registret skal have skema 2 og være gyldig JSON");
-  assert.equal(reg.rå.skema, REGISTER_SKEMA);
-  assert.ok(reg.poster.every((g) => !Object.hasOwn(g.ændringer, r.konfig.register)), "ingen gyldig post godkender registret");
+  kontrollérRepoRegister(readFileSync(join(ROD, r.konfig.register), "utf8"), r.konfig);
   assert.equal(VAGT_VERSION, "manifest-vagt-0.3.0");
   assert.deepEqual({ ...EXIT }, { "UÆNDRET": 0, "GODKENDT": 0, "REGISTERÆNDRING": 0, "KRÆVER EJERGODKENDELSE": 1, "INGEN BETROET BASIS": 1 });
+});
+
+test("V19b reviewfund K-1: repoets registerkrav accepterer et register med poster (E1 og senere), også en forældet gammel post", () => {
+  const konfig = validérKonfig(JSON.parse(readFileSync(join(ROD, KONFIG_STI), "utf8"))).konfig;
+  const basis = JSON.parse(readFileSync(join(ROD, konfig.register), "utf8"));
+  const e1 = { id: "G-E1", pr: 811, basis_fingeraftryk: "a".repeat(64), ændringer: { [VAGT_WORKFLOW]: { før: null, efter: "b".repeat(64) } }, dato: "2026-12-20", ejerbeslutning: "D-399 E1: vagtens workflow etableres" };
+  const forældet = { id: "G-gl", pr: 790, basis_fingeraftryk: "c".repeat(64), ændringer: { "andet/ikke-beskyttet.mjs": { før: null, efter: "d".repeat(64) } }, dato: "2026-12-19", ejerbeslutning: "post for en sti, der ikke længere er beskyttet" };
+  const efterE1 = JSON.stringify({ ...basis, godkendelser: [...basis.godkendelser, e1] });
+  const reg = kontrollérRepoRegister(efterE1, konfig);
+  assert.equal(reg.poster.length, basis.godkendelser.length + 1, "E1-posten er gyldig og tæller");
+  // V-1 i samme krav: en forældet gammel post gør ikke repoets register ugyldigt for selvtesten.
+  const medForældet = JSON.stringify({ ...basis, godkendelser: [forældet, ...basis.godkendelser, e1] });
+  const reg2 = kontrollérRepoRegister(medForældet, konfig);
+  assert.ok(reg2.fejl.length >= 1, "den forældede post rapporteres");
+  // Negativ kontrol: kravene afviser stadig et register, der godkender sig selv, og et forkert skema.
+  const selv = JSON.stringify({ ...basis, godkendelser: [{ ...e1, ændringer: { [konfig.register]: { før: null, efter: "b".repeat(64) } } }] });
+  const regSelv = læsRegister(selv, konfig.beskyttet, konfig.register);
+  assert.ok(regSelv.poster.every((g) => !Object.hasOwn(g.ændringer, konfig.register)), "læsRegister lader aldrig en selvgodkendelse blive gyldig");
+  assert.ok(regSelv.fejl.length >= 1);
+  assert.throws(() => kontrollérRepoRegister(JSON.stringify({ ...basis, skema: "godkendelser-1" }), konfig));
 });
 
 test("V20 ende-til-ende på repoets egne beskyttede filer: en kopi er UÆNDRET; én fjernet assertion i cases.mjs kræver godkendelse", () => {

@@ -234,6 +234,10 @@
   },
   {
    "fil": "manifest-vagt.test.mjs",
+   "navn": "V19b reviewfund K-1: repoets registerkrav accepterer et register med poster (E1 og senere), også en forældet gammel post"
+  },
+  {
+   "fil": "manifest-vagt.test.mjs",
    "navn": "V20 ende-til-ende på repoets egne beskyttede filer: en kopi er UÆNDRET; én fjernet assertion i cases.mjs kræver godkendelse"
   },
   {
