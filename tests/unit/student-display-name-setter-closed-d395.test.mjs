@@ -9,10 +9,10 @@
 //     granted to anon, authenticated and service_role), so a REVOKE that misses a role is caught;
 //   - the behaviour: pupil, teacher, super_admin, another teacher, anon and service_role are all refused, and nothing is written;
 //   - no other write path to profiles.display_name: no column grant, no INSERT policy, and no function other than the setter
-//     (closed) and the creation trigger writes the column;
+//     (closed) writes the column (owner order 2026-12-20: no creation trigger derives a name from the login e-mail);
 //   - what classmates can see in phase A: only 'Elev' (owner decision 2026-12-15: part 1's name read is caller-scoped until
-//     the class boundary) — never a registered name and never the trigger's name; the pupil themself and the own teacher see
-//     the trigger's name.
+//     the class boundary) — never a registered name and never an e-mail-derived name; a new pupil has no name, so the pupil
+//     themself and the own teacher see 'Elev' too until a name is registered.
 // Mutation tests: the same checks run against altered copies of part 1 (the old grant restored, one role dropped from the
 // REVOKE, the REVOKE removed) and must fail. Synthetic accounts only; PGlite (real PostgreSQL).
 import { test } from "node:test";
@@ -120,7 +120,7 @@ async function noOtherWritePath(as, pg) {
   // functions that write the column: exactly the closed setter and the creation trigger
   const writers = (await pg.query(`SELECT p.proname FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace
       AND p.prosrc ~* 'display_name\\s*:?=' ORDER BY 1`)).rows.map((r) => r.proname);
-  assert.deepEqual(writers, ["profiles_set_initial_display_name", "set_student_display_name"], "no other function writes the name");
+  assert.deepEqual(writers, ["set_student_display_name"], "no other function writes the name");
 }
 
 const names = async (as, uid, fn) =>
@@ -146,23 +146,23 @@ for (const [label, steps] of [
     assert.deepEqual(await setterViolations(pg), [], "privilege matrix");
     await callers(as, pg);
     await noOtherWritePath(as, pg);
-    // a pupil created now (create-student: account, then profile at once) gets the trigger's name — the creation address
+    // a pupil created now (create-student: account, then profile — two non-atomic steps) gets NO name from the address
     await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${NEW1}', 'ny.elev@x.dk')`);
     await pg.exec(`INSERT INTO public.profiles (id, role, teacher_id) VALUES ('${NEW1}', 'student', '${T}')`);
     await pg.exec(`INSERT INTO public.student_progress VALUES ('${NEW1}', 70, 200)`);
-    assert.equal((await pg.query("SELECT display_name FROM public.profiles WHERE id = $1", [NEW1])).rows[0].display_name, "ny.elev");
+    assert.equal((await pg.query("SELECT display_name FROM public.profiles WHERE id = $1", [NEW1])).rows[0].display_name, null);
     if (steps.length === 3) {
-      // phase A complete: classmates see only 'Elev' — never a registered name, never the trigger's name, no e-mail any more
+      // phase A complete: classmates see only 'Elev' — never a registered name, no e-mail-derived name
       await pg.exec(`UPDATE auth.users SET email = 'kongen@x.dk' WHERE id = '${A1}'`);
       const cls = await names(as, A2, "get_classroom_leaderboard");
-      assert.equal(cls[A1], "Elev"); assert.equal(cls[C1], "Elev"); assert.equal(cls[NEW1], "Elev", "a new pupil's trigger name is not shown to classmates");
+      assert.equal(cls[A1], "Elev"); assert.equal(cls[C1], "Elev"); assert.equal(cls[NEW1], "Elev", "a new pupil is Elev");
       assert.ok(!Object.values(cls).includes("kongen") && !Object.values(cls).includes("anna"), "no e-mail-derived name of an existing pupil");
       const all = await names(as, A2, "get_leaderboard");
       // the global list returns an id only for the caller's own row, so compare the set of names shown
       assert.deepEqual([...new Set(Object.values(all))].sort(), ["Elev"], "only Elev");
-      // the pupil themself and the own teacher keep the name (legitimate access)
-      assert.equal((await names(as, NEW1, "get_classroom_leaderboard"))[NEW1], "ny.elev", "the pupil themself");
-      assert.equal((await names(as, T, "get_classroom_leaderboard"))[NEW1], "ny.elev", "the own teacher");
+      // a new pupil has no name yet: the pupil themself and the own teacher see the fallback too
+      assert.equal((await names(as, NEW1, "get_classroom_leaderboard"))[NEW1], "Elev", "the pupil themself");
+      assert.equal((await names(as, T, "get_classroom_leaderboard"))[NEW1], "Elev", "the own teacher");
     }
     await pg.close();
   });

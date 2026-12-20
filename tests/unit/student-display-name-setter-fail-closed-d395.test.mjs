@@ -9,9 +9,9 @@
 //
 // This file executes part 1 UNMODIFIED on PGlite (real PostgreSQL), opens the setter exactly as the opening file does (EXECUTE
 // for authenticated only) and proves the full caller × target matrix, including every NULL case. A mutation test re-inserts the
-// old condition and must be caught. It also proves that a pupil has no way to make the creation trigger name them: no INSERT,
-// no upsert, no UPDATE of the column, no DELETE to force a re-insert, and the 10-minute window only reads an account created
-// within it. Synthetic accounts only.
+// old condition and must be caught. It also proves that no creation path names a pupil (owner order 2026-12-20: Auth account and
+// profile are created in two non-atomic steps, so the login e-mail is never read): a privileged insert leaves the name NULL,
+// also when the address changed in between, and a pupil has no INSERT, upsert, UPDATE or DELETE path. Synthetic accounts only.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -147,26 +147,29 @@ test("mutation: the old fail-open condition is caught — exactly the NULL cases
   await w.pg.close();
 });
 
-test("creation trigger: a pupil cannot make it name them — no INSERT, upsert, UPDATE or DELETE path; the window is creation-only", async () => {
+test("no creation path names a pupil: a privileged insert leaves the name NULL; a pupil has no INSERT, upsert, UPDATE or DELETE path", async () => {
   const { pg, as, nameOf } = await world();
-  const SELF = id(0xc4), NEW = id(0xc1), OLD1 = id(0xc3);
-  // an account created just now without a profile (the only moment the trigger reads the address)
+  const SELF = id(0xc4), NEW = id(0xc1), GAP = id(0xc2);
+  assert.equal((await pg.query("SELECT count(*)::int AS c FROM pg_trigger WHERE tgrelid = 'public.profiles'::regclass AND NOT tgisinternal")).rows[0].c, 0,
+    "no trigger on profiles");
+  // an account created just now without a profile: the pupil cannot create, upsert, rename or delete a profile
   await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${SELF}', 'selv.valgt@x.dk')`);
   await assert.rejects(as(SELF, "INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [SELF, T]), /row-level security/);
   await assert.rejects(as(SELF, "INSERT INTO public.profiles (id, role, teacher_id, display_name) VALUES ($1, 'student', $2, 'Kongen')", [SELF, T]), /row-level security/);
   await assert.rejects(as(A2, `INSERT INTO public.profiles (id, role, teacher_id, display_name) VALUES ($1, 'student', $2, 'Kongen')
                                ON CONFLICT (id) DO UPDATE SET display_name = EXCLUDED.display_name`, [A2, T]));
   await assert.rejects(as(A2, "UPDATE public.profiles SET display_name = 'Kongen' WHERE id = $1", [A2]), /permission denied/);
-  assert.deepEqual(await as(A2, "DELETE FROM public.profiles WHERE id = $1 RETURNING id", [A2]), [], "no DELETE policy: a pupil cannot remove their profile to force a re-insert");
+  assert.deepEqual(await as(A2, "DELETE FROM public.profiles WHERE id = $1 RETURNING id", [A2]), [], "no DELETE policy");
   assert.equal(await nameOf(A2), null);
   assert.equal((await pg.query("SELECT count(*)::int AS c FROM public.profiles WHERE id = $1", [SELF])).rows[0].c, 0);
-  // the privileged creation path (create-student: account, then the profile at once) names the pupil from the creation address
+  // the privileged creation path (create-student: account, then the profile upsert) sets no name
   await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${NEW}', 'ny.elev@x.dk')`);
   await as("service", "INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2) ON CONFLICT (id) DO UPDATE SET teacher_id = EXCLUDED.teacher_id", [NEW, T]);
-  assert.equal(await nameOf(NEW), "ny.elev");
-  // an account older than the window gets no name, whatever its address is now
-  await pg.exec(`INSERT INTO auth.users (id, email, created_at) VALUES ('${OLD1}', 'gammel@x.dk', now() - interval '11 minutes')`);
-  await as("service", "INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [OLD1, T]);
-  assert.equal(await nameOf(OLD1), null);
+  assert.equal(await nameOf(NEW), null);
+  // the non-atomic gap: the address changes after the account and before the profile — still no name
+  await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${GAP}', 'laererens.valg@x.dk')`);
+  await pg.exec(`UPDATE auth.users SET email = 'elevens.valg@x.dk' WHERE id = '${GAP}'`);
+  await as("service", "INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [GAP, T]);
+  assert.equal(await nameOf(GAP), null);
   await pg.close();
 });
