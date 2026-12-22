@@ -330,10 +330,22 @@ for (const shell of SHELLS) {
     }
   });
 
-  test(`[${shell}] secret gate: only -ApproveSecurityGateChange adds --approve-gate-change`, () => {
-    const r = runGate(shell, 0, { extra: ["-ApproveSecurityGateChange"] });
+  test(`[${shell}] secret gate: the approval names exactly this head and is passed on as --approve-gate-change-for <head>`, () => {
+    const r = runGate(shell, 0, { extra: ["-ApproveSecurityGateChangeForHead", HEAD] });
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(r.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD, "--approve-gate-change"]]);
+    assert.deepEqual(r.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD, "--approve-gate-change-for", HEAD]]);
+    const plain = runGate(shell, 0);
+    assert.deepEqual(plain.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD]], "no approval unless named");
+  });
+
+  test(`[${shell}] secret gate: an approval for another head, or a malformed one, is refused before any call`, () => {
+    for (const bad of [OTHER, HEAD.toUpperCase(), HEAD.slice(0, 12), "ja"]) {
+      const r = runGate(shell, 0, { merge: true, extra: ["-ApproveSecurityGateChangeForHead", bad] });
+      assert.equal(r.status, 2, r.out);
+      assert.equal(r.calls.length, 0, "no gh call");
+      assert.equal(r.gateCalls.length, 0, "the gate is not even started");
+      assert.ok(r.out.includes("ApproveSecurityGateChangeForHead skal være præcis ExpectedHead"), r.out);
+    }
   });
 
   test(`[${shell}] secret gate: a simulated gate outside test mode, or an unmarked gate in test mode, is refused before any call`, () => {

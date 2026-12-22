@@ -16,8 +16,9 @@ Alle bruger den samme fastlåste Gitleaks 8.30.1 (`fetch-gitleaks.mjs`), alle re
 - Reglerne (`.gitleaks.toml`) læses altid fra **scannerens egen checkout**, aldrig fra det repo eller den ændring, der scannes. Når CI og mergeporten kører scanneren fra basis-commit'en eller main, kan en PR hverken ændre scanneren, reglerne eller listen over portens filer for sin egen scanning.
 - En `pull_request`-workflow kører PR'ens egen udgave af workflow-filen. CI-checket kan derfor neutraliseres af en PR, der ændrer `secret-scan.yml`. Den egentlige port er mergeporten, som PR'en ikke kan nå. `pull_request_target` bruges ikke (repoets regel).
 - Merge-kandidaten scannes to gange: hvert commit fra merge-basen til head, og **nettoændringen** (`git diff <merge-base> <head>`). Nettoændringen dækker også det, en konfliktløsning i et merge-commit tilføjer.
-- Ændrer PR'en portens egne filer (`tools/security/`, `.gitleaks.toml`, `.githooks/`, `.github/workflows/secret-scan.yml`, `.github/CODEOWNERS`, `tools/merge/`), stopper mergeporten med exitkode 3, medmindre ejeren kører `merge-pr.ps1` med `-ApproveSecurityGateChange`.
-- Mergeporten nægter at køre, hvis dens egen checkout ikke er main eller en tidligere main, eller hvis portens filer har lokale ændringer.
+- Ændrer PR'en portens egne filer (`tools/security/`, `.gitleaks.toml`, `.githooks/`, `.github/workflows/secret-scan.yml`, `.github/CODEOWNERS`, `tools/merge/`), stopper mergeporten med exitkode 3, medmindre ejeren kører `merge-pr.ps1` med `-ApproveSecurityGateChangeForHead <head-SHA>`. Godkendelsen gælder kun præcis den head. Den kan ikke genbruges til en anden PR eller et senere push, og den gemmes ingen steder.
+- Mergeporten nægter at køre, hvis dens egen checkout ikke er **præcis** den aktuelle main (en ældre main kunne have ældre regler), eller hvis portens filer har lokale ændringer.
+- En `C:/lw/tools-main` fra før porten fandtes, kører ikke porten. Derfor skal tools-main opdateres til main før hver merge, og `secret-scan` skal være et påkrævet check i GitHubs regelsæt (håndhæves af GitHub uafhængigt af den lokale checkout).
 - Første gang, før scanneren findes på main (den PR, der indfører den), kører CI PR'ens egen kopi med en advarsel (bootstrap).
 
 ## Kom i gang (én gang pr. klon)
@@ -35,7 +36,7 @@ node tools/security/install-pre-push.mjs --check
 ```
 node tools/security/secret-scan.mjs --range <base-sha>..<head-sha>
 node tools/security/secret-scan.mjs --candidate <base-sha>..<head-sha> [--repo <checkout>]
-node tools/security/secret-scan.mjs --merge-gate --main <sha> --head <sha> [--approve-gate-change]
+node tools/security/secret-scan.mjs --merge-gate --main <sha> --head <sha> [--approve-gate-change-for <head-sha>]
 node tools/security/secret-scan.mjs --self-test
 node tools/security/secret-scan.mjs --history --report-dir <mappe UDEN for repoet> [--baseline <fil UDEN for repoet>]
 ```

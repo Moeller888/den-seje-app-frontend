@@ -7,7 +7,7 @@
 //   node tools/security/secret-scan.mjs --self-test                      planted synthetic secret
 //   node tools/security/secret-scan.mjs --candidate <base>..<head> [--repo <dir>]
 //                                                                         a merge candidate (CI, trusted copy)
-//   node tools/security/secret-scan.mjs --merge-gate --main <sha> --head <sha> [--approve-gate-change]
+//   node tools/security/secret-scan.mjs --merge-gate --main <sha> --head <sha> [--approve-gate-change-for <head-sha>]
 //                                                                         the trusted gate merge-pr.ps1 runs
 //
 // Why a wrapper and not Gitleaks directly:
@@ -26,10 +26,11 @@
 //
 // The trust model, stated plainly: a pull_request workflow runs the PR's own workflow file, so the CI
 // check is an early signal, not the gate. The gate is --merge-gate, run by tools/merge/merge-pr.ps1
-// from C:/lw/tools-main at main: scanner, rules and gate-path list all come from main, and it scans
-// the exact head merge-pr.ps1 is about to merge — every commit AND the net change against the merge
-// base (which covers conflict resolutions inside merge commits). A change to the gate itself (the
-// paths in GATE_PATHS) is refused unless the owner passes -ApproveSecurityGateChange to merge-pr.ps1.
+// from C:/lw/tools-main checked out at EXACTLY the current main: scanner, rules and gate-path list all
+// come from that main, and it scans the exact head merge-pr.ps1 is about to merge — every commit AND
+// the net change against the merge base (which covers conflict resolutions inside merge commits). A
+// change to the gate itself (the paths in GATE_PATHS) is refused unless the owner approves exactly that
+// head (merge-pr.ps1 -ApproveSecurityGateChangeForHead <head>); an approval never covers another head.
 //
 // Scope, stated plainly: CI and the hook scan the commits a change ADDS. The repository's old history
 // is scanned once, locally, with --history; its known and already-revoked keys are documented and
@@ -307,7 +308,7 @@ async function main(argv) {
     const bin = binaryOrExit();
     const c = scanCandidate(bin, repo, base, head);
     console.log(`secret-scan: rules from ${CONFIG} (this scanner's checkout, not the candidate)`);
-    if (c.gatePaths.length) console.log(`  note: the candidate changes the secret-scan gate itself: ${c.gatePaths.join(", ")} (merge-pr.ps1 needs -ApproveSecurityGateChange)`);
+    if (c.gatePaths.length) console.log(`  note: the candidate changes the secret-scan gate itself: ${c.gatePaths.join(", ")} (merge-pr.ps1 needs -ApproveSecurityGateChangeForHead <head>)`);
     const all = [...c.commits, ...c.net];
     if (all.length) fail(all, `candidate ${base.slice(0, 12)}..${head.slice(0, 12)} (commits + net change)`);
     console.log(`✔ secret-scan: no secrets in candidate ${base.slice(0, 12)}..${head.slice(0, 12)}, commits and net change (Gitleaks ${VERSION}, pinned)`);
@@ -319,19 +320,22 @@ async function main(argv) {
     if (!FULL_SHA.test(main ?? "") || !FULL_SHA.test(head ?? "")) throw new Error("--merge-gate needs --main <40 hex> --head <40 hex>");
     // The candidate's commits, fetched by SHA into this (trusted) checkout. Read-only towards GitHub.
     git(["fetch", "--quiet", "--no-tags", "origin", main, head], REPO);
-    // Trust: this checkout must be main (or an earlier main), with the gate files untouched locally.
+    // Trust: this checkout must be EXACTLY the main merge-pr.ps1 verified on GitHub (not an older main, which
+    // could carry older rules or an older gate), with the gate files untouched locally.
     const here = git(["rev-parse", "HEAD"], REPO);
-    const anc = spawnSync("git", ["merge-base", "--is-ancestor", here, main], { cwd: REPO });
-    if (anc.status !== 0) throw new Error(`merge-gate: this checkout (${here.slice(0, 12)}) is not main or an ancestor of main ${main.slice(0, 12)}; run it from C:/lw/tools-main at main`);
+    if (here !== main) throw new Error(`merge-gate: this checkout (${here.slice(0, 12)}) is not the current main ${main.slice(0, 12)}; update C:/lw/tools-main to main (git pull --ff-only) and run again`);
     const dirty = git(["status", "--porcelain", "--untracked-files=all", "--", ...GATE_PATHS], REPO);
     if (dirty !== "") throw new Error("merge-gate: local changes in the gate's own files; refusing to trust this checkout");
+    // An approval of a gate change is bound to ONE head: it cannot be reused for another PR or a later push.
+    const approvedFor = argValue(argv, "--approve-gate-change-for");
+    if (approvedFor !== undefined && approvedFor !== head) throw new Error(`merge-gate: the gate-change approval names ${String(approvedFor).slice(0, 12)}, not the candidate ${head.slice(0, 12)}`);
     const bin = binaryOrExit();
     const c = scanCandidate(bin, REPO, main, head);
     const all = [...c.commits, ...c.net];
     if (all.length) fail(all, `merge candidate ${head.slice(0, 12)} (commits + net change against ${c.mergeBase.slice(0, 12)})`);
-    if (c.gatePaths.length && !argv.includes("--approve-gate-change")) {
+    if (c.gatePaths.length && approvedFor !== head) {
       console.error(`✖ merge-gate: the candidate changes the secret-scan gate itself:\n  ${c.gatePaths.join("\n  ")}\n` +
-        "  This needs the owner's explicit approval: rerun merge-pr.ps1 with -ApproveSecurityGateChange.");
+        "  This needs the owner's explicit approval for exactly this head: merge-pr.ps1 -ApproveSecurityGateChangeForHead <head>.");
       process.exit(3);
     }
     const note = c.gatePaths.length ? `; gate change APPROVED by the owner: ${c.gatePaths.join(", ")}` : "";
@@ -372,7 +376,7 @@ async function main(argv) {
     if (findings.length) process.exit(1);
     return;
   }
-  console.error("usage: secret-scan.mjs --range <base>..<head> | --candidate <base>..<head> [--repo <dir>] | --merge-gate --main <sha> --head <sha> [--approve-gate-change] | --pre-push <remote> | --history --report-dir <dir> [--baseline <file>] | --self-test");
+  console.error("usage: secret-scan.mjs --range <base>..<head> | --candidate <base>..<head> [--repo <dir>] | --merge-gate --main <sha> --head <sha> [--approve-gate-change-for <head-sha>] | --pre-push <remote> | --history --report-dir <dir> [--baseline <file>] | --self-test");
   process.exit(2);
 }
 

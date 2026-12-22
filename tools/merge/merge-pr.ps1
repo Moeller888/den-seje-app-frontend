@@ -27,7 +27,8 @@
        fra DENNE checkout (C:/lw/tools-main ved main). Scanner, regler og listen over portens egne filer kommer fra
        main, ikke fra PR'en; den henter head ved SHA og scanner hvert commit OG nettoændringen mod merge-basen, med
        inline `gitleaks:allow` ignoreret. Ændrer PR'en selve porten (tools/security/, .gitleaks.toml, .githooks/,
-       secret-scan.yml, CODEOWNERS, tools/merge/), kræves ejerens -ApproveSecurityGateChange. Et fund, en fejl eller
+       secret-scan.yml, CODEOWNERS, tools/merge/), kræves ejerens -ApproveSecurityGateChangeForHead <netop denne
+       head-SHA> (en godkendelse gælder kun én head og kan ikke genbruges). Checkouten skal være PRÆCIS main. Et fund, en fejl eller
        en ikke-godkendt portændring stopper.
     4. Repository: allow_merge_commit = true, delete_branch_on_merge = false.
     5. main igen umiddelbart før merge.
@@ -54,8 +55,9 @@ param(
   [string]$ExpectedChecksFile = '',
   [string]$Repo = 'Moeller888/den-seje-app-frontend',
   [switch]$Merge,
-  # Ejerens udtrykkelige godkendelse af en PR, der ændrer hemmelighedsporten selv (trin 3b). Aldrig som standard.
-  [switch]$ApproveSecurityGateChange,
+  # Ejerens udtrykkelige godkendelse af en PR, der ændrer hemmelighedsporten selv (trin 3b): den fulde head-SHA, som
+  # godkendelsen gælder. Skal være lig -ExpectedHead. Aldrig som standard, aldrig for en anden head.
+  [string]$ApproveSecurityGateChangeForHead = '',
   # De fem næste findes KUN til tests (simulerede klienter). En afvigende værdi kræver
   # $env:LAERLIG_MERGE_PR_TEST_MODE = 'simulerede-klienter'; ellers stopper værktøjet med exit 2 før ét eneste kald,
   # så den normale procedure aldrig kan springe GitHub- eller vindueskontrollen over. Vinduets branch er fast.
@@ -82,6 +84,9 @@ $usage = New-Object System.Collections.Generic.List[string]
 if ($PrNumber -cnotmatch '^[1-9][0-9]{0,6}$') { $usage.Add("PrNumber skal være et positivt heltal uden fortegn, decimaler eller mellemrum; observeret '$PrNumber'") }
 if ($ExpectedHead -cnotmatch '^[0-9a-f]{40}$') { $usage.Add("ExpectedHead skal være en fuld SHA (40 små hex-tegn); observeret '$ExpectedHead'") }
 if ($ExpectedMain -cnotmatch '^[0-9a-f]{40}$') { $usage.Add("ExpectedMain skal være en fuld SHA (40 små hex-tegn); observeret '$ExpectedMain'") }
+if ($ApproveSecurityGateChangeForHead -ne '' -and ($ApproveSecurityGateChangeForHead -cnotmatch '^[0-9a-f]{40}$' -or $ApproveSecurityGateChangeForHead -cne $ExpectedHead)) {
+  $usage.Add("ApproveSecurityGateChangeForHead skal være præcis ExpectedHead (40 små hex-tegn); observeret '$ApproveSecurityGateChangeForHead'")
+}
 if ($Repo -cnotmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { $usage.Add("Repo skal have formen ejer/navn; observeret '$Repo'") }
 if ($ExpectedChecksFile -eq '') { $ExpectedChecksFile = Join-Path $PSScriptRoot 'expected-checks.json' }
 
@@ -271,7 +276,7 @@ if ($null -ne $checkDoc) {
 # ── 3b. Hemmelighedsporten (scanner og regler fra main, ikke fra PR'en) ─────────────────────────────────
 if ($runSecretGate) {
   $gateArgs = @($SecretGateScript, '--merge-gate', '--main', $ExpectedMain, '--head', $ExpectedHead)
-  if ($ApproveSecurityGateChange) { $gateArgs += '--approve-gate-change' }
+  if ($ApproveSecurityGateChangeForHead -ne '') { $gateArgs += @('--approve-gate-change-for', $ApproveSecurityGateChangeForHead) }
   $global:LASTEXITCODE = 0
   $gateCode = 0
   $gateText = ''
@@ -285,7 +290,7 @@ if ($runSecretGate) {
   }
   if ($null -eq $gateCode) { $gateCode = 0 }
   $gateExpected = 'ingen hemmeligheder, ingen ikke-godkendt portændring (exitkode 0)'
-  if ($ApproveSecurityGateChange) { $gateExpected = 'ingen hemmeligheder; portændring godkendt af ejeren (exitkode 0)' }
+  if ($ApproveSecurityGateChangeForHead -ne '') { $gateExpected = 'ingen hemmeligheder; portændring godkendt af ejeren (exitkode 0)' }
   Test-Condition 'hemmelighedsport (main-scanner på head)' ([int]$gateCode -eq 0) $gateExpected ("exitkode {0}: {1}" -f $gateCode, $gateText)
 } else {
   Write-Host 'SPRUNGET  hemmelighedsport (kun testtilstand)' -ForegroundColor Yellow

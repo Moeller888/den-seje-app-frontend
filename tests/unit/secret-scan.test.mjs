@@ -229,9 +229,11 @@ test("gate paths: the scanner, its rules, the hook, the CI file, CODEOWNERS and 
 test("the merge gate: full SHAs only, trusted checkout only, gate changes need the owner's flag", () => {
   const src = read("tools/security/secret-scan.mjs");
   assert.match(src, /--merge-gate needs --main <40 hex> --head <40 hex>/);
-  assert.match(src, /"merge-base", "--is-ancestor", here, main/);
+  assert.match(src, /if \(here !== main\) throw new Error\(`merge-gate: this checkout/, "exactly the current main, not an older one");
+  assert.equal(/--is-ancestor/.test(src), false, "an older main is not trusted");
+  assert.match(src, /if \(approvedFor !== undefined && approvedFor !== head\) throw/, "an approval is bound to one head");
+  assert.match(src, /if \(c\.gatePaths\.length && approvedFor !== head\) \{[\s\S]{0,400}process\.exit\(3\)/);
   assert.match(src, /"status", "--porcelain", "--untracked-files=all", "--", \.\.\.GATE_PATHS/);
-  assert.match(src, /if \(c\.gatePaths\.length && !argv\.includes\("--approve-gate-change"\)\) \{[\s\S]{0,400}process\.exit\(3\)/);
   // The candidate is scanned commit by commit AND as its net change against the merge base.
   assert.match(src, /const commits = scanLog\(bin, repo, `\$\{mergeBase\}\.\.\$\{head\}`\);/);
   assert.match(src, /const net = scanText\(bin, diff\);/);
@@ -240,7 +242,9 @@ test("the merge gate: full SHAs only, trusted checkout only, gate changes need t
 test("merge-pr.ps1 runs the main-side secret gate before merging and skips it only in test mode", () => {
   const ps = read("tools/merge/merge-pr.ps1");
   assert.match(ps, /\$gateArgs = @\(\$SecretGateScript, '--merge-gate', '--main', \$ExpectedMain, '--head', \$ExpectedHead\)/);
-  assert.match(ps, /if \(\$ApproveSecurityGateChange\) \{ \$gateArgs \+= '--approve-gate-change' \}/);
+  assert.match(ps, /if \(\$ApproveSecurityGateChangeForHead -ne ''\) \{ \$gateArgs \+= @\('--approve-gate-change-for', \$ApproveSecurityGateChangeForHead\) \}/);
+  assert.match(ps, /\$ApproveSecurityGateChangeForHead -cne \$ExpectedHead/);
+  assert.equal(/\[switch\]\$ApproveSecurityGateChange/.test(ps), false, "no blanket approval switch");
   assert.match(ps, /\$defaultSecretGateScript = Join-Path \(Split-Path -Parent \$PSScriptRoot\) \(Join-Path 'security' 'secret-scan\.mjs'\)/);
   // $runSecretGate is set to $false in exactly one place: inside the test-mode branch, and only without a simulated gate.
   const offs = [...ps.matchAll(/\$runSecretGate = \$false/g)];
