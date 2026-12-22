@@ -6,8 +6,12 @@
 #
 # There is deliberately NO [allowlist] here: no path, file type, commit or value is excepted. The
 # repository's old, already-revoked keys are handled outside the repository (tools/security/README.md),
-# because CI and the pre-push hook only scan the commits a change adds. A proven false positive on a
-# new line is marked on that single line with a `gitleaks:allow` comment, where review sees it.
+# because CI and the pre-push hook only scan the commits a change adds. Inline `gitleaks:allow` comments
+# are IGNORED (secret-scan.mjs always passes --ignore-gitleaks-allow): a change cannot hide its own leak.
+# A proven false positive is the owner's decision, recorded outside the repository.
+#
+# This file is read from the SCANNER's checkout (main, or the PR's base commit), never from the change
+# under review, so editing it in a PR does not weaken the scan of that PR (tools/security/README.md).
 
 title = "Laerlig gitleaks config"
 

@@ -5,6 +5,10 @@
 //   node tools/security/secret-scan.mjs --history --report-dir <dir> [--baseline <file>]
 //                                                                         full history, local only
 //   node tools/security/secret-scan.mjs --self-test                      planted synthetic secret
+//   node tools/security/secret-scan.mjs --candidate <base>..<head> [--repo <dir>]
+//                                                                         a merge candidate (CI, trusted copy)
+//   node tools/security/secret-scan.mjs --merge-gate --main <sha> --head <sha> [--approve-gate-change]
+//                                                                         the trusted gate merge-pr.ps1 runs
 //
 // Why a wrapper and not Gitleaks directly:
 //   * it refuses to run anything but the checksum-pinned binary (fetch-gitleaks.mjs);
@@ -13,7 +17,19 @@
 //   * every revision it hands to `git log` is validated (hex SHAs, a plain remote name), so a crafted
 //     ref cannot smuggle extra `git log` options into Gitleaks' --log-opts;
 //   * the full-history report is written ONLY outside the repository, so it can never be committed
-//     or published by accident.
+//     or published by accident;
+//   * inline `gitleaks:allow` comments are ALWAYS ignored (--ignore-gitleaks-allow): a new leak cannot
+//     be hidden by a comment in the change that adds it;
+//   * the rules come from the .gitleaks.toml NEXT TO THIS SCRIPT, never from the repository being
+//     scanned. Run from a trusted checkout (main, or the PR's base commit) the scanner and its rules
+//     are therefore out of reach of the change under review (--candidate / --merge-gate).
+//
+// The trust model, stated plainly: a pull_request workflow runs the PR's own workflow file, so the CI
+// check is an early signal, not the gate. The gate is --merge-gate, run by tools/merge/merge-pr.ps1
+// from C:/lw/tools-main at main: scanner, rules and gate-path list all come from main, and it scans
+// the exact head merge-pr.ps1 is about to merge — every commit AND the net change against the merge
+// base (which covers conflict resolutions inside merge commits). A change to the gate itself (the
+// paths in GATE_PATHS) is refused unless the owner passes -ApproveSecurityGateChange to merge-pr.ps1.
 //
 // Scope, stated plainly: CI and the hook scan the commits a change ADDS. The repository's old history
 // is scanned once, locally, with --history; its known and already-revoked keys are documented and
@@ -33,6 +49,32 @@ export const REPO = resolve(HERE, "..", "..");
 export const CONFIG = join(REPO, ".gitleaks.toml");
 
 const SHA = /^[0-9a-f]{7,40}$/;
+const FULL_SHA = /^[0-9a-f]{40}$/;
+
+/**
+ * Paths whose change alters the secret-scan gate itself (scanner, rules, hook, CI wiring, the merge
+ * tool and its check list, code ownership). A merge candidate touching any of them needs the owner's
+ * explicit approval in merge-pr.ps1.
+ */
+export const GATE_PATHS = [
+  ".gitleaks.toml",
+  ".githooks/",
+  ".github/workflows/secret-scan.yml",
+  ".github/CODEOWNERS",
+  "tools/security/",
+  "tools/merge/",
+];
+
+/** The changed paths that belong to the gate (exact file, or anything under a directory entry). */
+export function gatePathsTouched(changed) {
+  const out = [];
+  for (const raw of Array.isArray(changed) ? changed : []) {
+    const p = String(raw ?? "").replace(/\\/g, "/").replace(/^\.\//, "");
+    if (p === "") continue;
+    if (GATE_PATHS.some((g) => (g.endsWith("/") ? p.startsWith(g) : p === g))) out.push(p);
+  }
+  return [...new Set(out)].sort();
+}
 const ZERO = /^0{40}$/;
 const REMOTE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -91,41 +133,84 @@ export function scanLog(bin, repo, logOpts, { baseline, reportPath } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "secret-scan-"));
   const report = reportPath ?? join(dir, "report.json");
   try {
-    const args = ["git", repo, "--log-opts", logOpts, "--config", CONFIG, "--redact=100", "--no-banner",
-      "--report-format", "json", "--report-path", report, "--exit-code", "0", "--log-level", "error"];
+    const args = ["git", repo, "--log-opts", logOpts, ...commonArgs(report)];
     if (baseline) args.push("--baseline-path", baseline);
     const r = spawnSync(bin, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    if (r.error) throw new Error("could not start Gitleaks: " + r.error.message);
-    if (r.status !== 0) {
-      // Gitleaks' own error text is about git/config problems, not findings (exit-code 0 above), and is
-      // printed redacted; it is shown so a missing commit or a bad range is visible, not swallowed.
-      throw new Error(`Gitleaks exited ${r.status}: ${(r.stderr || r.stdout || "").trim().slice(0, 2000)}`);
-    }
-    if (!existsSync(report)) throw new Error("Gitleaks wrote no report");
-    const parsed = JSON.parse(readFileSync(report, "utf8"));
-    if (!Array.isArray(parsed)) throw new Error("Gitleaks report is not a JSON array");
-    for (const f of parsed) {
-      if (f?.Secret !== "REDACTED") throw new Error("Gitleaks report is not redacted — refusing to continue");
-    }
-    return parsed;
+    return readReport(r, report);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+}
+
+/** Flags every Gitleaks run gets: the rules next to this script, full redaction, inline allows IGNORED. */
+export function commonArgs(report) {
+  return ["--config", CONFIG, "--redact=100", "--ignore-gitleaks-allow", "--no-banner",
+    "--report-format", "json", "--report-path", report, "--exit-code", "0", "--log-level", "error"];
+}
+
+/** Run Gitleaks over text on stdin (the net diff of a candidate); returns the redacted findings. */
+export function scanText(bin, text) {
+  const dir = mkdtempSync(join(tmpdir(), "secret-scan-"));
+  const report = join(dir, "report.json");
+  try {
+    const r = spawnSync(bin, ["stdin", ...commonArgs(report)], { input: text, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    return readReport(r, report);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Parse a finished Gitleaks run's report. Fails closed on a start error, a bad exit or an unredacted finding. */
+function readReport(r, report) {
+  if (r.error) throw new Error("could not start Gitleaks: " + r.error.message);
+  if (r.status !== 0) {
+    // Gitleaks' own error text is about git/config problems, not findings (exit-code 0 above), and is
+    // printed redacted; it is shown so a missing commit or a bad range is visible, not swallowed.
+    throw new Error(`Gitleaks exited ${r.status}: ${(r.stderr || r.stdout || "").trim().slice(0, 2000)}`);
+  }
+  if (!existsSync(report)) throw new Error("Gitleaks wrote no report");
+  const parsed = JSON.parse(readFileSync(report, "utf8"));
+  if (!Array.isArray(parsed)) throw new Error("Gitleaks report is not a JSON array");
+  for (const f of parsed) {
+    if (f?.Secret !== "REDACTED") throw new Error("Gitleaks report is not redacted — refusing to continue");
+  }
+  return parsed;
+}
+
+/**
+ * A merge candidate: every commit of <base>..<head> in `repo`, plus the net change from their merge
+ * base to <head> (that diff includes what a merge commit's conflict resolution introduced, which the
+ * per-commit log does not show). Rules always come from this script's own checkout.
+ */
+export function scanCandidate(bin, repo, base, head) {
+  if (!FULL_SHA.test(base) || !FULL_SHA.test(head)) throw new Error("candidate: base and head must be full 40-hex SHAs");
+  for (const s of [base, head]) git(["cat-file", "-e", `${s}^{commit}`], repo);
+  const mergeBase = git(["merge-base", base, head], repo);
+  if (!FULL_SHA.test(mergeBase)) throw new Error("candidate: no merge base");
+  const commits = scanLog(bin, repo, `${mergeBase}..${head}`);
+  const diff = gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "-U0", mergeBase, head], repo);
+  const net = scanText(bin, diff);
+  const changed = git(["diff", "--name-only", "--no-renames", mergeBase, head], repo).split(/\r?\n/).filter(Boolean);
+  return { mergeBase, commits, net, gatePaths: gatePathsTouched(changed) };
 }
 
 function fail(findings, what) {
   console.error(`✖ secret-scan: ${findings.length} possible secret(s) in ${what}:`);
   for (const l of summarize(findings)) console.error(l);
   console.error("  The values are redacted. Remove the secret from the commits (rewrite the unpushed commits),\n" +
-    "  and if it was ever real, revoke it at the provider first. A proven false positive can be marked\n" +
-    "  on that one line with a `gitleaks:allow` comment, which then shows up in review.");
+    "  and if it was ever real, revoke it at the provider first. Inline `gitleaks:allow` comments are\n" +
+    "  ignored by design; a proven false positive is the owner's decision (tools/security/README.md).");
   process.exit(1);
 }
 
-function git(args, cwd) {
-  const r = spawnSync("git", args, { cwd, encoding: "utf8" });
+function gitRaw(args, cwd) {
+  const r = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
   if (r.status !== 0) throw new Error(`git ${args[0]} failed: ${(r.stderr || "").trim()}`);
-  return r.stdout.trim();
+  return r.stdout;
+}
+
+function git(args, cwd) {
+  return gitRaw(args, cwd).trim();
 }
 
 // ── self-test: a synthetic, never-real token must be found, a clean commit must pass ────────────
@@ -154,7 +239,45 @@ export function selfTest(bin) {
     if (!dirty.some((f) => f.File === "config.js" && f.Commit === c2)) throw new Error("self-test: the planted token was NOT detected");
     const printed = summarize(dirty).join("\n");
     if (printed.includes(body)) throw new Error("self-test: the summary revealed the planted value");
-    console.log(`✔ secret-scan self-test: planted synthetic token detected (${dirty.map((f) => f.RuleID).join(", ")}), clean commit passed, output redacted`);
+
+    // ── negative tests: a change must not be able to switch its own scan off ──────────────────
+    const commit = (msg) => { git(["add", "-A"], dir); git([...env, "commit", "-q", "-m", msg], dir); return git(["rev-parse", "HEAD"], dir); };
+    const token = () => ["gh", "p_", Array.from(randomBytes(36), (b) => alnum[b % alnum.length]).join("")].join("");
+
+    // N1: an inline `gitleaks:allow` on the leaking line hides nothing.
+    git(["checkout", "-q", "-b", "n1", c1], dir);
+    writeFileSync(join(dir, "allow.js"), `const t = "${token()}"; // gitleaks:allow\n`);
+    const n1 = commit("inline allow");
+    if (!scanLog(bin, dir, `${c1}..${n1}`).some((f) => f.File === "allow.js")) throw new Error("self-test N1: a `gitleaks:allow` comment hid a planted token");
+
+    // N2: the change ships its own .gitleaks.toml that allowlists the leaking file — the scanner's rules apply.
+    git(["checkout", "-q", "-b", "n2", c1], dir);
+    writeFileSync(join(dir, ".gitleaks.toml"), '[extend]\nuseDefault = true\n[allowlist]\npaths = [ \'\'\'leak\\.js\'\'\' ]\n');
+    writeFileSync(join(dir, "leak.js"), `const t = "${token()}";\n`);
+    const n2 = commit("own config with allowlist");
+    const c2n = scanCandidate(bin, dir, c1, n2);
+    if (!c2n.commits.some((f) => f.File === "leak.js")) throw new Error("self-test N2: the change's own .gitleaks.toml weakened its scan");
+    if (!c2n.gatePaths.includes(".gitleaks.toml")) throw new Error("self-test N2: a change to .gitleaks.toml was not reported as a gate change");
+
+    // N3: a token that only a merge commit's conflict resolution introduces is caught by the net change.
+    git(["checkout", "-q", "-b", "n3a", c1], dir);
+    writeFileSync(join(dir, "conf.txt"), "value = a\n");
+    commit("side a");
+    git(["checkout", "-q", "-b", "n3b", c1], dir);
+    writeFileSync(join(dir, "conf.txt"), "value = b\n");
+    commit("side b");
+    spawnSync("git", [...env, "merge", "-q", "--no-edit", "n3a"], { cwd: dir, encoding: "utf8" }); // conflicts on purpose
+    writeFileSync(join(dir, "conf.txt"), `const githubToken = "${token()}";\n`);
+    const n3 = commit("resolve the conflict with a token");
+    if (git(["rev-list", "--parents", "-n", "1", n3], dir).split(" ").length !== 3) throw new Error("self-test N3: setup did not produce a merge commit");
+    const c3n = scanCandidate(bin, dir, c1, n3);
+    if (!c3n.net.length) throw new Error("self-test N3: a token added only by a merge resolution was NOT detected in the net change");
+
+    // N4: changing the scanner itself is reported as a gate change.
+    if (gatePathsTouched(["tools/security/secret-scan.mjs", "docs/x.md"]).join() !== "tools/security/secret-scan.mjs") throw new Error("self-test N4: a scanner change was not reported as a gate change");
+
+    console.log(`✔ secret-scan self-test: planted synthetic token detected (${dirty.map((f) => f.RuleID).join(", ")}), clean commit passed, output redacted; ` +
+      "N1 inline allow ignored, N2 the change's own config cannot weaken its scan, N3 merge-resolution leak caught in the net change, N4 gate change reported");
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -174,6 +297,45 @@ async function readStdin() {
 async function main(argv) {
   if (argv.includes("--self-test")) {
     selfTest(binaryOrExit());
+    return;
+  }
+  if (argv.includes("--candidate")) {
+    const { base, head } = parseRange(argValue(argv, "--candidate"));
+    const repoArg = argValue(argv, "--repo");
+    const repo = repoArg ? resolve(repoArg) : REPO;
+    if (!existsSync(join(repo, ".git"))) throw new Error("--repo must be a git checkout");
+    const bin = binaryOrExit();
+    const c = scanCandidate(bin, repo, base, head);
+    console.log(`secret-scan: rules from ${CONFIG} (this scanner's checkout, not the candidate)`);
+    if (c.gatePaths.length) console.log(`  note: the candidate changes the secret-scan gate itself: ${c.gatePaths.join(", ")} (merge-pr.ps1 needs -ApproveSecurityGateChange)`);
+    const all = [...c.commits, ...c.net];
+    if (all.length) fail(all, `candidate ${base.slice(0, 12)}..${head.slice(0, 12)} (commits + net change)`);
+    console.log(`✔ secret-scan: no secrets in candidate ${base.slice(0, 12)}..${head.slice(0, 12)}, commits and net change (Gitleaks ${VERSION}, pinned)`);
+    return;
+  }
+  if (argv.includes("--merge-gate")) {
+    const main = argValue(argv, "--main");
+    const head = argValue(argv, "--head");
+    if (!FULL_SHA.test(main ?? "") || !FULL_SHA.test(head ?? "")) throw new Error("--merge-gate needs --main <40 hex> --head <40 hex>");
+    // The candidate's commits, fetched by SHA into this (trusted) checkout. Read-only towards GitHub.
+    git(["fetch", "--quiet", "--no-tags", "origin", main, head], REPO);
+    // Trust: this checkout must be main (or an earlier main), with the gate files untouched locally.
+    const here = git(["rev-parse", "HEAD"], REPO);
+    const anc = spawnSync("git", ["merge-base", "--is-ancestor", here, main], { cwd: REPO });
+    if (anc.status !== 0) throw new Error(`merge-gate: this checkout (${here.slice(0, 12)}) is not main or an ancestor of main ${main.slice(0, 12)}; run it from C:/lw/tools-main at main`);
+    const dirty = git(["status", "--porcelain", "--untracked-files=all", "--", ...GATE_PATHS], REPO);
+    if (dirty !== "") throw new Error("merge-gate: local changes in the gate's own files; refusing to trust this checkout");
+    const bin = binaryOrExit();
+    const c = scanCandidate(bin, REPO, main, head);
+    const all = [...c.commits, ...c.net];
+    if (all.length) fail(all, `merge candidate ${head.slice(0, 12)} (commits + net change against ${c.mergeBase.slice(0, 12)})`);
+    if (c.gatePaths.length && !argv.includes("--approve-gate-change")) {
+      console.error(`✖ merge-gate: the candidate changes the secret-scan gate itself:\n  ${c.gatePaths.join("\n  ")}\n` +
+        "  This needs the owner's explicit approval: rerun merge-pr.ps1 with -ApproveSecurityGateChange.");
+      process.exit(3);
+    }
+    const note = c.gatePaths.length ? `; gate change APPROVED by the owner: ${c.gatePaths.join(", ")}` : "";
+    console.log(`✔ merge-gate: no secrets in ${head.slice(0, 12)} (commits + net change against ${c.mergeBase.slice(0, 12)}; scanner and rules from main ${here.slice(0, 12)})${note}`);
     return;
   }
   if (argv.includes("--range")) {
@@ -210,7 +372,7 @@ async function main(argv) {
     if (findings.length) process.exit(1);
     return;
   }
-  console.error("usage: secret-scan.mjs --range <base>..<head> | --pre-push <remote> | --history --report-dir <dir> [--baseline <file>] | --self-test");
+  console.error("usage: secret-scan.mjs --range <base>..<head> | --candidate <base>..<head> [--repo <dir>] | --merge-gate --main <sha> --head <sha> [--approve-gate-change] | --pre-push <remote> | --history --report-dir <dir> [--baseline <file>] | --self-test");
   process.exit(2);
 }
 

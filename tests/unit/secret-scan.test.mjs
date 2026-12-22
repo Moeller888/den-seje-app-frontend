@@ -15,7 +15,7 @@ import {
   PINS, VERSION, pinFor, releaseUrl, sha256, verifyVendoredGitleaks,
   extractTarGzEntry, extractZipEntry, verifiedExecutableFromArchive,
 } from "../../tools/security/fetch-gitleaks.mjs";
-import { parseRange, pushRanges, isInsideRepo, summarize, selfTest } from "../../tools/security/secret-scan.mjs";
+import { parseRange, pushRanges, isInsideRepo, summarize, selfTest, commonArgs, gatePathsTouched, CONFIG } from "../../tools/security/secret-scan.mjs";
 import { hookState } from "../../tools/security/install-pre-push.mjs";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -185,10 +185,71 @@ test("the secret-scan workflow runs on every PR and main push, holds no credenti
   assert.match(wf, /^ {2}secret-scan:\n {4}name: secret-scan$/m);
   const runs = [...wf.matchAll(/^\s+run: (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(runs, [
-    "node tools/security/fetch-gitleaks.mjs",
-    "node tools/security/secret-scan.mjs --self-test",
-    'node tools/security/secret-scan.mjs --range "$BASE_SHA..$HEAD_SHA"',
+    "|",
+    'node "$SCANNER/tools/security/fetch-gitleaks.mjs"',
+    'node "$SCANNER/tools/security/secret-scan.mjs" --self-test',
+    'node "$SCANNER/tools/security/secret-scan.mjs" --candidate "$BASE_SHA..$HEAD_SHA" --repo "$GITHUB_WORKSPACE"',
   ]);
+});
+
+test("CI takes the scanner and its rules from the BASE commit, and the change's copy only when the base has none", () => {
+  const wf = read(".github/workflows/secret-scan.yml");
+  assert.match(wf, /git cat-file -e "\$BASE_SHA:tools\/security\/secret-scan\.mjs"/);
+  assert.match(wf, /git worktree add --detach "\$RUNNER_TEMP\/trusted" "\$BASE_SHA"/);
+  assert.match(wf, /echo "SCANNER=\$RUNNER_TEMP\/trusted" >> "\$GITHUB_ENV"/);
+  // The fallback to the change's own copy is the bootstrap case only, and it is announced.
+  assert.match(wf, /::warning::the base commit has no secret scanner yet \(bootstrap\)/);
+  assert.match(wf, /case "\$BASE_SHA" in \(\*\[!0-9a-f\]\*\|""\) echo "::error::base SHA is not hex"; exit 1;; esac/);
+  assert.equal(/pull_request_target|workflow_run/.test(wf), false, "no privileged trigger");
+});
+
+test("every Gitleaks run ignores inline allows, redacts fully and uses the rules NEXT TO THE SCANNER", () => {
+  const args = commonArgs("/tmp/r.json");
+  assert.ok(args.includes("--ignore-gitleaks-allow"), "an inline gitleaks:allow must not hide a finding");
+  assert.ok(args.includes("--redact=100"));
+  assert.equal(args[args.indexOf("--config") + 1], CONFIG);
+  assert.equal(CONFIG, join(REPO, ".gitleaks.toml"), "the scanner's own checkout, never the scanned repository");
+  const src = read("tools/security/secret-scan.mjs");
+  assert.equal((src.match(/\.\.\.commonArgs\(report\)/g) || []).length, 2, "both the git and the stdin scan use the common flags");
+  assert.equal(/"--config",\s*(?!\s|CONFIG)/.test(src), false, "no other --config source");
+});
+
+test("gate paths: the scanner, its rules, the hook, the CI file, CODEOWNERS and the merge tool count; docs do not", () => {
+  assert.deepEqual(gatePathsTouched([
+    ".gitleaks.toml", ".githooks/pre-push", ".github/workflows/secret-scan.yml", ".github/CODEOWNERS",
+    "tools/security/secret-scan.mjs", "tools/merge/expected-checks.json", "tools\\security\\x.mjs", "./tools/merge/merge-pr.ps1",
+  ]), [
+    ".githooks/pre-push", ".github/CODEOWNERS", ".github/workflows/secret-scan.yml", ".gitleaks.toml",
+    "tools/merge/expected-checks.json", "tools/merge/merge-pr.ps1", "tools/security/secret-scan.mjs", "tools/security/x.mjs",
+  ]);
+  assert.deepEqual(gatePathsTouched(["docs/x.md", "tools/securityx/a", ".gitleaks.toml.bak", ".github/workflows/playwright.yml", "", null]), []);
+  assert.deepEqual(gatePathsTouched(undefined), []);
+});
+
+test("the merge gate: full SHAs only, trusted checkout only, gate changes need the owner's flag", () => {
+  const src = read("tools/security/secret-scan.mjs");
+  assert.match(src, /--merge-gate needs --main <40 hex> --head <40 hex>/);
+  assert.match(src, /"merge-base", "--is-ancestor", here, main/);
+  assert.match(src, /"status", "--porcelain", "--untracked-files=all", "--", \.\.\.GATE_PATHS/);
+  assert.match(src, /if \(c\.gatePaths\.length && !argv\.includes\("--approve-gate-change"\)\) \{[\s\S]{0,400}process\.exit\(3\)/);
+  // The candidate is scanned commit by commit AND as its net change against the merge base.
+  assert.match(src, /const commits = scanLog\(bin, repo, `\$\{mergeBase\}\.\.\$\{head\}`\);/);
+  assert.match(src, /const net = scanText\(bin, diff\);/);
+});
+
+test("merge-pr.ps1 runs the main-side secret gate before merging and skips it only in test mode", () => {
+  const ps = read("tools/merge/merge-pr.ps1");
+  assert.match(ps, /\$gateArgs = @\(\$SecretGateScript, '--merge-gate', '--main', \$ExpectedMain, '--head', \$ExpectedHead\)/);
+  assert.match(ps, /if \(\$ApproveSecurityGateChange\) \{ \$gateArgs \+= '--approve-gate-change' \}/);
+  assert.match(ps, /\$defaultSecretGateScript = Join-Path \(Split-Path -Parent \$PSScriptRoot\) \(Join-Path 'security' 'secret-scan\.mjs'\)/);
+  // $runSecretGate is set to $false in exactly one place: inside the test-mode branch, and only without a simulated gate.
+  const offs = [...ps.matchAll(/\$runSecretGate = \$false/g)];
+  assert.equal(offs.length, 1);
+  const before = ps.slice(0, offs[0].index);
+  assert.ok(before.lastIndexOf("if (-not $secretGateOverridden) {") > before.lastIndexOf("$env:LAERLIG_MERGE_PR_TEST_MODE -cne 'simulerede-klienter'"));
+  // The gate runs before the decision to merge.
+  assert.ok(ps.indexOf("── 3b. Hemmelighedsporten") < ps.indexOf("── 6. Merge"));
+  assert.ok(ps.indexOf("── 3b. Hemmelighedsporten") < ps.indexOf("if ($failures.Count -gt 0) {"));
 });
 
 test("secret-scan is a required check of the manual merge procedure", () => {
@@ -219,7 +280,7 @@ test("the installer tells absent, installed and a foreign hook apart", () => {
 
 // ── the real scanner, when this clone has it ─────────────────────────────────────────────────────
 const vendored = verifyVendoredGitleaks();
-test("with the pinned scanner: a planted synthetic token is found and the output stays redacted", { skip: vendored.ok ? false : `pinned Gitleaks not vendored here (${vendored.reason}); the secret-scan workflow runs this self-test itself` }, () => {
+test("with the pinned scanner: a planted token is found, output stays redacted, and N1–N4 cannot switch the scan off", { skip: vendored.ok ? false : `pinned Gitleaks not vendored here (${vendored.reason}); the secret-scan workflow runs this self-test itself` }, () => {
   assert.ok(existsSync(vendored.path));
   selfTest(vendored.path);
 });
