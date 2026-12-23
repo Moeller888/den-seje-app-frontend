@@ -1,0 +1,23 @@
+{
+  "status": "FASTLÅST FØR KØRSEL (FASE 0.6, 2026-12-14). Må ikke ændres efter kørslen. Ændres motor, simulationsmodel, udvælger, konfigurationer eller typer før kørslen, skal fastlåsningen gentages; efter kørslen kræver en ændring en ny evaluering med nye typer.",
+  "motor": "mastery-fold-0.3.0",
+  "simulationsmodel": "sim-model-0.6.0",
+  "udvælger": "evidens-udvaelger-0.1",
+  "plan": "eval-runner.mjs ny_evaluering_06: typer M1-M6 (TYPES_06 i sim-model.mjs; aldrig kørt før), konfigurationer E, F, G, GS, ruter R2_tjek_først og P1_evidensrute, 600 elever pr. celle, 14 sessioner, seeds 20.000.000 + 100.000 × typenr. + i",
+  "regel": "Et absolut kriterium er opfyldt, hvis punktestimatet overholder grænsen. Krydser 95 %-intervallet grænsen, markeres resultatet 'usikkert'. Sammenlignende kriterier sammenligner P1 med R2 for samme type og konfiguration.",
+  "forbehold": "Typerne er skrevet af samme person, der byggede motoren og udvælgeren. Nye seeds og nye typer er ikke pædagogisk validering. FASE 0.5's evaluering (N1-N10) er nu udviklingsgrundlag, ikke holdout.",
+  "kriterier": [
+    { "type": "M1_lærer_i_spring", "mål": "for_tidlig_mestring", "grænse": "<= 0.10" },
+    { "type": "M1_lærer_i_spring", "mål": "nogensinde_mestret", "grænse": ">= 0.80" },
+    { "type": "M2_langsom_glemsel_gætter", "mål": "mestret_ved_slut", "grænse": "<= 0.30" },
+    { "type": "M3_kompetent_lange_pauser", "mål": "nogensinde_mestret", "grænse": ">= 0.85" },
+    { "type": "M4_eksamensnervøs", "mål": "nogensinde_mestret", "grænse": ">= 0.80" },
+    { "type": "M5_hjælp_halvdelen", "mål": "nogensinde_mestret", "grænse": ">= 0.80" },
+    { "type": "M6_genkender_sjusk", "mål": "nogensinde_mestret", "grænse": "<= 0.05" }
+  ],
+  "sammenlignende": [
+    { "typer": ["M3_kompetent_lange_pauser", "M4_eksamensnervøs", "M5_hjælp_halvdelen"], "mål": "gns_svar_i_alt", "hypotese": "P1 <= 1,10 × R2 (bedre udvælgelse må ikke øge arbejdsbyrden med mere end 10 %)" },
+    { "typer": ["M2_langsom_glemsel_gætter", "M6_genkender_sjusk"], "mål": "nogensinde_mestret", "hypotese": "P1 <= R2 + 0,02 (bedre udvælgelse må ikke give mere fejlagtig mestring)" },
+    { "typer": ["M1_lærer_i_spring", "M3_kompetent_lange_pauser", "M4_eksamensnervøs", "M5_hjælp_halvdelen"], "mål": "falsk_negativ_andel_af_sande_sessioner", "hypotese": "P1 <= R2 (bedre udvælgelse må ikke undervurdere kompetente mere)" }
+  ]
+}

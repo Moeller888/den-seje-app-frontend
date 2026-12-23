@@ -361,3 +361,18 @@ test("25: AURA-04 red-team — testfiler, signaler, stier og CODEOWNERS-union", 
   const branch = [{ pattern: "/js/", owners: [], re: patternToRegExp("/js/") }];
   assert.equal(classifyPath("js/x.js", [base, branch]).level, 2);
 });
+
+test("26: D-399 — manifestvagten, dens kommandolinje, konfiguration, register og workflow er niveau 3; resten af mestringssuiten er ejet (2)", () => {
+  for (const p of ["tools/mastery-fold/manifest-vagt.mjs", "tools/mastery-fold/manifest-vagt-cli.mjs",
+    "tests/mastery-ci/manifest-vagt-konfig.json", "tests/mastery-ci/godkendelser.json",
+    ".github/workflows/mastery-vagt.yml", ".github/workflows/mastery.yml"]) {
+    assert.equal(classifyPath(p, rules).level, 3, p);
+    assert.equal(lvl([f(p, ["{}"])], 1), 3, `${p}: et lavere skøn sænker ikke niveauet`);
+  }
+  // Et registerforslag alene (kun registret i diffen) er også niveau 3: kun ejeren kan gøre en godkendelse gyldig.
+  assert.equal(lvl([f("tests/mastery-ci/godkendelser.json", ['  { "id": "G-1" }'])]), 3);
+  // Nabofiler med lignende navne er ikke niveau 3 af den grund (ingen præfiksfejl), men stadig ejet af CODEOWNERS.
+  for (const p of ["tools/mastery-fold/manifest-vagt.mjs.bak", "tests/mastery-ci/godkendelser.json.ny", "tools/mastery-fold/fold-0.5.0.mjs"]) {
+    assert.equal(classifyPath(p, rules).level, 2, p);
+  }
+});

@@ -1,0 +1,5 @@
+{
+ "beskrivelse": "Ejerens godkendelsesregister for beskyttede ændringer i mestringssuiten, skema 2 (D-399). Gælder kun, som det står i den betroede basis (main). Hver post binder et PR-nummer, basisens fingeraftryk (hele den beskyttede mængde uden registret) og præcis ændringsmængden sti → {før, efter} (SHA-256 eller null). Poster tilføjes kun, i en særskilt PR, der ikke ændrer andet; ingen post må godkende registret selv eller sin egen register-PR. Registret er risikoniveau 3: posten bliver først gyldig, når ejeren selv har merget register-PR'en. Poster fjernes eller ændres aldrig.",
+ "skema": "godkendelser-2",
+ "godkendelser": []
+}

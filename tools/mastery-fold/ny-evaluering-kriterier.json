@@ -1,0 +1,20 @@
+{
+  "status": "FASTLÅST FØR KØRSEL (FASE 0.5, 2026-12-14). Må ikke ændres efter kørslen; en ændring kræver en ny evaluering med nye typer.",
+  "motor": "mastery-fold-0.2.0",
+  "plan": "eval-runner.mjs ny_evaluering: typer N1-N10 (sim-model.mjs), alle 9 konfigurationer, rute R2_tjek_først, 600 elever pr. celle, 10 sessioner (N7 16, N10 40), seeds 9.000.000 + 100.000 × typenr. + i",
+  "regel": "Et kriterium er opfyldt, hvis punktestimatet overholder grænsen. Krydser 95 %-intervallet grænsen, markeres resultatet 'usikkert'.",
+  "forbehold": "Typerne er skrevet af samme person, der byggede motoren, men ikke tilpasset resultater. Nye seeds og nye typer er ikke pædagogisk validering.",
+  "kriterier": [
+    { "type": "N1_strategisk_gætter", "mål": "nogensinde_mestret", "grænse": "<= 0.02" },
+    { "type": "N2_middel_glemsel", "mål": "mestret_ved_slut", "grænse": "<= 0.30" },
+    { "type": "N3_kun_ét_delmål", "mål": "nogensinde_mestret", "grænse": "<= 0.01" },
+    { "type": "N4_nervøs_start", "mål": "nogensinde_mestret", "grænse": ">= 0.80" },
+    { "type": "N5_sjældne_sessioner", "mål": "nogensinde_mestret", "grænse": ">= 0.85" },
+    { "type": "N6_genlært_via_beslægtet_mål", "mål": "nogensinde_mestret", "grænse": "<= 0.30", "note": "Forventes at fejle: genopfriskningen er usynlig for motoren (evidensgab, DEL 5)." },
+    { "type": "N7_plateau_så_fremgang", "mål": "for_tidlig_mestring", "grænse": "<= 0.10" },
+    { "type": "N7_plateau_så_fremgang", "mål": "mestret_ved_slut", "grænse": ">= 0.80" },
+    { "type": "N8_stilladsering_i_øvelse", "mål": "nogensinde_mestret", "grænse": ">= 0.85" },
+    { "type": "N9_fejlvurderet_metadata", "mål": "nogensinde_mestret", "grænse": "<= 0.10", "note": "Forventes at fejle: motoren stoler på opgavens gætteloft (metadatarisiko)." },
+    { "type": "N10_gætter_lang_horisont", "mål": "nogensinde_mestret", "grænse": "<= 0.02" }
+  ]
+}

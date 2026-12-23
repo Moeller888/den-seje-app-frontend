@@ -1,0 +1,34 @@
+{
+  "formål": "FASE 0.8 DEL 8: ét afgrænset forsøg med et BETINGET ekstra tjek i P1. Fastlagt FØR kørslen. Kun syntetisk. Ingen parameteroptimering efter forsøget.",
+  "hypotese": "Et ekstra fagligt tjek har værdi ved utilstrækkelig eller modstridende evidens, men er unødvendigt ved et allerede stærkt evidensgrundlag.",
+  "grundlag": "sim-model 0.6.1 (adskilt fra den fastlåste 0.6.0-evaluering), motor mastery-fold-0.3.0, konfiguration E_to_stærke_forsinkede, 14 sessioner, 150 elever pr. type og variant, frø 8000000 + 1000 * typenummer + i (samme frø for alle varianter).",
+  "observerbare_oplysninger": "Udvælgeren bruger kun motorens output (tilstand, sikkerhed, forfaldent tjek), sessionens egne hændelser og målets tidligere tjek med delmål og udfald (sim-model 0.6.1 view.historik). Aldrig simulationens skjulte sandhed eller 'known'.",
+  "betingelser": {
+    "B1_modstrid": "målets historik indeholder mindst ét fejlet selvstændigt tjek eller repetition",
+    "B2_usikker": "motorens sikkerhed er 'ingen' eller 'lav'",
+    "B3_lav_variation": "færre end 3 beståede selvstændige tjek i målets historik"
+  },
+  "varianter": {
+    "R2": "reference for arbejdsbelastning",
+    "P1": "eksisterende P1 (evidens-udvaelger-0.1, uændret)",
+    "X1": "obligatorisk ekstra tjek i samme session (fra FASE 0.7)",
+    "X3": "betinget ekstra tjek i SAMME session: kun hvis B1 eller B2 eller B3 gælder, der hvor P1 ellers stopper i klaret_i_dag/formodet_kendt, og ikke lige efter en fejl",
+    "X4": "betinget tjek i en SENERE session: når målet er mestret, der ikke er forfaldent tjek, og B1 gælder samt færre end 3 beståede tjek efter seneste fejl, tages ét selvstændigt tjek ved sessionens start"
+  },
+  "typer": {
+    "falsk_sandhed": ["D5_halvt_lært", "D10_ustabil", "M6_genkender_sjusk", "M2_langsom_glemsel_gætter"],
+    "kompetente": ["M3_kompetent_lange_pauser", "M4_eksamensnervøs"],
+    "langsom_fremgang": ["D8_langsom_fremgang"],
+    "pludselig_fremgang": ["M1_lærer_i_spring"]
+  },
+  "succeskriterier": {
+    "K1_falsk_mestring": "Puljet andel nogensinde falsk mestret (falsk_sandhed) er mindst 3 procentpoint ELLER mindst 20 % relativt lavere end P1.",
+    "K2_arbejdsbelastning": "For hver kompetent type: svar <= 1,10 x R2; samlet for kompetente: svar <= 1,10 x P1.",
+    "K3_kompetente": "FN-andel for hver kompetent type højst 2 procentpoint over P1.",
+    "K4_langsom_fremgang": "D8: FN-andel højst 3 procentpoint over P1, og gennemsnitlig session for første mestring højst 1,0 session senere end P1.",
+    "K5_pludselig_fremgang": "M1: mestret ved slut højst 3 procentpoint under P1.",
+    "afgørelse": "En variant er en kandidat til videre prototypearbejde, hvis K1-K5 alle er opfyldt. Ingen standardændring under nogen udfald. Ingen yderligere parameterjustering efter kørslen uden nyt mandat."
+  },
+  "rapporteres": ["falsk mestring (nogensinde, ved slut)", "undervurdering (FN)", "arbejdsbelastning", "tid til mestring", "antal ekstra tjek", "hvilke betingelser udløste dem", "andel fejlede ekstra tjek", "eksamensnervøse (M4)", "langsom fremgang (D8)"],
+  "forbehold": "I simulationsmodellen er elevens latente tilstand ofte konstant inden for en session; flere tjek i samme session er derfor ikke nødvendigvis uafhængig evidens. X4 adskiller effekten af et senere tjek."
+}
