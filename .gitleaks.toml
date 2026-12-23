@@ -1,0 +1,31 @@
+# Gitleaks configuration for Lærlig (SEC-KEY-01). Used only through tools/security/secret-scan.mjs,
+# which runs the checksum-pinned Gitleaks 8.30.1 and always redacts what it finds.
+#
+# The default Gitleaks rules stay on in full. The rules below ADD the Supabase key shapes this project
+# actually uses, so a new-format key is named for what it is.
+#
+# There is deliberately NO [allowlist] here: no path, file type, commit or value is excepted. The
+# repository's old, already-revoked keys are handled outside the repository (tools/security/README.md),
+# because CI and the pre-push hook only scan the commits a change adds. Inline `gitleaks:allow` comments
+# are IGNORED (secret-scan.mjs always passes --ignore-gitleaks-allow): a change cannot hide its own leak.
+# A proven false positive is the owner's decision, recorded outside the repository.
+#
+# This file is read from the SCANNER's checkout (main, or the PR's base commit), never from the change
+# under review, so editing it in a PR does not weaken the scan of that PR (tools/security/README.md).
+
+title = "Laerlig gitleaks config"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret API key (new format)"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{20,}'''
+keywords = ["sb_secret_"]
+
+[[rules]]
+id = "supabase-personal-access-token"
+description = "Supabase personal access token"
+regex = '''\bsbp_[a-f0-9]{40}\b'''
+keywords = ["sbp_"]

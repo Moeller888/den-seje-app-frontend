@@ -24,6 +24,9 @@ tools/avatar/build/
 # Vendored WebP encoder (libwebp cwebp.exe, gate 4) — binary, re-fetch via tools/avatar/fetch-cwebp; never commit
 tools/avatar/vendor/
 
+# Vendored Gitleaks secret scanner (SEC-KEY-01) — binary, re-fetch via tools/security/fetch-gitleaks.mjs; never commit
+tools/security/vendor/
+
 # Local-only artifacts — never commit (workspace hygiene)
 # backups/: local prod snapshot(s); tools/164b-prototype/: obsolete prototype/scratch
 backups/
