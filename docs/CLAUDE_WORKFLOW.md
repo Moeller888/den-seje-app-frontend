@@ -58,8 +58,14 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   `.claude/settings.json` permission model, and only on green.
 - **Fast smoke (daily dev, ~10s):** `npx playwright test tests/example.spec.ts --project=chromium`
   — verifies the core flow (login → Hub → "Spil" → question → answer).
-- **Full suite (before push/release, ~55s):** `npx playwright test` — all specs on Chromium,
-  Firefox, WebKit (1 worker, no parallelism), against the **live** production URL.
+- **Production-facing suite:** `npx playwright test` — all specs on Chromium, Firefox, WebKit
+  (1 worker, no parallelism), against the **live** production URL. Runs only under the existing
+  mandate (manual dispatch in `e2e-prod`, D-261); it is NOT part of the local or the offline gate (§3e/§3f).
+  Until rule 38 enters into force (§3h), the previous requirements apply unchanged: commit only if all
+  tests pass (the full unit suite and the full offline list on Chromium, Firefox and WebKit), no commits
+  with known failures, and the full suite green before push; its production-facing part still requires
+  the D-261 mandate. A requirement that cannot be met needs a transition permission named by the owner
+  in §3h. `offline-e2e` does not exist yet.
 - **Every `playwright.config.ts` run resets live test accounts — even for a single offline spec.**
   `tests/global-setup.ts` runs first and deletes `question_instances` and rewrites the profile of
   the E2E slot's accounts (slot 0 unless `E2E_SLOT` is set). Slot 0 is the account set every
@@ -97,6 +103,71 @@ Tests are the **gatekeeper** and **ground truth** (CLAUDE.md rules 1, 34, 41–4
   CSS transitions with `prefers-reduced-motion`; for reduced-motion use `page.emulateMedia`, not
   `test.use` (agent memory `project_repo_sync_model`).
 - **No deploy without green tests.**
+
+### 3e. Local gate — before commit and push (CLAUDE.md rule 38)
+
+All of these must be green; commit and push are conditional on their exit codes:
+
+1. Unit tests for the changed files and every unit test that imports or reads them.
+2. Avatar assets or tooling changed → the three BINARY_DEPENDENT files (`tests/unit-ci-exclusions.mjs`);
+   CI cannot run them.
+3. Tests, CI, ownership or agent tooling changed → the git-dependent guard tests (`codeowners`,
+   `agent-risk-level`, `ci-timing-metrics`), run in a git checkout.
+4. The affected offline specs on Chromium, Firefox and WebKit. **Local WebKit is mandatory** for keyboard and
+   focus specs: local WebKit (TabsToLinks=false) and Linux CI (true) differ (#797).
+5. Safety checks:
+   - `claim.mjs check`, `verify`, `push-check` (and `after-push`).
+   - `tools/agents/risk-level.mjs`, with the level stated in the PR.
+   - The diff contains no secrets or pupil data.
+   - `git add -- <paths>` only, never the tracked `node_modules`.
+   - The push side-effect check (§3g).
+6. A local run that lacks a dependency is recorded as an **environment block**, never as a pass.
+7. Heavy local runs (full offline E2E, real PostgreSQL) follow the resource rules for automation
+   (CLAUDE.md rule 52 and §3b, proposed in PR #761 — binding only once #761 is merged): check free RAM and CPU first, pause instead of
+   forcing, one heavy part at a time, and resume from a recorded checkpoint.
+
+### 3f. CI gate — before merge
+
+Required in the main ruleset, no bypass: `unit`, `isolated-e2e (run 1)` and `offline-e2e`.
+
+`offline-e2e` (proposal; job and ruleset entry need the owner's separate GO; Automatik drafts, the owner owns
+the definitions via CODEOWNERS and makes every ruleset change):
+- It runs the whole inventory in `tests/offline-specs.mjs`, read at run time; there is no hard-coded count.
+- It runs Chromium, Firefox and WebKit.
+- It is red on zero tests, on a missing listed spec, on an aborted run, on a missing report and on any unexpected skip.
+- It uses no secrets and no production URL. It is its own job with its own time budget, not part of the unit shards.
+- Its inventory and control code (`tests/offline-specs.mjs`, `playwright.offline.config.ts`, its workflow file,
+  `tests/isolated/require-complete-run.mjs` and the classification check) are owner-reviewed via CODEOWNERS.
+- It runs on `pull_request`, never on `pull_request_target` with a head checkout.
+- A PR that shrinks the inventory is a risk change.
+
+Missing, aborted or unexpectedly skipped tests never count as green. CI is necessary but **not sufficient**:
+the owner's approval by risk level, the merge window and, once it exists, the merge controller's independent
+verification still apply.
+
+### 3g. Push side effects — before every push
+
+A push must not trigger an unauthorised production action. Check from the branch's own commit:
+- Which workflows have a `push` trigger for the branch (today: only `main`/`master`, and `d110/**` for
+  isolated-e2e).
+- That the branch contains `tools/cloudflare-deploy.mjs`. Workers Builds runs it for every branch, and for any
+  branch but main it only runs `wrangler deploy --dry-run`.
+- That the branch changes nothing under `.github/`, `tools/cloudflare-*`, `worker/` or `wrangler*` without a
+  separate GO.
+
+### 3h. Entry into force and transition permissions
+
+§3e–§3g and the new CLAUDE.md rule 38 apply only once `offline-e2e` is a required check in the main ruleset
+and the owner has confirmed that it runs the whole offline inventory on all three browsers and fails on missing,
+aborted and unexpectedly skipped tests. Until then, the previous rule 38 applies (commit only when all tests pass).
+The only exceptions are the transition permissions the owner has named:
+
+| Name | Applies to | Approved |
+|---|---|---|
+| E | `feat/a11y-boelge1-t56-t13-t34` (PR #799) | owner, 2026-12-14 |
+| F | `docs/testport-regel38` (this rule change) only | owner, conditionally, 2026-12-14 |
+
+Entry into force: _not yet_ (owner confirmation of `offline-e2e` pending).
 
 ## 4. Rollback policy
 

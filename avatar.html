@@ -810,7 +810,7 @@ import {
   ALL_SLOTS, SLOT_Z, SLOT_LABELS, SLOT_EMOJIS, baseLayersFor,
   RARITY_COLORS, RARITY_LABELS, RARITY_ICONS, RARITY_ORDER, isAvatarV2, isAvatarR2ActiveFor, r2ExpressionOverlayAllowedFor, blinkConfigFor,
   HAIR_COLORS, HAIR_COLOR_TOKENS, hairColorFor, ITEM_CATEGORIES, itemCategoryForSlot,
-  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, applyNorthstarBackArtUrlOptIn, isNorthstarBackArtOn, northstarItemIconFor,
+  NORTHSTAR_ONLY_ITEMS, isNorthstarOnlyItem, usesNorthstarFigure, applyNorthstarBackArtUrlOptIn, isNorthstarBackArtOn, northstarItemIconFor, applyNorthstarFaceArtUrlOptIn,
 } from "./js/avatar-layers.js";
 import { mountItemCategoryMenu, itemCategoryFromHash, itemCategoryHash } from "./js/item-category-menu.js";
 import { mountC2Avatar, c2CosmeticLayers, markAvatarRendered } from "./js/avatar-render-c2.js";
@@ -819,6 +819,7 @@ import { PresenceEngine }   from "./js/avatar-presence-engine.js";
 import { BlinkEngine }      from "./js/avatar-blink-engine.js";
 // D-390: ?northstarryg=1 / =0 — this browser's opt-in to the new back drawings while they are off by default (before the first render)
 applyNorthstarBackArtUrlOptIn(location.search);
+applyNorthstarFaceArtUrlOptIn(location.search);   // D-397: ?northstaransigt=1
 
 // ── Auth ──────────────────────────────────────────────────────────────────────
 

@@ -11,6 +11,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Rangliste – DEN SEJE APP</title>
   <link rel="stylesheet" href="css/theme.css">
+  <link rel="stylesheet" href="css/social-profiles.css">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -561,6 +562,11 @@
   import { supabase }             from "./supabaseClient.js";
   import { loadTheme }            from "./js/themeManager.js";
   import { calculateLevelFromXP } from "./js/progression.js";
+  // Social Profiles (D-392): avatars + clickable profiles on "Min klasse"; off unless ENABLE_SOCIAL_PROFILES.
+  import { isSocialProfilesEnabled } from "./js/social-profiles/config.js";
+  import { loadSocialCards, socialNameHtml, wireSocialLeaderboard } from "./js/social-profiles/leaderboard.js";
+
+  const rpc = (fn, args) => supabase.rpc(fn, args);
 
   // ── Auth ─────────────────────────────────────────────────────────────────
 
@@ -724,7 +730,7 @@
 
   // ── Podium (top 3) ────────────────────────────────────────────────────────
 
-  function renderPodium(entries, isClassMode) {
+  function renderPodium(entries, isClassMode, socialCards) {
     const podiumEl = document.getElementById("podium");
     const top = entries.filter(e => Number(e.player_rank) <= 3).slice(0, 3);
 
@@ -756,7 +762,7 @@
         `<div class="podium-card${isCurrent ? " is-current" : ""}"` +
             ` aria-label="Plads ${i + 1}: ${escapeHtml(entry.display_name ?? "")}">` +
           `<div class="podium-medal" aria-hidden="true">${MEDALS[i] ?? "🏅"}</div>` +
-          `<div class="podium-name">${escapeHtml(entry.display_name ?? "—")}${youBadge}</div>` +
+          `<div class="podium-name">${socialNameHtml(entry, socialCards, escapeHtml, escapeHtml(entry.display_name ?? "—") + youBadge, { size: "podium" })}</div>` +
           buildTitleChip(entry.title_name, entry.title_rarity) +
           spotlightHtml +
           `<div class="podium-score" aria-label="Prestige ${entry.prestige_score ?? 0}">${entry.prestige_score ?? 0}</div>` +
@@ -771,7 +777,7 @@
 
   // ── Rank list (positions 4+) ──────────────────────────────────────────────
 
-  function renderRankList(entries, isClassMode) {
+  function renderRankList(entries, isClassMode, socialCards) {
     const listEntries = entries.filter(
       e => Number(e.player_rank) > 3 && Number(e.player_rank) <= 50
     );
@@ -804,7 +810,7 @@
       row.innerHTML =
         `<div class="rank-num" aria-hidden="true">${rank}</div>` +
         `<div class="rank-info">` +
-          `<div class="rank-name">${escapeHtml(entry.display_name ?? "—")}${youBadge}</div>` +
+          `<div class="rank-name">${socialNameHtml(entry, socialCards, escapeHtml, escapeHtml(entry.display_name ?? "—") + youBadge)}</div>` +
           `<div class="rank-meta">` +
             `<span class="tier-chip ${tier.cls}">${escapeHtml(tier.label)}</span>` +
             buildTitleChip(entry.title_name, entry.title_rarity) +
@@ -822,7 +828,7 @@
 
   // ── My placement (rank > 50) ──────────────────────────────────────────────
 
-  function renderMyPlacement(entries, isClassMode) {
+  function renderMyPlacement(entries, isClassMode, socialCards) {
     const myEntry   = entries.find(e => !!e.is_current_user && Number(e.player_rank) > 50);
     const sectionEl = document.getElementById("myPlacementSection");
 
@@ -840,7 +846,7 @@
       `<div class="rank-row my-placement-card" role="listitem" aria-label="Din placering: #${rank}">` +
         `<div class="rank-num" aria-hidden="true">${rank}</div>` +
         `<div class="rank-info">` +
-          `<div class="rank-name">${escapeHtml(myEntry.display_name ?? "—")} <span class="you-badge">dig</span></div>` +
+          `<div class="rank-name">${socialNameHtml(myEntry, socialCards, escapeHtml, escapeHtml(myEntry.display_name ?? "—") + ` <span class="you-badge">dig</span>`)}</div>` +
           `<div class="rank-meta">` +
             `<span class="tier-chip ${tier.cls}">${escapeHtml(tier.label)}</span>` +
             buildTitleChip(myEntry.title_name, myEntry.title_rarity) +
@@ -890,12 +896,16 @@
     let leaderboardData = null;
     let weeklyData      = null;
     let loadError       = null;
+    let socialCards     = null;
 
     if (isClassMode) {
-      const [lbResult, wkResult] = await Promise.all([
+      const [lbResult, wkResult, cards] = await Promise.all([
         supabase.rpc("get_classroom_leaderboard"),
         supabase.rpc("get_weekly_activity"),
+        // null unless the flag is on and the call succeeds → the plain leaderboard below.
+        loadSocialCards(rpc, { enabled: isSocialProfilesEnabled(), classMode: true }),
       ]);
+      socialCards = cards;
 
       if (lbResult.error) {
         // "no_classroom" means the student has no teacher — show empty state.
@@ -936,11 +946,12 @@
     if (isClassMode && weeklyData) renderWeeklyActivity(weeklyData);
     else document.getElementById("weeklySection").hidden = true;
 
-    renderPodium(entries, isClassMode);
-    renderRankList(entries, isClassMode);
-    renderMyPlacement(entries, isClassMode);
+    renderPodium(entries, isClassMode, socialCards);
+    renderRankList(entries, isClassMode, socialCards);
+    renderMyPlacement(entries, isClassMode, socialCards);
 
     mainEl.hidden = false;
+    wireSocialLeaderboard(mainEl, socialCards, rpc);
   }
 
   loadAndRender().catch(err => {

@@ -58,6 +58,9 @@
 /tools/cloudflare-serve-check.mjs           @Moeller888
 /tools/production-smoke.mjs                 @Moeller888
 /tools/publish-docs.mjs                     @Moeller888
+/tools/security/                            @Moeller888
+/.gitleaks.toml                             @Moeller888
+/.githooks/                                 @Moeller888
 /production/                                @Moeller888
 
 # --- Hosting: Cloudflare Worker og konfiguration ---

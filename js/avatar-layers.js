@@ -837,7 +837,10 @@ export const NORTHSTAR_OUTFIT_KEY = "avatar_northstar_outfit";
 export const NORTHSTAR_BASE_PATH = "/assets/avatar-northstar";
 export const NORTHSTAR_CANVAS = Object.freeze({ width: 1024, height: 1536 });
 // The surfaces that show the figure; every other caller (shop previews, tests) keeps today's path.
-export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar"]);
+// "collection" is the hero card at the top of Samling (collection.html).
+// "social" (D-392): another pupil's avatar on the leaderboard / social profile, drawn from the server's
+// allowlisted descriptor (js/social-profiles/), so classmates see the same figure the pupil sees.
+export const NORTHSTAR_SURFACES = Object.freeze(["quiz", "hub", "avatar", "collection", "social"]);
 // aura and back paint behind the figure; every other equipped slot makes the WHOLE avatar keep
 // today's path (no silent item loss, as D-082).
 export const NORTHSTAR_SUPPORTED_COSMETIC_SLOTS = Object.freeze(["aura", "back"]);
@@ -972,10 +975,79 @@ export const NORTHSTAR_ITEM_ICON_CROP = Object.freeze({
 // The icon for a shop item id on the new figure: the approved layer and its placement in a SQUARE box, as percentages of the box
 // (so one rule fits the 88 px Avatar card and the Butik card on small and large screens). Null for any other id.
 export function northstarItemIconFor(id) {
+  const pct = (v) => +(v * 100).toFixed(4) + "%";
+  const face = isNorthstarFaceArtOn() ? northstarFaceArtFor(id) : null;   // D-397: the face items, from their approved front layer
+  if (face) { const c = face.icon; return Object.freeze({ id, src: face.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) }); }
   const art = northstarItemArtFor(id);
   if (!art || !Object.prototype.hasOwnProperty.call(NORTHSTAR_ITEM_ICON_CROP, id)) return null;
-  const c = NORTHSTAR_ITEM_ICON_CROP[id], pct = (v) => +(v * 100).toFixed(4) + "%";
+  const c = NORTHSTAR_ITEM_ICON_CROP[id];
   return Object.freeze({ id, src: art.layer, width: pct(1024 / c.side), left: pct(0.5 - c.x / c.side), top: pct(0.5 - c.y / c.side) });
+}
+// D-397: group 1 "Ansigt" — new drawings of Runde Briller, Heltemaske, Ninja-maske and Pandamaske A (the pupil's own eyes) for the new
+// figure (Northstar), approved by the owner 2026-12-13 exactly as shown on the private assessment page (revision 3), byte for byte, bound by
+// sha256 in tools/avatar/fixtures/northstar-face-art-d397/approval-face-art-v1.json. Each is a FRONT layer over the head, drawn INTO the
+// composed figure after the head: the item, then the hairstyle's own fringe (assets/avatar-northstar-face/hairfront/, cut from the
+// published head files, which stay unchanged) drawn only where the item is (source-atop), so the hair in front of the face stays in front
+// and nothing outside the item changes. Temple side hair that the bare-forehead head also has lies behind the item. Several items: face
+// (a mask) first, then eyes (the glasses), each with the fringe on top. Nothing in the database changes: the item ids, prices,
+// ownership and equipped choices stay as they are, and shop_items.image_url still names the old SVG, so today's figure (C2/R2) keeps
+// drawing the old pictures unchanged; only the Northstar path swaps the picture, matched on that old image_url. Icons in Avatar, Butik
+// and Samling are crops of the same approved layer (northstarItemIconFor). ON for every pupil since the D-397 opening PR
+// (NORTHSTAR_FACE_ART = true; merged off in f038ffe9): every owner on the new figure gets the new drawing without buying again. The
+// browser opt-in (localStorage avatar_northstar_face_art = "1", or ?northstaransigt=1; =0 removes it) is kept but has no effect while the
+// flag is on. On: if a face layer or its fringe fails to load,
+// only the face items are left out of this render (the figure, clothes and hairstyle stay; ownership and equipment are untouched;
+// logged; data-northstar-left-out), and the next render tries again. A hairstyle without a fringe file (only the top knot, which has a
+// bare forehead) draws the item alone; an unknown head (hair choice off) keeps today's behaviour. Rollback: false (a pupil on the new
+// figure wearing one of the four then takes today's path again; no data to change).
+export const NORTHSTAR_FACE_ART = true;
+export const NORTHSTAR_FACE_ART_OPT_IN_KEY = "avatar_northstar_face_art";
+export const NORTHSTAR_FACE_ART_BASE_PATH = "/assets/avatar-northstar-face";
+// The draw order of the face slots on the figure: a mask under the glasses.
+export const NORTHSTAR_FACE_SLOTS = Object.freeze(["face", "eyes"]);
+const _NFA = (id, slot, legacy, icon) => Object.freeze({ id, slot, legacy, layer: NORTHSTAR_FACE_ART_BASE_PATH + "/" + id + "-front-v1.png", icon: Object.freeze(icon) });
+// icon: a square around the drawing (centre x/y and side in the 1024×1536 frame; the measured bounding box plus 8 % air, as D-390)
+export const NORTHSTAR_FACE_ITEM_ART = Object.freeze({
+  "glasses-round": _NFA("glasses-round", "eyes", "/assets/avatar/glasses/glasses-round-basic-v1.svg", { x: 509, y: 317, side: 270 }),
+  "hero-mask":     _NFA("hero-mask", "face", "/assets/avatar/mask/hero-mask.svg", { x: 511, y: 307, side: 310 }),
+  "ninja-mask":    _NFA("ninja-mask", "face", "/assets/avatar/mask/ninja-mask.svg", { x: 546, y: 394, side: 339 }),
+  "panda-mask":    _NFA("panda-mask", "face", "/assets/avatar/mask/panda-mask.svg", { x: 512, y: 330, side: 303 }),
+});
+// The hairstyles whose head has no fringe over the forehead (the top knot): the item is drawn without a fringe layer.
+export const NORTHSTAR_HAIRS_WITHOUT_FRINGE = Object.freeze(["nh5b-grey", "nh5b-brown"]);
+// The new face drawings: the flag, or this browser's explicit opt-in. Never throws.
+export function isNorthstarFaceArtOn() {
+  if (NORTHSTAR_FACE_ART) return true;
+  try { return typeof localStorage !== "undefined" && localStorage.getItem(NORTHSTAR_FACE_ART_OPT_IN_KEY) === "1"; } catch (_e) { return false; }
+}
+// ?northstaransigt=1 stores this browser's opt-in, =0 removes it; anything else leaves it. Never throws.
+export function applyNorthstarFaceArtUrlOptIn(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || "").get("northstaransigt"); } catch (_e) { v = null; }
+  try {
+    if (typeof localStorage === "undefined") return v;
+    if (v === "1") localStorage.setItem(NORTHSTAR_FACE_ART_OPT_IN_KEY, "1");
+    else if (v === "0") localStorage.removeItem(NORTHSTAR_FACE_ART_OPT_IN_KEY);
+  } catch (_e) { /* storage blocked: no opt-in */ }
+  return v;
+}
+// The face entry for a shop item id, or null.
+export function northstarFaceArtFor(id) {
+  return typeof id === "string" && Object.prototype.hasOwnProperty.call(NORTHSTAR_FACE_ITEM_ART, id) ? NORTHSTAR_FACE_ITEM_ART[id] : null;
+}
+// The face entry whose old picture is this layer src (with or without an origin), or null.
+export function northstarFaceArtForSrc(src) {
+  if (typeof src !== "string" || src.length === 0) return null;
+  let p = src;
+  try { p = new URL(src, "http://x").pathname; } catch (_e) { p = src; }
+  for (const id of Object.keys(NORTHSTAR_FACE_ITEM_ART)) if (NORTHSTAR_FACE_ITEM_ART[id].legacy === p) return NORTHSTAR_FACE_ITEM_ART[id];
+  return null;
+}
+// The fringe layer of a hairstyle: its file; "" for a hairstyle with a bare forehead; null for anything else (no approved fringe).
+export function northstarHairFrontSrc(hair) {
+  if (typeof hair !== "string") return null;
+  if (NORTHSTAR_HAIRS_WITHOUT_FRINGE.indexOf(hair) !== -1) return "";
+  return _nsIsHair(hair) ? NORTHSTAR_FACE_ART_BASE_PATH + "/hairfront/head-" + hair + "-v1.png" : null;
 }
 // The figure's own layers (C's body with an empty torso, forearms and hands, the head).
 export const NORTHSTAR_FIGURE = Object.freeze({ body: "figure-body-v1.webp", arms: "figure-arms-v1.webp", head: "figure-head-v1.webp" });
@@ -1066,6 +1138,15 @@ export const NORTHSTAR_AB1_BOOT_COMBOS = Object.freeze([
 ]);
 // The opt-in's shoe choice: the 4 SV1-V5 shoes and the 2 AB-1 boots, each checked against its own approved list.
 export const NORTHSTAR_SHOE_CHOICES = Object.freeze({ ...NORTHSTAR_SV1_SHOES, ...NORTHSTAR_AB1_BOOTS });
+// The approved-combination lists are frozen arrays of strings, so whether a combination is on one is asked of a Set built once per list:
+// the same answer as list.indexOf(combo) !== -1, without scanning up to 1441 strings for every combination the wardrobe tries (D-359's
+// northstarApprovedOutfits asks this tens of thousands of times when a page opens).
+const _nsCombos = new WeakMap();
+function _nsApprovedCombo(list, combo) {
+  let set = _nsCombos.get(list);
+  if (!set) { set = new Set(list); _nsCombos.set(list, set); }
+  return set.has(combo);
+}
 function _nsShoeList(shoe) {
   if (typeof shoe !== "string") return null;
   if (Object.prototype.hasOwnProperty.call(NORTHSTAR_SV1_SHOES, shoe)) return NORTHSTAR_SV1_SHOE_COMBOS;
@@ -1301,7 +1382,7 @@ function _nsWithShoe(key, tee, pants, shoe) {
 function _nsSweaterFits(o, sweater) {
   const list = _nsTopList(sweater);
   if (!o || !list) return false;
-  return list.indexOf(NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes) !== -1;
+  return _nsApprovedCombo(list, NORTHSTAR_SELECTABLE_TOPS[sweater].item + "+" + o.bottom + "+" + o.shoes);
 }
 // D-337: the sweater stored in this browser — one of the 6 approved IDs or (D-348) the 6 approved tank top IDs or (D-355) one of the 33,
 // or null.
@@ -1333,7 +1414,7 @@ export function northstarShoeAllowed(key, tee, pants, shoe) {
   const list = _nsShoeList(shoe);
   if (!list) return false;
   const o = _nsWithPants(key, tee, pants);
-  return !!o && list.indexOf(o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item) !== -1;
+  return !!o && _nsApprovedCombo(list, o.top + "+" + o.bottom + "+" + NORTHSTAR_SHOE_CHOICES[shoe].item);
 }
 const _nsSrc = (file) => NORTHSTAR_BASE_PATH + "/" + file;
 // The ordered canvas plan for one K outfit, or null when it is not a complete, ready outfit (top AND
@@ -1383,12 +1464,15 @@ export function northstarCompose(plan, pixelsOf, n) {
   for (const step of plan) {
     if (step.op !== "draw") continue;
     const L = pixelsOf(step.src), M = step.cut ? pixelsOf(step.cut) : null, mark = step.figure ? 1 : 2;
+    // D-397: atop = a layer drawn over this one only where this one is (canvas source-atop): the hairstyle's fringe over a face item
+    const T = step.atop ? pixelsOf(step.atop) : null;
     for (let i = 0; i < n; i++) {
       const j = i * 4; let a8 = L[j + 3];
       if (M && M[j + 3]) a8 = 0;
       if (!a8) continue;
       const a = a8 / 255;
-      for (let c = 0; c < 3; c++) acc[j + c] = L[j + c] * a + acc[j + c] * (1 - a);
+      if (T && T[j + 3]) { const t = T[j + 3] / 255; for (let c = 0; c < 3; c++) acc[j + c] = (T[j + c] * t + L[j + c] * (1 - t)) * a + acc[j + c] * (1 - a); }
+      else for (let c = 0; c < 3; c++) acc[j + c] = L[j + c] * a + acc[j + c] * (1 - a);
       acc[j + 3] = a + acc[j + 3] * (1 - a);
       if (a8 >= 128) top[i] = mark;
     }
@@ -1662,6 +1746,46 @@ function _nsCosmetic(c) {
   if (art) out.art = art;
   return out;
 }
+// D-397: an equipped face item the figure can draw now — { art, fringe } — or null (then the whole avatar keeps today's path, as before):
+// the new face drawings are on, the cosmetic's old picture is one of the four, its slot matches, and the hairstyle has an approved fringe
+// layer (or a bare forehead).
+function _nsFaceItem(c, hair) {
+  if (!isNorthstarFaceArtOn() || NORTHSTAR_FACE_SLOTS.indexOf(c.slot) === -1) return null;
+  const art = northstarFaceArtForSrc(c.src), fringe = northstarHairFrontSrc(hair);
+  if (!art || art.slot !== c.slot || fringe === null) return null;
+  return { art, fringe };
+}
+// D-397: the plan with the face items drawn after the head (face before eyes), each with the fringe on top of it only (atop), and the key
+// suffix that names them. faces: [{ art, fringe }].
+function _nsWithFace(plan, faces) {
+  if (!plan || !faces.length) return { plan, key: "", ids: [] };
+  const sorted = faces.slice().sort((a, b) => NORTHSTAR_FACE_SLOTS.indexOf(a.art.slot) - NORTHSTAR_FACE_SLOTS.indexOf(b.art.slot) || (a.art.id < b.art.id ? -1 : 1));
+  const steps = sorted.map((f) => ({ op: "draw", src: f.art.layer, atop: f.fringe || null, item: f.art.id }));
+  const headAt = plan.findIndex((s) => s.op === "draw" && !s.figure && (s.src.indexOf(NORTHSTAR_HAIR_BASE_PATH + "/") === 0 || s.src === _nsSrc(NORTHSTAR_FIGURE.head)));
+  if (headAt === -1) return { plan: null, key: "", ids: [] };
+  const ids = sorted.map((f) => f.art.id);
+  return { plan: [...plan.slice(0, headAt + 1), ...steps, ...plan.slice(headAt + 1)], key: "+face:" + ids.join(","), ids };
+}
+// The cosmetics of one render split into the Northstar layers (aura/back), the face items drawn into the figure, or null when an equipped
+// item cannot be drawn on the new figure.
+function _nsSplitCosmetics(cosmetics, hair) {
+  const out = [], faces = [];
+  for (const c of Array.isArray(cosmetics) ? cosmetics : []) {
+    if (!c || !c.src || typeof c.z !== "number") continue;   // renders on no path → ignored, as on R2
+    if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) !== -1) { out.push(_nsCosmetic(c)); continue; }
+    const f = _nsFaceItem(c, hair);
+    if (!f) return null;
+    faces.push(f);
+  }
+  return { out, faces };
+}
+// The render with the face items (D-397): plan and key with them, and the plan and key without them, which the render falls back to when
+// a face file fails to load (only the face items are then left out; faceItems names them).
+function _nsRender(base, baseKey, plan, hair, split) {
+  const f = _nsWithFace(plan, split.faces);
+  if (!f.plan) return null;
+  return { ...base, key: baseKey + f.key, plan: f.plan, cosmetics: split.out, faceItems: f.ids, keyWithoutFace: baseKey, planWithoutFace: plan };
+}
 export function northstarRenderFor(surface, cosmetics) {
   if (!isNorthstarWardrobeOn()) return null;
   if (_nsAccount === undefined && _nsStorage(NORTHSTAR_OPT_IN_KEY) !== "1") return null;   // D-357: no account named → a browser's choice still needs its opt-in
@@ -1669,14 +1793,11 @@ export function northstarRenderFor(surface, cosmetics) {
   const hair = northstarHairNow(), hairKey = hair ? "+hair:" + hair : "";   // D-373: the hairstyle's head, and a figure key that names it
   const free = _nsFree();
   if (free) {
-    const plan = _nsWithHair(northstarPlanFor(free), hair), out = [];
+    const plan = _nsWithHair(northstarPlanFor(free), hair);
     if (!plan) return null;
-    for (const c of Array.isArray(cosmetics) ? cosmetics : []) {
-      if (!c || !c.src || typeof c.z !== "number") continue;
-      if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-      out.push(_nsCosmetic(c));
-    }
-    return { key: NORTHSTAR_FREE + "+" + free.top + "+" + free.bottom + "+" + free.shoes + hairKey, outfit: NORTHSTAR_FREE, tee: null, pants: null, shoe: null, sweater: null, hair, plan, cosmetics: out };
+    const split = _nsSplitCosmetics(cosmetics, hair);
+    if (!split) return null;
+    return _nsRender({ outfit: NORTHSTAR_FREE, tee: null, pants: null, shoe: null, sweater: null, hair }, NORTHSTAR_FREE + "+" + free.top + "+" + free.bottom + "+" + free.shoes + hairKey, plan, hair, split);
   }
   const outfitKey = northstarSelectedOutfit(), base = northstarOutfitFor(outfitKey, northstarSelectedTee(), northstarSelectedPants(), northstarSelectedShoe());
   const outfit = northstarOutfitFor(outfitKey, northstarSelectedTee(), northstarSelectedPants(), northstarSelectedShoe(), northstarSelectedSweater());
@@ -1688,12 +1809,7 @@ export function northstarRenderFor(surface, cosmetics) {
   const sweater = outfit.top !== base.top ? northstarSelectedSweater() : null, tee = !sweater && base.top !== NORTHSTAR_OUTFITS[outfitKey].top ? northstarSelectedTee() : null;
   const pants = base.bottom !== NORTHSTAR_OUTFITS[outfitKey].bottom ? northstarSelectedPants() : null, shoe = base.shoes !== NORTHSTAR_OUTFITS[outfitKey].shoes ? northstarSelectedShoe() : null;
   const key = outfitKey + (tee ? "+" + tee : "") + (pants ? "+" + pants : "") + (shoe ? "+" + shoe : "") + (sweater ? "+" + sweater : "") + hairKey;
-  const list = Array.isArray(cosmetics) ? cosmetics : [];
-  const out = [];
-  for (const c of list) {
-    if (!c || !c.src || typeof c.z !== "number") continue;   // renders on no path → ignored, as on R2
-    if (NORTHSTAR_SUPPORTED_COSMETIC_SLOTS.indexOf(c.slot) === -1) return null;
-    out.push(_nsCosmetic(c));
-  }
-  return { key, outfit: outfitKey, tee, pants, shoe, sweater, hair, plan, cosmetics: out };
+  const split = _nsSplitCosmetics(cosmetics, hair);
+  if (!split) return null;
+  return _nsRender({ outfit: outfitKey, tee, pants, shoe, sweater, hair }, key, plan, hair, split);
 }

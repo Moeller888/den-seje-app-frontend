@@ -296,3 +296,77 @@ for (const shell of SHELLS) {
 }
 
 function s4() { return Object.keys(CHECKS)[3]; }
+
+// ── 3b: the main-side secret gate (SEC-KEY-01) ───────────────────────────────────────────────────────
+const FAKE_GATE = join(ROOT, "tests", "unit", "fixtures", "merge-pr", "fake-gate.ps1");
+function runGate(shell, gateExit, opts = {}) {
+  const dir = mkdtempSync(join(tmpdir(), "merge-pr-gate-"));
+  try {
+    const glog = join(dir, "gate.log");
+    const r = run(shell, scenario(), { ...opts, extra: ["-SecretGateCommand", FAKE_GATE, ...(opts.extra ?? [])], envExtra: { FAKE_GATE_LOG: glog, FAKE_GATE_EXIT: String(gateExit) } });
+    const gateCalls = existsSync(glog)
+      ? readFileSync(glog, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/).filter(Boolean).map((l) => JSON.parse(l.replace(/^\uFEFF/, "")))
+      : [];
+    return { ...r, gateCalls };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+const GATE_SCRIPT = join(ROOT, "tools", "security", "secret-scan.mjs");
+
+for (const shell of SHELLS) {
+  test(`[${shell}] secret gate: runs once with main and the exact head, and a green gate lets the merge through`, () => {
+    const r = runGate(shell, 0, { merge: true });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD]]);
+    assert.equal(mergeCalls(r).length, 1);
+    assert.ok(r.out.includes("OK    hemmelighedsport (main-scanner på head)"), r.out);
+  });
+
+  test(`[${shell}] secret gate: a finding (1), an unapproved gate change (3) or a broken gate (2) stops before any merge`, () => {
+    for (const code of [1, 3, 2]) {
+      const r = runGate(shell, code, { merge: true });
+      stopsBeforeMerge(r, "AFVIG hemmelighedsport (main-scanner på head)");
+    }
+  });
+
+  test(`[${shell}] secret gate: the approval names exactly this head and is passed on as --approve-gate-change-for <head>`, () => {
+    const r = runGate(shell, 0, { extra: ["-ApproveSecurityGateChangeForHead", HEAD] });
+    assert.equal(r.status, 0, r.out);
+    assert.deepEqual(r.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD, "--approve-gate-change-for", HEAD]]);
+    const plain = runGate(shell, 0);
+    assert.deepEqual(plain.gateCalls, [[GATE_SCRIPT, "--merge-gate", "--main", MAIN, "--head", HEAD]], "no approval unless named");
+  });
+
+  test(`[${shell}] secret gate: an approval for another head, or a malformed one, is refused before any call`, () => {
+    for (const bad of [OTHER, HEAD.toUpperCase(), HEAD.slice(0, 12), "ja"]) {
+      const r = runGate(shell, 0, { merge: true, extra: ["-ApproveSecurityGateChangeForHead", bad] });
+      assert.equal(r.status, 2, r.out);
+      assert.equal(r.calls.length, 0, "no gh call");
+      assert.equal(r.gateCalls.length, 0, "the gate is not even started");
+      assert.ok(r.out.includes("ApproveSecurityGateChangeForHead skal være præcis ExpectedHead"), r.out);
+    }
+  });
+
+  test(`[${shell}] secret gate: a simulated gate outside test mode, or an unmarked gate in test mode, is refused before any call`, () => {
+    const outside = run(shell, scenario(), { testMode: null, gh: "gh", windowCommand: "node", extra: ["-SecretGateCommand", FAKE_GATE] });
+    assert.equal(outside.status, 2, outside.out);
+    assert.ok(outside.out.includes(`SecretGateCommand '${FAKE_GATE}'`), outside.out);
+    const dir = mkdtempSync(join(tmpdir(), "merge-pr-gate-unmarked-"));
+    try {
+      const unmarked = join(dir, "gate.ps1");
+      writeFileSync(unmarked, readFileSync(FAKE_GATE, "utf8").replace("# LAERLIG-SIMULERET-KLIENT", "# (ingen markør)"));
+      const r = run(shell, scenario(), { extra: ["-SecretGateCommand", unmarked] });
+      assert.equal(r.status, 2, r.out);
+      assert.equal(r.calls.length, 0, "no gh call before the arguments are valid");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test(`[${shell}] secret gate: test mode without a simulated gate says so out loud`, () => {
+    const r = run(shell, scenario());
+    assert.equal(r.status, 0, r.out);
+    assert.ok(r.out.includes("SPRUNGET  hemmelighedsport (kun testtilstand)"), r.out);
+  });
+}

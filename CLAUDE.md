@@ -16,6 +16,20 @@ CODEBASE OVERVIEW
 **Roles:** `student`, `teacher`, `super_admin` — stored in `profiles.role`, checked on every page load.
 
 ----------------------------------------
+PERMANENT PRODUCT RULE — NO PUPIL FREE-TEXT COMMUNICATION (D-391)
+----------------------------------------
+
+Never implement anything that lets a pupil communicate with other pupils or users through self-written
+free text — no chat, DMs, comments, bios, status, custom names/titles/clan names, signs, item names, and no
+indirect channel (uploads, URLs, filenames, metadata). This holds regardless of moderation, teacher approval,
+class scope, a feature flag or default-off. Exceptions: academic answers seen only by the pupil and their
+teachers, teacher ↔ pupil feedback, administratively registered names. Social interaction uses system-defined
+ids only. The authoritative rule and its exceptions: `docs/decisions/D-391.md`. Enforced in CI by
+`tests/unit/d391-text-input-registry.test.mjs` — a new text-accepting DB function, or a changed body of a registered
+one, must be (re-)reviewed and recorded there. That check covers DB functions only; review table writes, Edge
+Functions, Storage, Auth and Realtime against D-391 by hand.
+
+----------------------------------------
 DANISH TEXT (LOCALIZATION)
 ----------------------------------------
 
@@ -77,11 +91,24 @@ npx playwright test tests/example.spec.ts --project=chromium
 ```
 Kør dette under aktiv udvikling for hurtigt at verificere core flow (login → spørgsmål → svar).
 
-Fuld test-suite (før push/release, ~55 sek.):
+Produktionsrettet test-suite (`npx playwright test`, `playwright.config.ts`):
 ```
 npx playwright test
 ```
-Kører alle specs på Chromium, Firefox og WebKit. Skal altid køre og være grøn inden push.
+Kører mod live-produktionen og nulstiller testkonti. Køres KUN med det eksisterende mandat
+(manuel dispatch i miljøet `e2e-prod`, D-261). Den er hverken en del af den lokale port eller
+af offline-porten (regel 38).
+
+Offline-tests (`playwright.offline.config.ts`, listen i `tests/offline-specs.mjs`):
+```
+npx --no playwright test -c playwright.offline.config.ts <berørte specs>
+```
+Rører ingen database. Lokalt køres de berørte specs i Chromium, Firefox og WebKit. CI-jobbet
+`offline-e2e`, der skal køre hele listen før merge, findes endnu ikke. Indtil regel 38 er trådt i kraft
+(docs/CLAUDE_WORKFLOW.md §3h), gælder de hidtidige krav uændret: commit kun, hvis alle tests passer
+(hele unit-suiten og hele offline-listen i Chromium, Firefox og WebKit), ingen commits med kendte fejl,
+og den fulde test-suite skal være grøn inden push. Den produktionsrettede del kræver som hidtil mandat
+(D-261). Kan et krav ikke opfyldes, kræves en overgangstilladelse, som ejeren har navngivet i §3h.
 
 Run a single test file:
 ```
@@ -343,10 +370,23 @@ TEST & AUTOMATION WORKFLOW
 - Ingen manuelle mellemtrin
 - Ingen copy/paste loops
 
-38. COMMIT KUN VED GRØNNE TESTS
+38. LOKAL PORT FØR COMMIT OG PUSH, FULD PORT I CI FØR MERGE
 
-- Commit må kun ske hvis alle tests passer
-- Ingen commits med kendte fejl
+IKRAFTTRÆDEN: Reglen nedenfor gælder først, når CI-jobbet `offline-e2e` er påkrævet i main-rulesettet,
+og når ejeren har bekræftet, at det kører hele offline-inventaret i alle tre browsere og fejler på manglende,
+afbrudte og uventet oversprungne tests (docs/CLAUDE_WORKFLOW.md §3f). Ejerens bekræftelse registreres i
+docs/CLAUDE_WORKFLOW.md §3h. Indtil da gælder den hidtidige regel: commit kun, hvis alle tests passer,
+og ingen commits med kendte fejl; den fulde test-suite (hele unit-suiten og hele offline-listen i tre
+browsere) skal være grøn inden push. Undtaget er kun de overgangstilladelser, som ejeren har navngivet i §3h.
+
+- Før commit og push skal de målrettede lokale tests og de obligatoriske sikkerhedskontroller
+  være grønne (docs/CLAUDE_WORKFLOW.md §3e). Commit og push er betinget af deres exitkode.
+- Før merge skal den fulde relevante testsuite være grøn i CI (docs/CLAUDE_WORKFLOW.md §3f).
+  Manglende, afbrudte eller uventet oversprungne tests tæller ikke som grønne.
+- CI er en nødvendig, men ikke tilstrækkelig merge-port: ejerens godkendelse efter risikoniveau,
+  merge-vinduet og, når den findes, merge-controllerens uafhængige verifikation gælder fortsat.
+- Produktionsrettede tests holdes adskilt og kræver fortsat det eksisterende mandat.
+- Ingen commit, push eller merge med kendte fejl.
 - `fix-tests.ps1` committer og pusher aldrig selv; commit/push/PR/merge sker separat
   under permission-modellen i `.claude/settings.json`
 
