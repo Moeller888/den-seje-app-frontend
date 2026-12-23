@@ -93,7 +93,8 @@ async function _composeNorthstarFigure(plan) {
   return url;
 }
 // D-390: the Northstar path's cosmetic layers. A cosmetic without a new drawing loads as before and stays atomic: a failure throws, and
-// the WHOLE avatar takes today's path (D-242). One of the three back items with a new drawing (only while the new drawings are on)
+// the WHOLE avatar takes today's path (D-242). One of the three back items (D-390) or the three auras (D-398) with a new drawing (only
+// while those drawings are on)
 // follows its own chain instead, so a missing file never costs the pupil the new figure: (1) the new layer; (2) if that fails, the old
 // picture with its individually tested placement (NORTHSTAR_ITEM_ART.reserve: one layer per placement, transform + clip-path); (3) if
 // that fails too, only this item is left out of this render (named in leftOut and logged). Nothing is cached, so the next render tries
@@ -109,14 +110,15 @@ export async function northstarCosmeticLayers(cosmetics) {
       parts[i] = [{ ...plain(c), src: a.layer, item: a.id, art: "new" }];
       return;
     } catch (_e) {
-      try { console.warn("avatar-northstar: new back layer failed to load → old picture with its tested placement (D-390): " + a.id); } catch (_ee) {}
+      try { console.warn(a.kind === "aura" ? "avatar-northstar: new aura layer failed to load → old aura picture (D-398): " + a.id
+        : "avatar-northstar: new back layer failed to load → old picture with its tested placement (D-390): " + a.id); } catch (_ee) {}
     }
     try {
       await preloadDecode(cdnUrl(a.legacy));
       parts[i] = a.reserve.map((r) => ({ ...plain(c), src: a.legacy, item: a.id, art: "reserve", transform: r.transform, transformOrigin: r.origin, clipPath: r.clipPath || null }));
       return;
     } catch (_e) {
-      try { console.warn("avatar-northstar: old picture failed to load too → item left out of this render, figure kept (D-390): " + a.id); } catch (_ee) {}
+      try { console.warn("avatar-northstar: old picture failed to load too → item left out of this render, figure kept (" + (a.kind === "aura" ? "D-398" : "D-390") + "): " + a.id); } catch (_ee) {}
     }
     parts[i] = [];
     leftOut.push(a.id);
