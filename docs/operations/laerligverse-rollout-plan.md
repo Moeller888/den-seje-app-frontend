@@ -4,6 +4,14 @@ Status **2026-12-02, verificeret mod main `74f01701`** (erstatter versionen af 2
 her giver lov til noget.** Hver produktionshandling kræver ejerens særskilte GO: D-110 for databasen, deploy-GO for Edge,
 secrets-GO for flag, GO til indhold og GO til elevadgang. `supabase db push` er forbudt.
 
+> **Ejerbeslutning 2026-12-02 (efter denne plans version):** TB3, den lokale guard for agenternes deploy-kommandoer (B6),
+> er **fastlåst og erstattet** af en ny arkitektur: beskyttet deploy fra CI med environment-godkendelse (mulighed A).
+> Designet ejes af Automatik og er endnu ikke bygget eller verificeret. **Indtil da er deploy af `get-next-question` og
+> `process-event` BLOKERET**: ingen `--execute`, intet direkte deploy, intet deploy via MCP og ingen alternative veje.
+> Gatens dry-run (uden `--execute`) og read-only tjek er uændret tilladt med deres egne GO'er. De dele af planen, der
+> nævner TB3 (B6, trin 3b og 5), gælder ikke længere som udførelsesvej. Planen omskrives først, når den nye arkitektur er
+> implementeret og verificeret.
+
 Grundlaget er bevist i:
 - `tests/unit/laerligverse-rollback-matrix-migrations-run.test.mjs`. Rigtige Edge-versioner × rigtige databasetilstande.
   Kører i CI-jobbet `rollback-matrix (fase L)` på PostgreSQL 17.6 med de tre fastlåste versioner `a7450b0f`, `05a4a34f`
@@ -43,7 +51,7 @@ kan gå tabt. Det gør dog ikke trinene reversible.
 | | B3: gendannelsesvej pr. migration er kendt (se trinene: M1 kun fremad, M2 med down-script, F8 kun uden parkerede rækker) | dokumenteret her |
 | **Før Edge-deployment** (trin 3b og 5) | B4: O1. Produktionens kørende `get-next-question` er en verificeret, kendt partner (trin 3b) | **O1-b valgt** (ejer 2026-12-02); undersøgelsen er ikke udført |
 | | B5: CLI'ens rigtige JSON-format er observeret for alle tre kald og bestået gatens egen parsning (trin 1, punkt 4–5) | ikke udført |
-| | B6: TB3, LÆRLIG-GUARD håndhæver gaterne for **agenternes** kommandoer på denne maskine: direkte `supabase functions deploy` og MCP `deploy_edge_function` af de to funktioner afvises, og gateværktøjet godtages kun, hvis det er byte-identisk med main. **Ingen undtagelse for ældre gateversioner** (ejer 2026-12-02). TB3 stopper IKKE dashboard-deploys, andre maskiner, Codex-sessioner (ikke beskyttet af LÆRLIG-GUARD) eller kommandoer, ejeren kører uden for Claude Code. Dem opdager kun gatens efterkontrol, og kun bagefter. Ejet af Automatik; to ejer-GO'er (klargøring og installation) | klargøring i gang hos Automatik. Uden TB3 er gaten kun procedurel. Ejeren kan acceptere det som restrisiko for et enkelt, overvåget deploy, men det er en eksplicit beslutning |
+| | B6: TB3, LÆRLIG-GUARD håndhæver gaterne for **agenternes** kommandoer på denne maskine: direkte `supabase functions deploy` og MCP `deploy_edge_function` af de to funktioner afvises, og gateværktøjet godtages kun, hvis det er byte-identisk med main. **Ingen undtagelse for ældre gateversioner** (ejer 2026-12-02). TB3 stopper IKKE dashboard-deploys, andre maskiner, Codex-sessioner (ikke beskyttet af LÆRLIG-GUARD) eller kommandoer, ejeren kører uden for Claude Code. Dem opdager kun gatens efterkontrol, og kun bagefter. Ejet af Automatik; to ejer-GO'er (klargøring og installation) | **Erstattet 2026-12-02:** TB3 er fastlåst, og ejeren har valgt beskyttet deploy fra CI med environment-godkendelse (Automatik). Indtil den er bygget og verificeret, er deploy af de to funktioner blokeret (se boksen øverst) |
 | | B7: Edge-kode og -konfiguration er sikret (M7) | M7 er ikke installeret. Kildekoden ligger i Git (versionerne er fastlåst); secrets og projektkonfiguration er IKKE sikret. Restrisiko, ikke blokering, så længe trin 5 kun ændrer de to funktioner og ét secret |
 | **Før flagaktivering** (trin 5.2) | B8: F8-migrationen er anvendt og verificeret (DB3) | — |
 | | B9: F8's `process-event` er deployet OG efterkontrolleret, før parkeringsflaget tændes og før F8's `get-next-question` deployes | håndhæves af rækkefølgen i trin 5 (5.1 → 5.2 → 5.3) og, for get-next-question, af gatens parregel. Flaget håndhæves ikke af gaten: det er en manuel kontrol i 5.2 |
