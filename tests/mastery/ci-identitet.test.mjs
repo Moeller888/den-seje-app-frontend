@@ -11,8 +11,8 @@ import * as M050 from "../../tools/mastery-fold/fold-0.5.0.mjs";
 import { MOTORER } from "../../tools/mastery-fold/fold-tidskontrakt.mjs";
 import { PILOTMOTOR } from "../../tools/mastery-fold/pilotkerne.mjs";
 import { PILOTPROFIL, PARAMETER_SHA256 } from "../../tools/mastery-fold/pilotprofil-0.1.0.mjs";
-import { FORVENTNINGER, GÆLDER_FOR, TILPASNINGER, forventningFor, FUND_F02_SKÆRPER } from "./support/pilot-forventninger.mjs";
-import { cases } from "./support/cases.mjs";
+import { FORVENTNINGER, GÆLDER_FOR, TILPASNINGER, forventningFor, FUND_F02_SKÆRPER, X08_KONSTRUEREDE } from "./support/pilot-forventninger.mjs";
+import { cases, randomHistory } from "./support/cases.mjs";
 import { extraCases } from "./support/cases-fase04.mjs";
 import { caseList as c05 } from "./support/cases-fase05.mjs";
 import { caseList as c06 } from "./support/cases-fase06.mjs";
@@ -105,6 +105,7 @@ test("CI-5 pilotforventningerne: præcis de 52 tests, kun motor 0.5.0, dokumente
   assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "kunKritisk").sort(), ["X03", "Y06", "Y14"]);
   const pIds = ["P01", "P02", "P03", "P04", "P05", "P06", "P07", "P08", "P09", "P10", "P11"];
   assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "styrkReference").sort(), pIds);
+  assert.deepEqual(ids.filter((id) => FORVENTNINGER[id].tilpasning.type === "styrkKonstrueret"), ["X08"]);
   // Reviewfund F-3: dokumentationen er individuel. Intentionen er unik for alle 52; begrundelsen er unik uden for P01–P11 (de deler
   // forklaringen af ankeret, men har hver sin intention). Historik, ændring og ny forventning er unikke for alle tests uden
   // for P01–P11. Feltet bevaret beskriver testens assertions og må falde sammen, når to tests har samme assertions.
@@ -132,9 +133,23 @@ test("CI-6 tilpasningerne ændrer kun det deklarerede og er robuste over for ugy
   assert.equal(TILPASNINGER.styrkReference(ref, ["m2"]).attempts[3].guess_ceiling_partial, 0.02, "referenceforløbet tilpasses");
   const andet = { attempts: [...ref.attempts, { question_id: "q-m4", guess_ceiling_partial: 0.5 }] };
   assert.equal(TILPASNINGER.styrkReference(andet, ["m2"]), andet, "andre forløb tilpasses ikke");
+  // B0: styrkKonstrueret tilpasser X08's fire konstruerede forløb og lader alle 150 tilfældige historikker være uændrede.
+  const forløb = (l) => ({ attempts: l.map((q) => ({ question_id: q, guess_ceiling_partial: q.startsWith("q-s") ? 0.01 : 0.5 })) });
+  assert.equal(X08_KONSTRUEREDE.length, 4);
+  for (const l of X08_KONSTRUEREDE) {
+    const f = forløb(l), t = TILPASNINGER.styrkKonstrueret(f, ["m2"]);
+    const i = l.indexOf("q-m2");
+    if (i >= 0) assert.equal(t.attempts[i].guess_ceiling_partial, 0.02, `${l}: m2 tilpasses`); else assert.deepEqual(t, f, `${l}: intet m2, ingen ændring`);
+  }
+  assert.equal(TILPASNINGER.styrkKonstrueret(andet, ["m2"]), andet, "et andet forløb tilpasses ikke");
+  for (let s = 1; s <= 150; s++) {
+    const h = { attempts: randomHistory(s).atts };
+    assert.equal(TILPASNINGER.styrkKonstrueret(h, ["m2"]), h, `tilfældig historik ${s} tilpasses ikke`);
+  }
   for (const u of [null, undefined, 3, "x", {}, { attempts: "nej" }, { objective: null }]) {
     assert.equal(TILPASNINGER.styrk(u, ["m2"]), u);
     assert.equal(TILPASNINGER.styrkReference(u, ["m2"]), u);
+    assert.equal(TILPASNINGER.styrkKonstrueret(u, ["m2"]), u);
     assert.equal(TILPASNINGER.kunKritisk(u, ["A"]), u);
   }
 });

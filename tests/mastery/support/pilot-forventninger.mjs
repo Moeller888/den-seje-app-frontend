@@ -16,12 +16,19 @@
 // Den historiske gate (0.3.0) bruger aldrig dette modul (forventningFor returnerer null for andre versioner).
 import assert from "node:assert/strict";
 
-export const PILOT_FORVENTNINGER_VERSION = "pilot-forventninger-0.2.0";
+export const PILOT_FORVENTNINGER_VERSION = "pilot-forventninger-0.3.0";
 /** De motorversioner, modulet gælder for. Kun pilotmotoren; 0.4.0 har samme F02, men er ikke en CI-gate. */
 export const GÆLDER_FOR = Object.freeze(["mastery-fold-0.5.0"]);
 
 /** Referenceforløbet i cases.mjs (mastered()): øvelse m1, øvelse s4, tjek s1, tjek m2 (dag 0) og forsinket tjek s3 (dag 1). */
 export const REFERENCE_IDS = Object.freeze(["q-m1", "q-s4", "q-s1", "q-m2", "q-s3"]);
+/**
+ * X08's fire konstruerede forløb (cases-fase04.mjs), som rækkefølgen af opgaver: dayOne() + m3; mastered() + m4, m5,
+ * m6; mastered() + m4, s2; m1, m3, m5. Det sidste indeholder ikke m2 og ændres derfor ikke af tilpasningen.
+ */
+export const X08_KONSTRUEREDE = Object.freeze([
+  ["m1", "s4", "s1", "m2", "m3"], ["m1", "s4", "s1", "m2", "s3", "m4", "m5", "m6"], ["m1", "s4", "s1", "m2", "s3", "m4", "s2"], ["m1", "m3", "m5"],
+].map((l) => Object.freeze(l.map((q) => `q-${q}`))));
 /** Tilpasningerne af fixturet. Hver er en ren funktion af inputtet og ændrer intet andet end det angivne. */
 export const TILPASNINGER = Object.freeze({
   /**
@@ -51,6 +58,17 @@ export const TILPASNINGER = Object.freeze({
     const rækkefølge = inp.attempts.map((x) => x?.question_id);
     if (rækkefølge.length !== REFERENCE_IDS.length || !rækkefølge.every((q, i) => q === REFERENCE_IDS[i])) return inp;
     return TILPASNINGER.styrk(inp, ids);
+  },
+  /**
+   * styrkKonstrueret: som styrk, men KUN i kald, hvis forsøg er præcis et af X08's fire konstruerede forløb
+   * (X08_KONSTRUEREDE, samme rækkefølge af opgaver). X08's 150 tilfældige historikker køres helt uændret mod
+   * pilotmotoren, så m2 dér stadig prøves som svag opgave (B0, samme princip som reviewfund F-13).
+   */
+  styrkKonstrueret: (inp, ids) => {
+    if (!inp || typeof inp !== "object" || !Array.isArray(inp.attempts)) return inp;
+    const rækkefølge = inp.attempts.map((x) => x?.question_id);
+    const match = X08_KONSTRUEREDE.some((f) => f.length === rækkefølge.length && f.every((q, i) => q === rækkefølge[i]));
+    return match ? TILPASNINGER.styrk(inp, ids) : inp;
   },
   kunKritisk: (inp, subs) => {
     if (!inp || typeof inp !== "object" || !inp.objective || typeof inp.objective !== "object" || !Array.isArray(inp.objective.critical_subgoals)) return inp;
@@ -97,7 +115,9 @@ const LISTE = [
     "Dag 0: diagnostik s1 (A) og m2 (B, 0,5) giver formodet_kendt/lav. Dag 1: tjek s3 giver mestret/middel. Dag 9: repetition m4 (B, svag) giver mestret/høj.",
     "B er kun dækket af den diagnostiske m2 og den svage repetition m4, så F02 udelukker mestring på dag 1 og dag 9.",
     "Den diagnostiske m2 er svær at gætte (0,02); m4 forbliver svag. Samme tre kald og samme forventede tilstande og sikkerheder.",
-    "Testen handler om forløbet påvisning → bekræftelse → retention, ikke om B's styrke. m2 er den eneste B-observation, der indgår i basis; at den er stærk, bevarer diagnostik som kilde og ændrer ikke forløbets dage.",
+    "Testen handler om forløbet påvisning → bekræftelse → retention, ikke om B's styrke. m2 er den eneste B-observation, der indgår i basis; at den er stærk, bevarer diagnostik som kilde og ændrer ikke forløbets dage. " +
+      "Bemærk (B0): på ruten formodet_kendt regner motoren en korrekt diagnostisk observation med i den mestringsbærende mængde, så B's stærke evidens er alene den diagnostiske m2; B får intet forsinket tjek (s3 er A). Var m2 et tjek, ville dag 1 give klaret_i_dag. " +
+      "Kontrolhjælperen stærkUnderstøttende følger kontraktens ordlyd (kun check/review) og regner ikke diagnostik med; det ændrer intet udfald her. Det faglige spørgsmål er registreret som udviklingspunkt 1 (forsinket genkaldelse af hver kritisk delkompetence).",
     "3 × is(tilstand), 3 × confidence."),
   s("S02", "mastery-spec.test.mjs", "m2",
     "Gradvis læring: øver efter de første svar, klaret i dag efter to korrekte tjek, mestret efter det forsinkede tjek.",
@@ -171,10 +191,10 @@ const LISTE = [
     "is(øver), transitions indeholder mestret."),
   s("S19", "mastery-spec.test.mjs", "m2",
     "Langsom læring, stabil mestring: efter mange øvedage ender eleven lige så højt (mestret, høj) som andre.",
-    "Øvelse dag 0–9, tjek s1/m2 dag 20, s3 dag 21, repetition m4 dag 30, s2 dag 60: mestret/høj på dag 60.",
-    "Første stærke B er s2 dag 60; mestringen flyttes til dag 60, og retention (og dermed høj) kan ikke påvises.",
-    "m2 er svær at gætte, så mestringen opstår dag 21 som i det historiske forløb; m4 forbliver svag, s2 uændret.",
-    "Intentionen er, at et langsomt forløb ender højt. m2 er eneste B-observation i basis; s2 dag 60 er retentionen. At m2 er stærk, flytter ikke dage og bevarer forløbets længde.",
+    "Øvelse dag 0–9 (forkerte m5/m6), forkert tjek m1 dag 11, tjek s1/m2 dag 20, s3 dag 21, repetition m4 dag 30 (B, svag), repetition s2 dag 60 (B, stærk): mestret dag 21 og mestret/høj på dag 60.",
+    "Første stærke B er s2 dag 60; mestringen flyttes til dag 60 med sikkerheden middel, og retention (og dermed høj) kan ikke påvises.",
+    "m2 er svær at gætte, så mestringen opstår dag 21 som i det historiske forløb; m4 forbliver en svag B-repetition dag 30 og s2 den stærke repetition dag 60, begge uændrede.",
+    "Intentionen er, at et langsomt forløb ender højt. m2 er eneste B-observation i basis; m4 dag 30 er en svag repetition og s2 dag 60 den stærke repetition, der påviser retentionen. Det forkerte tjek m1 dag 11 (A) ligger før basis og er uændret. At m2 er stærk, flytter ikke dage og bevarer forløbets længde.",
     "is(mestret), confidence = høj."),
   s("S21", "mastery-spec.test.mjs", "m2",
     "Ét transfersvar alene er ikke mestring, og fejlet transfer sænker aldrig en mestring.",
@@ -274,10 +294,10 @@ const LISTE = [
   s("X08", "fase04.test.mjs", "m2",
     "Ingen forklaring er negativ, heller ikke ved tilbagegang (A19); de centrale tilbagegangsovergange skal forekomme.",
     "Fire konstruerede forløb og 150 tilfældige historikker: ingen negativ forklaringstekst, og overgangene klaret_i_dag>øver, mestret>genopfrisk, genopfrisk>øver og genopfrisk>mestret forekommer.",
-    "Uden stærk B opstår mestringerne i de konstruerede forløb (referenceforløbet) ikke, og overgangene fra mestret forekommer ikke.",
-    "m2 er svær at gætte i alle kald (også de tilfældige historikker).",
-    "Overgangene fra mestret skal kunne forekomme, og de konstruerede forløb bygger på referenceforløbet. I de tilfældige historikker kan andre stærke B-opgaver forekomme; tilpasningen rammer kun m2.",
-    "doesNotMatch for hver overgangsforklaring, 4 × overgangen findes."),
+    "Uden stærk B opstår mestringerne i de konstruerede forløb (referenceforløbet) ikke, og overgangene fra mestret forekommer ikke (genopfrisk>øver og genopfrisk>mestret mangler).",
+    "m2 er svær at gætte, men kun i de fire konstruerede forløb (styrkKonstrueret, X08_KONSTRUEREDE). De 150 tilfældige historikker køres helt uændret, også med m2 som svag opgave.",
+    "Overgangene fra mestret bæres af de konstruerede forløb, som bygger på referenceforløbet; de tilfældige historikker prøver forklaringsteksterne bredt og må ikke ændres (samme princip som F-13). Tilpasningen rammer kun m2 i de konstruerede forløb; det fjerde forløb indeholder ikke m2.",
+    "doesNotMatch for hver overgangsforklaring, 4 × overgangen findes.", "styrkKonstrueret"),
   s("X14", "fase04.test.mjs", "m2",
     "E25: fravær nedjusterer ikke mestring; tidligere mestring, aktualitet og behov for nyt tjek vises særskilt.",
     "Referenceforløbet dag 60: mestret, tidligere_mestret, nyt_tjek_anbefalet, evidensalder ≈ 59 dage; frisk dag 1: intet nyt tjek; fejl på m4 dag 61: genopfrisk med tidligere_mestret.",
@@ -308,10 +328,10 @@ const LISTE = [
     "not(mestret), is(mestret)."),
   s("X23", "fase04.test.mjs", "m4",
     "En opgave tæller højst én gang som forskellig opgave i hele historikken, også efter vinduet (§6.3).",
-    "dayOne() og m3 dag 0; s1 og m2 igen dag 8: ikke klaret_i_dag; nye s3 og m4 dag 8: klaret_i_dag; dag 9: m1 tæller (kun øvet), m2 tæller ikke (talt dag 0), m5 tæller.",
-    "Den nye basis dag 8 dækker B med m4 (0,5); m2 er allerede talt. F02 udelukker mestret dag 9.",
-    "m4 er svær at gætte (0,02); m2 forbliver svag og allerede talt.",
-    "Testens emne er, at m2 ikke kan tælle igen; derfor må m2 ikke ændres. m4 er den nye B-opgave i basis dag 8 og eneste mulige stærke B-dækning.",
+    "dayOne() og et forkert m3 dag 0; s1 og m2 igen dag 8: ikke klaret_i_dag; nye s3 og m4 dag 8: klaret_i_dag; dag 9: m1 tæller (var kun øvet, aldrig talt), m2 tæller ikke (talt dag 0), m5 tæller.",
+    "Den nye basis dag 8 dækker B med m4 (0,5); m2 er allerede talt. F02 udelukker mestret dag 9. I første kald (før m4) blokerer F02 desuden, fordi B er udækket.",
+    "m4 er svær at gætte (0,02); m2 forbliver svag og allerede talt. Under pilotmotoren bæres første kalds 'ikke klaret_i_dag' både af tællereglen og af F02; tællereglen er fortsat afgørende (med stærk B er udfaldet stadig øver, afprøvet i B0).",
+    "Testens emne er, at m2 ikke kan tælle igen; derfor må m2 ikke ændres. m4 er den nye B-opgave i basis dag 8 og eneste stærke B-dækning, der kan tilføjes uden nye opgaver i forløbet (s2 og s6 ville ændre testens forløb). I kaldet med m2 dag 9 er F02 opfyldt af m4, så det er tællereglen, der udelukker mestring.",
     "2 × not(...), 3 × is(tilstand)."),
   s("Y02", "fase05.test.mjs", "m2",
     "P_REPEAT_FAIL_COUNTS: et forkert tjek på en genbrugt opgave er modstridende evidens.",
@@ -373,22 +393,22 @@ const LISTE = [
     "Gætteproduktet afgør, når den stærke opgave ligger på grænsen (g = 0,05).",
     "s1 (A, 0,05) og m2 (B, 0,5) plus m3: produkt 0,0125 > 0,01, ikke mestret; plus s3 (0,05): produkt 0,00125, mestret.",
     "Med A og B kritiske kræver F02 en stærk B; m2 er svag, så det andet kald fejler. Under F02 er produktet altid ≤ 0,05 × 0,05 = 0,0025, så grænsen kan ikke prøves med to kritiske delkompetencer (CI-F1).",
-    "Samme forløb, men A er eneste kritiske delkompetence (B er stadig delmål). Grænsen prøves uændret.",
-    "Testens emne er gætteproduktets grænse. Den kan kun udtrykkes med én kritisk delkompetence under F02; en stærk m2 ville flytte produktet og ødelægge grænsen.",
+    "Isoleret regeltest med én kritisk delkompetence: samme forløb, men A er eneste kritiske delkompetence. B er fortsat delmål på opgaverne (m2), men ikke kritisk; målet har ingen delmålsliste ud over de kritiske. Grænsen prøves uændret.",
+    "Testens emne er gætteproduktets grænse. Den kan kun udtrykkes med én kritisk delkompetence under F02; en stærk m2 ville flytte produktet og ødelægge grænsen. Produktreglen er afgørende begge veje (B0: kald 1 bliver mestret ved P_SET_GUESS_MAX 0,02, kald 2 fejler ved 0,001).",
     "not(mestret), is(mestret)."),
   k("Y06", "fase05.test.mjs",
     "P_DELAYED_QUALITY_WAIVER: antal forsinkede tjek følger basisevidensens kvalitet (1, 2 eller 3).",
     "Høj kvalitet (s1, s2): 1 forsinket tjek; middel (s1, m2): 2; lav (s1, svag s3): 3.",
     "Med A og B kritiske kræver F02 en stærk B i 'middel'; m2 er svag, så niveauet kan ikke bære mestring (CI-F1).",
-    "A er eneste kritiske delkompetence; alle tre niveauer prøves uændret.",
-    "Niveauet 'middel' er netop én stærk opgave plus variation via B's svage m2; en stærk m2 ville gøre det til 'høj'. Kun ændringen af de kritiske delkompetencer bevarer niveauet.",
+    "Isoleret regeltest med én kritisk delkompetence: A er eneste kritiske delkompetence. B er fortsat delmål på opgaverne (s2, m2), men ikke kritisk. Alle tre niveauer prøves uændret.",
+    "Niveauet 'middel' er netop én stærk opgave plus variation via B's svage m2; en stærk m2 ville gøre det til 'høj' (B0: så er ét forsinket tjek nok). Kun ændringen af de kritiske delkompetencer bevarer niveauet.",
     "3 × is(mestret), 3 × not(mestret)."),
   k("Y14", "fase05.test.mjs",
     "Sikkerhedsmodel v2: 'høj' kræver mindst 2 forskellige stærke opgaver.",
     "s1 (stærk), m2, m3 og repetition m4: mestret/høj med v1, middel med v2 (kun én stærk opgave).",
     "Med A og B kritiske kræver F02 allerede en stærk B for selve mestringen; v2-kravet kan ikke prøves (CI-F1).",
-    "A er eneste kritiske delkompetence; v2-kravet prøves uændret.",
-    "Testens emne er, at én stærk opgave ikke er nok til 'høj'. En stærk m2 ville give to stærke opgaver og fjerne testens pointe.",
+    "Isoleret regeltest med én kritisk delkompetence: A er eneste kritiske delkompetence. B er fortsat delmål på opgaverne (m2, m4), men ikke kritisk. v2-kravet prøves uændret.",
+    "Testens emne er, at én stærk opgave ikke er nok til 'høj'. En stærk m2 ville give to stærke opgaver og fjerne testens pointe (B0: med to stærke opgaver giver v2 'høj').",
     "is(mestret), 2 × confidence."),
 ];
 
