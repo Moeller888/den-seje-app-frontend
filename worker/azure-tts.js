@@ -7,6 +7,7 @@
 // appears in a response, a log line or an error message.
 
 import { TTS_BLANK, TTS_FORMAT } from "../js/read-aloud/tts-key.js";
+import { speechFragment } from "../js/read-aloud/da-speech.js";
 
 export class TtsError extends Error {
   /** @param {string} code  stable, key-free code safe to return to the browser */
@@ -37,10 +38,21 @@ function ssmlText(text) {
   return String(text).split(TTS_BLANK).map(escapeXml).join('<break time="' + BLANK_BREAK_MS + 'ms"/>');
 }
 
+/**
+ * Voice content of one run: its Danish speech fragment (da-speech.js renders it with every text and
+ * attribute XML-escaped; the canonical request was recreated from the text in this Worker), else
+ * the escaped text. In both, a blank becomes the same fixed pause.
+ */
+function voiceBody(run) {
+  const fragment = typeof run.speech === "string" ? speechFragment(run.speech) : null;
+  if (fragment !== null) return fragment.split(TTS_BLANK).join('<break time="' + BLANK_BREAK_MS + 'ms"/>');
+  return ssmlText(run.text);
+}
+
 /** One <voice> element per language run, in order. Text is XML-escaped; blanks become pauses. */
 export function buildSsml(canonical) {
   const runs = canonical && Array.isArray(canonical.segments) ? canonical.segments : [];
-  const body = runs.map((run) => '<voice name="' + escapeXml(run.voice) + '">' + ssmlText(run.text) + "</voice>").join("");
+  const body = runs.map((run) => '<voice name="' + escapeXml(run.voice) + '">' + voiceBody(run) + "</voice>").join("");
   return '<speak version="1.0" xmlns="http://www.w3.org/2001/10/synthesis" xml:lang="da-DK">' + body + "</speak>";
 }
 

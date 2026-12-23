@@ -5,6 +5,7 @@
 
 import { createReadAloud } from "../index.js";
 import { segmentQuestion, segmentOption } from "../lang-segments.js";
+import { resolveSpeechProfile } from "../speech-profiles.js";
 
 const RATE_KEY = "dsj_read_aloud_rate";
 const UNAVAILABLE = "Oplæsningen kunne ikke hentes lige nu. Prøv igen om lidt.";
@@ -194,8 +195,12 @@ export function attachReadAloudControl(container, text, context) {
       paintState("speaking");
       status.textContent = "Henter oplæsning …";
       const segments = segmentsFor("question", text, context);
+      // Pause profile (speech-profiles.js): a source gets its approved pauses; anything else "standard".
+      const speechProfile = await resolveSpeechProfile(context, text);
+      if (run !== generation) return;
       const ok = await ra.speak(text, {
         ...(segments ? { segments } : {}),
+        speechProfile,
         rate: preferences.rate,
         onBoundary: (boundary) => { if (run === generation) highlightBoundary(words, boundary); },
         onState: (next) => {
