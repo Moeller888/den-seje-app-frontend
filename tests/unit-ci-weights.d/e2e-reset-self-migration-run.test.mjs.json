@@ -1,0 +1,1 @@
+{ "seconds": 190, "source": "ESTIMATE: local Windows run 189.4 s (2026-12-23, 37/37, run alone while the full unit suite ran beside it); the higher local value is used so the shard planner does not underestimate; replace with the CI measurement of this file's own PR" }
