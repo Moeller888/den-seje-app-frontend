@@ -20,10 +20,12 @@ import { dirname, join } from "node:path";
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (rel) => readFileSync(join(REPO, rel), "utf8");
 const RESOLVER = "supabase/functions/_shared/supabase-keys.ts";
+// The strict variant (new keys only, no legacy fallback) is a resolver too, not a function source.
+const STRICT_RESOLVER = "supabase/functions/_shared/supabase-keys-strict.ts";
 
 const functionSources = () =>
   execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "supabase/functions"], { cwd: REPO, encoding: "utf8" })
-    .split("\0").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== RESOLVER);
+    .split("\0").filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts") && f !== RESOLVER && f !== STRICT_RESOLVER);
 
 const browserServed = () =>
   execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard"], { cwd: REPO, encoding: "utf8" })
@@ -44,7 +46,7 @@ test("every Edge Function takes its privileged key from the shared resolver", ()
     if (/Deno\.env\.get\(\s*["']SUPABASE_SERVICE_ROLE_KEY["']\s*\)/.test(src)) {
       offenders.push(`${file}: reads the legacy variable directly`);
     }
-    if (/\b(serviceKey|optionalServiceKey)\s*\(/.test(src) && !/from\s+["'][^"']*_shared\/supabase-keys\.ts["']/.test(src)) {
+    if (/\b(serviceKey|optionalServiceKey)\s*\(/.test(src) && !/from\s+["'][^"']*_shared\/supabase-keys(-strict)?\.ts["']/.test(src)) {
       offenders.push(`${file}: uses the resolver without importing it`);
     }
   }
@@ -176,7 +178,7 @@ test("every public Edge Function client comes from the publishable resolver", ()
     if (/\b(publishableKey|optionalPublishableKey)\s*\(/.test(src)) {
       assert.match(
         src,
-        /from\s+["'][^"']*_shared\/supabase-keys\.ts["']/,
+        /from\s+["'][^"']*_shared\/supabase-keys(-strict)?\.ts["']/,
         `${file} uses the publishable resolver without importing it`,
       );
       usesResolver.push(file);

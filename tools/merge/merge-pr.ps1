@@ -23,6 +23,13 @@
     2. main-SHA.
     3. CI-checks på head ved navn: præcis den gennemgåede liste (ingen manglende, ingen ekstra, ingen dubletter),
        alle completed med den forventede conclusion.
+    3b. Hemmelighedsporten (SEC-KEY-01): `node tools/security/secret-scan.mjs --merge-gate --main <main> --head <head>`
+       fra DENNE checkout (C:/lw/tools-main ved main). Scanner, regler og listen over portens egne filer kommer fra
+       main, ikke fra PR'en; den henter head ved SHA og scanner hvert commit OG nettoændringen mod merge-basen, med
+       inline `gitleaks:allow` ignoreret. Ændrer PR'en selve porten (tools/security/, .gitleaks.toml, .githooks/,
+       secret-scan.yml, CODEOWNERS, tools/merge/), kræves ejerens -ApproveSecurityGateChangeForHead <netop denne
+       head-SHA> (en godkendelse gælder kun én head og kan ikke genbruges). Checkouten skal være PRÆCIS main. Et fund, en fejl eller
+       en ikke-godkendt portændring stopper.
     4. Repository: allow_merge_commit = true, delete_branch_on_merge = false.
     5. main igen umiddelbart før merge.
     6. Merge: gh pr merge <nummer> --repo <repo> --merge --match-head-commit <head>  (ingen --auto, ingen --delete-branch).
@@ -48,12 +55,17 @@ param(
   [string]$ExpectedChecksFile = '',
   [string]$Repo = 'Moeller888/den-seje-app-frontend',
   [switch]$Merge,
-  # De tre næste findes KUN til tests (simulerede klienter). En afvigende værdi kræver
+  # Ejerens udtrykkelige godkendelse af en PR, der ændrer hemmelighedsporten selv (trin 3b): den fulde head-SHA, som
+  # godkendelsen gælder. Skal være lig -ExpectedHead. Aldrig som standard, aldrig for en anden head.
+  [string]$ApproveSecurityGateChangeForHead = '',
+  # De fem næste findes KUN til tests (simulerede klienter). En afvigende værdi kræver
   # $env:LAERLIG_MERGE_PR_TEST_MODE = 'simulerede-klienter'; ellers stopper værktøjet med exit 2 før ét eneste kald,
   # så den normale procedure aldrig kan springe GitHub- eller vindueskontrollen over. Vinduets branch er fast.
   [string]$GhCommand = 'gh',
   [string]$WindowCommand = 'node',
-  [string]$WindowScript = ''
+  [string]$WindowScript = '',
+  [string]$SecretGateCommand = 'node',
+  [string]$SecretGateScript = ''
 )
 
 Set-StrictMode -Version 1.0
@@ -72,6 +84,9 @@ $usage = New-Object System.Collections.Generic.List[string]
 if ($PrNumber -cnotmatch '^[1-9][0-9]{0,6}$') { $usage.Add("PrNumber skal være et positivt heltal uden fortegn, decimaler eller mellemrum; observeret '$PrNumber'") }
 if ($ExpectedHead -cnotmatch '^[0-9a-f]{40}$') { $usage.Add("ExpectedHead skal være en fuld SHA (40 små hex-tegn); observeret '$ExpectedHead'") }
 if ($ExpectedMain -cnotmatch '^[0-9a-f]{40}$') { $usage.Add("ExpectedMain skal være en fuld SHA (40 små hex-tegn); observeret '$ExpectedMain'") }
+if ($ApproveSecurityGateChangeForHead -ne '' -and ($ApproveSecurityGateChangeForHead -cnotmatch '^[0-9a-f]{40}$' -or $ApproveSecurityGateChangeForHead -cne $ExpectedHead)) {
+  $usage.Add("ApproveSecurityGateChangeForHead skal være præcis ExpectedHead (40 små hex-tegn); observeret '$ApproveSecurityGateChangeForHead'")
+}
 if ($Repo -cnotmatch '^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$') { $usage.Add("Repo skal have formen ejer/navn; observeret '$Repo'") }
 if ($ExpectedChecksFile -eq '') { $ExpectedChecksFile = Join-Path $PSScriptRoot 'expected-checks.json' }
 
@@ -94,10 +109,18 @@ if (-not (Test-Path -LiteralPath $ExpectedChecksFile -PathType Leaf)) {
 if ($null -eq (Get-Command $GhCommand -ErrorAction SilentlyContinue)) { $usage.Add("GitHub CLI '$GhCommand' blev ikke fundet") }
 $defaultWindowScript = Join-Path (Split-Path -Parent $PSScriptRoot) (Join-Path 'agents' 'claim.mjs')
 if ($WindowScript -eq '') { $WindowScript = $defaultWindowScript }
+$defaultSecretGateScript = Join-Path (Split-Path -Parent $PSScriptRoot) (Join-Path 'security' 'secret-scan.mjs')
+if ($SecretGateScript -eq '') { $SecretGateScript = $defaultSecretGateScript }
 $overridden = @()
 if ($GhCommand -cne 'gh') { $overridden += "GhCommand '$GhCommand'" }
 if ($WindowCommand -cne 'node') { $overridden += "WindowCommand '$WindowCommand'" }
 if ($WindowScript -cne $defaultWindowScript) { $overridden += "WindowScript '$WindowScript'" }
+$secretGateOverridden = ($SecretGateCommand -cne 'node') -or ($SecretGateScript -cne $defaultSecretGateScript)
+if ($SecretGateCommand -cne 'node') { $overridden += "SecretGateCommand '$SecretGateCommand'" }
+if ($SecretGateScript -cne $defaultSecretGateScript) { $overridden += "SecretGateScript '$SecretGateScript'" }
+# Hemmelighedsporten køres altid, undtagen i testtilstand uden en simuleret port. Testtilstand fjerner gh's
+# adgang (se nedenfor), så en rigtig merge kan aldrig ske dér; en rigtig kørsel springer aldrig porten over.
+$runSecretGate = $true
 # En simuleret klient er en fil, der bærer markøren nedenfor i sine første linjer. Testtilstand kræver, at BÅDE
 # gh og vindueskontrollen er simulerede (ingen blanding af en simuleret og en rigtig klient), og fjerner gh's
 # adgang for denne proces: tom konfigurationsmappe og ingen tokens, så selv en rigtig gh ikke kan autentificere.
@@ -111,7 +134,13 @@ if ($overridden.Count -gt 0) {
     $usage.Add(("testparametre uden testtilstand: {0}. Den normale procedure bruger standardværdierne (gh, node og tools/agents/claim.mjs fra samme checkout)" -f ($overridden -join ', ')))
   } elseif (-not (Test-SimulatedClient $GhCommand) -or -not (Test-SimulatedClient $WindowCommand)) {
     $usage.Add("testtilstand kræver simulerede klienter for BÅDE gh og vindueskontrollen (filer med markøren LAERLIG-SIMULERET-KLIENT); observeret GhCommand '$GhCommand', WindowCommand '$WindowCommand'")
+  } elseif ($SecretGateCommand -cne 'node' -and -not (Test-SimulatedClient $SecretGateCommand)) {
+    $usage.Add("testtilstand: en afvigende SecretGateCommand skal være en simuleret klient (markøren LAERLIG-SIMULERET-KLIENT); observeret '$SecretGateCommand'")
   } else {
+    if (-not $secretGateOverridden) {
+      $runSecretGate = $false
+      Write-Host 'TESTTILSTAND: hemmelighedsporten (trin 3b) er ikke simuleret og springes over - kun i testtilstand' -ForegroundColor Yellow
+    }
     # En sti, der ikke findes: en rigtig gh finder ingen login dér.
     $env:GH_CONFIG_DIR = Join-Path ([IO.Path]::GetTempPath()) ('merge-pr-testtilstand-uden-login-' + [guid]::NewGuid().ToString('N'))
     foreach ($v in 'GH_TOKEN', 'GITHUB_TOKEN', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN') { Remove-Item -LiteralPath "Env:$v" -ErrorAction SilentlyContinue }
@@ -122,6 +151,10 @@ if ($overridden.Count -gt 0) {
 }
 if ($null -eq (Get-Command $WindowCommand -ErrorAction SilentlyContinue)) { $usage.Add("mergevinduets kontrol '$WindowCommand' blev ikke fundet") }
 if (-not (Test-Path -LiteralPath $WindowScript -PathType Leaf)) { $usage.Add("mergevinduets værktøj findes ikke: '$WindowScript'") }
+if ($runSecretGate) {
+  if ($null -eq (Get-Command $SecretGateCommand -ErrorAction SilentlyContinue)) { $usage.Add("hemmelighedsportens kommando '$SecretGateCommand' blev ikke fundet") }
+  if (-not (Test-Path -LiteralPath $SecretGateScript -PathType Leaf)) { $usage.Add("hemmelighedsportens værktøj findes ikke: '$SecretGateScript'") }
+}
 $windowBranch = 'merge-window/main'
 
 if ($usage.Count -gt 0) {
@@ -238,6 +271,29 @@ if ($null -ne $checkDoc) {
   $extra = @($runs | ForEach-Object { [string]$_.name } | Where-Object { -not $expectedChecks.Contains($_) } | Sort-Object -Unique)
   Test-Condition 'uventede checks' ($extra.Count -eq 0) '(ingen)' ($extra -join ', ')
   Test-Value 'antal checks i alt' $expectedChecks.Count $runs.Count
+}
+
+# ── 3b. Hemmelighedsporten (scanner og regler fra main, ikke fra PR'en) ─────────────────────────────────
+if ($runSecretGate) {
+  $gateArgs = @($SecretGateScript, '--merge-gate', '--main', $ExpectedMain, '--head', $ExpectedHead)
+  if ($ApproveSecurityGateChangeForHead -ne '') { $gateArgs += @('--approve-gate-change-for', $ApproveSecurityGateChangeForHead) }
+  $global:LASTEXITCODE = 0
+  $gateCode = 0
+  $gateText = ''
+  try {
+    $raw = & $SecretGateCommand @gateArgs 2>&1
+    $gateCode = $LASTEXITCODE
+    $gateText = ((@($raw) | ForEach-Object { [string]$_ }) -join ' ').Trim()
+  } catch {
+    $gateCode = 127
+    $gateText = $_.Exception.Message
+  }
+  if ($null -eq $gateCode) { $gateCode = 0 }
+  $gateExpected = 'ingen hemmeligheder, ingen ikke-godkendt portændring (exitkode 0)'
+  if ($ApproveSecurityGateChangeForHead -ne '') { $gateExpected = 'ingen hemmeligheder; portændring godkendt af ejeren (exitkode 0)' }
+  Test-Condition 'hemmelighedsport (main-scanner på head)' ([int]$gateCode -eq 0) $gateExpected ("exitkode {0}: {1}" -f $gateCode, $gateText)
+} else {
+  Write-Host 'SPRUNGET  hemmelighedsport (kun testtilstand)' -ForegroundColor Yellow
 }
 
 # ── 4. Repository-indstillinger ─────────────────────────────────────────────────────────────────────────

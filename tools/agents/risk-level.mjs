@@ -91,6 +91,11 @@ export const LEVEL3_PATHS = Object.freeze([
   "/**/CLAUDE.md", "/**/CLAUDE.local.md", "/**/AGENTS.md", "/**/.claude/", "/**/.mcp.json",
   "/docs/operations/*runbook*", "/docs/operations/e2e-prod-*.md", "/docs/operations/agent-*.md",
   "/docs/operations/autonomy-levels.md",
+  // Mestringssuitens manifestvagt (D-399): vagten, dens kommandolinje, konfigurationen og ejerens godkendelsesregister.
+  // En registerpost bliver først gyldig, når ejeren selv har merget den; derfor må ingen agent eller merge-controller
+  // vurdere disse stier. Vagtens workflow (.github/workflows/mastery-vagt.yml) er niveau 3 via /.github/.
+  "/tools/mastery-fold/manifest-vagt.mjs", "/tools/mastery-fold/manifest-vagt-cli.mjs",
+  "/tests/mastery-ci/manifest-vagt-konfig.json", "/tests/mastery-ci/godkendelser.json",
   "/supabase/config.toml", "/tools/e2e/", "/tools/e2e-safety/", "/tools/backup/", "/tools/cloudflare-deploy.mjs",
   // Produktionsværktøjer: release-gates, deploy-bundlen og produktionskontroller (AURA-03, blind test #487).
   "/tools/edge/", "/tools/production/", "/production/", "/tools/cloudflare-build-static.mjs",

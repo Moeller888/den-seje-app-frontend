@@ -1,0 +1,9 @@
+# Kørselsoutput fra simulationer og mutationsprøver committes ikke (FASE 0.5-0.6).
+.sim-out/
+.sim-out-*/
+.sim-out*.txt
+*-output*.txt
+sim-resultat-*.json
+sim-output-*.txt
+.mutants/
+.sim-mutant-*

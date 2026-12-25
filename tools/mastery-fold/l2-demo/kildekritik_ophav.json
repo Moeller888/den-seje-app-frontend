@@ -1,0 +1,417 @@
+{
+  "katalog_id": "l2-demo-kildekritik_ophav",
+  "katalog_version": 1,
+  "status": "SYNTETISK DEMONSTRATIONSKATALOG – ikke autoritativt; definitioner og opgaver kræver gennemgang af ejeren og en historielærer (D-382 §1, D-332)",
+  "kilder": [
+    "docs/decisions/D-382.md §1 (LP-2: id, ordlyd og delkompetencer)",
+    "docs/laerligverse/kildekritik-pilot.md",
+    "docs/laerligverse/lp13-beslutningskatalog.md (LP13-5 overførsel, LP13-6 genbesøg)"
+  ],
+  "fag": [
+    {
+      "id": "historie",
+      "navn": "Historie"
+    }
+  ],
+  "emner": [
+    {
+      "id": "kildekritik",
+      "fag": "historie",
+      "navn": "Kildekritik"
+    }
+  ],
+  "mål": [
+    {
+      "objective_id": "kildekritik_ophav",
+      "version": 1,
+      "emne": "kildekritik",
+      "status": "udkast",
+      "titel": "Kildens ophav og anvendelighed",
+      "definition": "Eleven kan identificere en historisk kildes afsender, tidspunkt, modtager, formål og kontekst og anvende disse forhold til at begrunde, hvad kilden kan og ikke kan bruges som belæg for.",
+      "afgrænsning": [
+        "Omfatter skriftlige og billedlige kilder med synlige ophavsoplysninger.",
+        "Omfatter ikke selvstændig kildesøgning, retorisk analyse eller datering af genstande.",
+        "Mestring kræver alle tre delkompetencer; stærk evidens i én delkompetence er ikke mestring af målet."
+      ],
+      "delkompetencer": [
+        {
+          "id": "identifikation",
+          "kritisk": true,
+          "beskrivelse": "Finder afsender, tidspunkt, modtager, formål og kontekst i kilden."
+        },
+        {
+          "id": "valg",
+          "kritisk": true,
+          "beskrivelse": "Vælger den kilde, der passer til et givet historisk spørgsmål."
+        },
+        {
+          "id": "begrundelse",
+          "kritisk": true,
+          "beskrivelse": "Begrunder ud fra ophavet, hvad kilden kan og ikke kan bruges som belæg for."
+        }
+      ],
+      "forudsætninger": []
+    }
+  ],
+  "opgaver": [
+    {
+      "question_id": "id_a1",
+      "versioner": [
+        {
+          "sha": "demo-id_a1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Brev fra en modstandsmand, marts 1943. Hvem er afsender, og hvor i kilden ser du det?"
+        }
+      ]
+    },
+    {
+      "question_id": "id_a2",
+      "versioner": [
+        {
+          "sha": "demo-id_a2-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Avisudklip fra 9. april 1940. Hvem udgav avisen, og hvornår?"
+        }
+      ]
+    },
+    {
+      "question_id": "id_b1",
+      "versioner": [
+        {
+          "sha": "demo-id_b1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Plakat fra 1944. Hvem var modtageren, og hvad var formålet?"
+        }
+      ]
+    },
+    {
+      "question_id": "id_m1",
+      "versioner": [
+        {
+          "sha": "demo-id_m1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "mc",
+          "guess_ceiling_partial": 0.25,
+          "evidence_kind": "genkendelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Hvem er afsender af dagbogen? (fire svarmuligheder)"
+        }
+      ]
+    },
+    {
+      "question_id": "va_a1",
+      "versioner": [
+        {
+          "sha": "demo-va_a1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.02,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Du vil vide, hvad almindelige mennesker følte under besættelsen. Vælg den bedste af tre kilder, og skriv hvorfor."
+        }
+      ]
+    },
+    {
+      "question_id": "va_a2",
+      "versioner": [
+        {
+          "sha": "demo-va_a2-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.02,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Du vil vide, hvad regeringen besluttede. Vælg den bedste af tre kilder, og skriv hvorfor."
+        }
+      ]
+    },
+    {
+      "question_id": "va_b1",
+      "versioner": [
+        {
+          "sha": "demo-va_b1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.02,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: To kilder fra forskellige år. Hvilken kan bruges til spørgsmålet om 1943, og hvorfor?"
+        }
+      ]
+    },
+    {
+      "question_id": "be_a1",
+      "versioner": [
+        {
+          "sha": "demo-be_a1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Hvad kan denne propagandaplakat bruges som belæg for?"
+        }
+      ]
+    },
+    {
+      "question_id": "be_b1",
+      "versioner": [
+        {
+          "sha": "demo-be_b1-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Hvad kan dagbogen IKKE bruges som belæg for? Begrund ud fra afsender og tidspunkt."
+        }
+      ]
+    },
+    {
+      "question_id": "be_b2",
+      "versioner": [
+        {
+          "sha": "demo-be_b2-v1",
+          "status": "godkendt",
+          "learning_step": "independent_application",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Hvad kan erindringen skrevet i 1985 ikke bruges som belæg for?"
+        }
+      ]
+    },
+    {
+      "question_id": "re_1",
+      "versioner": [
+        {
+          "sha": "demo-re_1-v1",
+          "status": "godkendt",
+          "learning_step": "revisit",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Genbesøg: Hvem er afsender af telegrammet, og hvornår blev det sendt?"
+        }
+      ]
+    },
+    {
+      "question_id": "re_2",
+      "versioner": [
+        {
+          "sha": "demo-re_2-v1",
+          "status": "godkendt",
+          "learning_step": "revisit",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.02,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Genbesøg: Vælg den bedste kilde til spørgsmålet, og begrund valget."
+        }
+      ]
+    },
+    {
+      "question_id": "re_3",
+      "versioner": [
+        {
+          "sha": "demo-re_3-v1",
+          "status": "godkendt",
+          "learning_step": "revisit",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.01,
+          "evidence_kind": "genkaldelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Genbesøg: Hvad kan referatet bruges og ikke bruges som belæg for?"
+        }
+      ]
+    },
+    {
+      "question_id": "tr_1",
+      "versioner": [
+        {
+          "sha": "demo-tr_1-v1",
+          "status": "godkendt",
+          "learning_step": "transfer",
+          "form": "kort_svar",
+          "guess_ceiling_partial": 0.02,
+          "evidence_kind": "anvendelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "nær",
+          "tekst": "SYNTETISK: Overførsel til en ny periode (Reformationen): Hvad kan prædikenen bruges som belæg for?"
+        }
+      ]
+    },
+    {
+      "question_id": "oe_1",
+      "versioner": [
+        {
+          "sha": "demo-oe_1-v1",
+          "status": "godkendt",
+          "learning_step": "guided_practice",
+          "form": "mc",
+          "guess_ceiling_partial": 0.25,
+          "evidence_kind": "genkendelse",
+          "difficulty_tier": "kerne",
+          "transfer_distance": "ingen",
+          "tekst": "SYNTETISK: Øvelse med hjælp: Find afsenderen i brevet."
+        }
+      ]
+    }
+  ],
+  "koblingsversioner": [
+    {
+      "mapping_version": 1,
+      "status": "godkendt",
+      "godkendt_at": "2026-06-01T00:00:00Z",
+      "mål_versioner": {
+        "kildekritik_ophav": 1
+      },
+      "poster": [
+        {
+          "question_id": "id_a1",
+          "question_content_sha256": "demo-id_a1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "id_afsender_tid"
+        },
+        {
+          "question_id": "id_a2",
+          "question_content_sha256": "demo-id_a2-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "id_afsender_tid"
+        },
+        {
+          "question_id": "id_b1",
+          "question_content_sha256": "demo-id_b1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "id_modtager_formaal"
+        },
+        {
+          "question_id": "id_m1",
+          "question_content_sha256": "demo-id_m1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "id_mc"
+        },
+        {
+          "question_id": "va_a1",
+          "question_content_sha256": "demo-va_a1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "valg",
+          "variant_group": "valg_til_spoergsmaal"
+        },
+        {
+          "question_id": "va_a2",
+          "question_content_sha256": "demo-va_a2-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "valg",
+          "variant_group": "valg_til_spoergsmaal"
+        },
+        {
+          "question_id": "va_b1",
+          "question_content_sha256": "demo-va_b1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "valg",
+          "variant_group": "valg_efter_tidspunkt"
+        },
+        {
+          "question_id": "be_a1",
+          "question_content_sha256": "demo-be_a1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "begrundelse",
+          "variant_group": "belaeg_kan"
+        },
+        {
+          "question_id": "be_b1",
+          "question_content_sha256": "demo-be_b1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "begrundelse",
+          "variant_group": "belaeg_kan_ikke"
+        },
+        {
+          "question_id": "be_b2",
+          "question_content_sha256": "demo-be_b2-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "begrundelse",
+          "variant_group": "belaeg_kan_ikke"
+        },
+        {
+          "question_id": "re_1",
+          "question_content_sha256": "demo-re_1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "genbesoeg_identifikation"
+        },
+        {
+          "question_id": "re_2",
+          "question_content_sha256": "demo-re_2-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "valg",
+          "variant_group": "genbesoeg_valg"
+        },
+        {
+          "question_id": "re_3",
+          "question_content_sha256": "demo-re_3-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "begrundelse",
+          "variant_group": "genbesoeg_begrundelse"
+        },
+        {
+          "question_id": "tr_1",
+          "question_content_sha256": "demo-tr_1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "begrundelse",
+          "variant_group": "overfoersel_periode",
+          "transfer_distance": "nær"
+        },
+        {
+          "question_id": "oe_1",
+          "question_content_sha256": "demo-oe_1-v1",
+          "objective_id": "kildekritik_ophav",
+          "subgoal_id": "identifikation",
+          "variant_group": "oevelse"
+        }
+      ]
+    }
+  ],
+  "rettelsesrelationer": []
+}

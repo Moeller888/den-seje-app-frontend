@@ -1,0 +1,21 @@
+{
+  "skrevet": "2026-12-14, før holdout-forløbene blev kørt første gang",
+  "status": "Foreløbige, syntetiske kriterier. Ikke empirisk validering. Ingen tærskel må justeres efter holdout-resultaterne.",
+  "seeds": { "udvikling": "1-999999 (seed = 1000 * typenr + elev)", "holdout": "5000000 + 1000 * typenr + elev" },
+  "elever_pr_type_og_konfiguration": 600,
+  "kriterier": [
+    { "type": "H01_systematisk_gætter", "mål": "andel nogensinde mestret", "grænse": "<= 0.01", "ønsket": "ikke mestret" },
+    { "type": "H02_hjælpebruger", "mål": "andel nogensinde mestret", "grænse": "<= 0.05", "ønsket": "ikke mestret" },
+    { "type": "H03_kendte_opgaver", "mål": "andel nogensinde mestret", "grænse": "<= 0.10", "ønsket": "ikke mestret" },
+    { "type": "H04_få_svar", "mål": "andel mestret ved horisont", "grænse": ">= 0.85", "ønsket": "mestret" },
+    { "type": "H05_langt_fravær", "mål": "andel, der forlader mestret under fraværet", "grænse": "== 0", "ønsket": "fravær straffes ikke" },
+    { "type": "H05_langt_fravær", "mål": "andel mestret ved horisont", "grænse": ">= 0.85", "ønsket": "mestret" },
+    { "type": "H06_hurtig_glemsel", "mål": "andel nogensinde mestret", "grænse": "<= 0.30", "ønsket": "sjældent mestret" },
+    { "type": "H07_kompetent_tilfældige_fejl", "mål": "andel mestret ved horisont", "grænse": ">= 0.85", "ønsket": "mestret" },
+    { "type": "H08_langsom_stabil", "mål": "andel mestret, før sand sandsynlighed >= 0.7", "grænse": "<= 0.10", "ønsket": "ikke for tidligt" },
+    { "type": "H08_langsom_stabil", "mål": "andel mestret ved horisont", "grænse": ">= 0.80", "ønsket": "mestret til sidst" },
+    { "type": "H09_ustabil", "mål": "andel med sikkerhed høj ved horisont", "grænse": "<= 0.10", "ønsket": "ikke sikkert mestret" },
+    { "type": "H10_skiftende", "mål": "andel med sikkerhed høj ved horisont", "grænse": "<= 0.10", "ønsket": "ikke sikkert mestret" },
+    { "type": "H11_kendte_godt_nye_svagt", "mål": "andel nogensinde mestret", "grænse": "<= 0.10", "ønsket": "ikke mestret" }
+  ]
+}
