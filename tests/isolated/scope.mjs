@@ -1,10 +1,18 @@
 // Which isolated-E2E path a pull request takes (D-110 / D-241): "docs-md" (a fast, re-validated
-// pass) or "full" (the whole isolated suite). Fail-closed: "docs-md" ONLY when every changed path —
+// pass), "draft-deferred" (a draft pull request: the heavy suite is deferred and the lanes FAIL) or
+// "full" (the whole isolated suite). Fail-closed: "docs-md" ONLY when every changed path —
 // including the old path of a rename — is Markdown under docs/, the existing classifier
 // (.github/ci/classify-changes.mjs) independently says "docs", every file status is a known plain
 // change, and the list is provably complete. Anything else, any doubt and any error → "full".
 //
-// The job `isolated-e2e (run 1)` runs on both paths, so the check reports on every pull request.
+// Draft pull requests (Actions optimisation step 1, owner GO 2026-12-25): GitHub counts a SKIPPED job
+// as a passing required check, so a draft must never skip the lanes. It gets "draft-deferred" instead:
+// every lane fails right after its guard, the check `isolated-e2e (run 1)` is red, and only the run
+// started by `ready_for_review` (or any later push to the ready PR) can turn it green — with the full
+// suite. Only the exact value "true" of the event's draft flag defers; anything else takes the normal
+// path. The docs-md rule itself is unchanged (D-241; owner decision 2026-12-25).
+//
+// The job `isolated-e2e (run 1)` runs on every path, so the check reports on every pull request.
 //
 //   node tests/isolated/scope.mjs plan       (plan job)  → writes scope= and files_b64= to $GITHUB_OUTPUT
 //   node tests/isolated/scope.mjs recheck    (fast path) → exit 1 unless files_b64 is still docs-md
@@ -16,6 +24,7 @@ import { classify, MODES, MAX_CHANGED_FILES, validateFastPayload } from "../../.
 
 export const DOCS_MD = "docs-md";
 export const FULL = "full";
+export const DRAFT_DEFERRED = "draft-deferred";
 // Plain content changes. "changed" (a type change, e.g. file ↔ symlink), "copied" and anything
 // unknown are not treated as plain → full.
 const PLAIN_STATUSES = Object.freeze(["added", "modified", "removed", "renamed"]);
@@ -106,8 +115,11 @@ function changedFiles(git, headSha) {
   return { files, expectedCount };
 }
 
-export function planScope({ event, headSha, git }) {
+export function planScope({ event, headSha, git, draft }) {
   if (event !== "pull_request") return { scope: FULL, reason: `event ${event}: always full`, files: [] };
+  // Only the exact string "true" (GitHub's ${{ github.event.pull_request.draft }}) defers; "false", empty,
+  // missing or anything else → the normal path. Deferral precedes docs-md: a draft is never green.
+  if (draft === "true") return { scope: DRAFT_DEFERRED, reason: "draft pull request: the full isolated suite runs when it is marked ready for review", files: [] };
   try {
     const { files, expectedCount } = changedFiles(git, headSha);
     return { ...scopeFor({ files, expectedCount }), files };
@@ -120,7 +132,7 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   const mode = process.argv[2];
   if (mode === "plan") {
     const git = (args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    const r = planScope({ event: process.env.EVENT, headSha: process.env.HEAD_SHA, git });
+    const r = planScope({ event: process.env.EVENT, headSha: process.env.HEAD_SHA, git, draft: process.env.DRAFT });
     const b64 = r.scope === DOCS_MD ? Buffer.from(JSON.stringify(r.files)).toString("base64") : "";
     console.log(`isolated scope: ${r.scope} — ${r.reason}`);
     if (!process.env.GITHUB_OUTPUT) { console.error("GITHUB_OUTPUT not set"); process.exit(1); }

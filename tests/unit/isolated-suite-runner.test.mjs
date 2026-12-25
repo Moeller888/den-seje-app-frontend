@@ -389,6 +389,8 @@ test("measure-parallel counts runtime events only, never the workflow's echoed s
 test("transition step A: every pull request to main runs the isolated suite (no paths filter)", () => {
   const wf = readFileSync(new URL("../../.github/workflows/isolated-e2e.yml", import.meta.url), "utf8");
   const triggers = wf.slice(wf.indexOf("\non:\n"), wf.indexOf("\npermissions:"));
-  assert.match(triggers, /\n  pull_request:\n    branches: \[ main \]\n  push:/);
+  // Actions optimisation step 1 (owner GO 2026-12-25): the default types stay (opened, synchronize, reopened) and
+  // ready_for_review is added, so every pull request still gets the check; a draft's lanes fail (tests/isolated/scope.mjs).
+  assert.match(triggers, /\n  pull_request:\n    branches: \[ main \]\n    types: \[ opened, synchronize, reopened, ready_for_review \]\n  push:/);
   assert.doesNotMatch(triggers, /paths(-ignore)?:/);
 });
