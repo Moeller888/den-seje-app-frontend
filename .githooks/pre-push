@@ -1,0 +1,6 @@
+#!/bin/sh
+# Lærlig pre-push secret scan (SEC-KEY-01). Opt-in: installed by `node tools/security/install-pre-push.mjs`.
+# Scans only the commits this push adds, with the checksum-pinned Gitleaks, and prints redacted findings.
+# git passes "<remote name> <remote url>" as arguments and one line per pushed ref on stdin.
+root="$(git rev-parse --show-toplevel)" || exit 1
+exec node "$root/tools/security/secret-scan.mjs" --pre-push "$1"

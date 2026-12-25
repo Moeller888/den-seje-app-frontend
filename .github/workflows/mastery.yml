@@ -1,0 +1,113 @@
+# Mestringssuiten (D-277/T36, CI-leverancen B10a; reviewrettelser F-1, F-5, F-6, F-7, F-9). Kun syntetiske tests;
+# ingen produktion, ingen hemmeligheder.
+#
+# Tre job med entydige checknavne:
+#   mastery-historisk       den historiske gate: motor 0.3.0 (fold.mjs) mod tests/mastery/ci-manifest.json
+#   mastery-pilot           pilotgaten: motor 0.5.0 (fold-0.5.0.mjs) mod tests/mastery/ci-manifest-pilot.json med de
+#                           versionsspecifikke forventninger (tests/mastery/support/pilot-forventninger.mjs)
+#   mastery-ci-selvtest     wrapperens, vagtens, klassifikationens, workflowets og F02-kontrollens egne tests
+#                           (tests/mastery-ci) gennem samme wrapper og et eget manifest (F-7): forsvundne, skippede eller
+#                           TODO-markerede selvtests afviser kørslen
+# Wrapperen (tools/mastery-fold/ci-mastery.mjs) er eneste dom for gaterne: den kontrollerer motorens sti, kodehash og
+# version, manifestet, hver testidentitet og hver status, med tidsgrænse pr. test, pr. fil og for hele kørslen.
+# Exitkoder: 0 godkendt, 1 afvist, 2 ugyldig anvendelse (også: --commit er ikke den udtjekkede commit), 3 afbrudt.
+# Resultatfilen bindes til run-id og commit og verificeres i et særskilt trin.
+#
+# Manifestvagten (mastery-manifest-vagt) er IKKE i denne fil (D-399, reviewfund N-1 og N-7). Den kører i sit eget
+# workflow, .github/workflows/mastery-vagt.yml, uden job-betingelse, og etableres efter denne fil i rækkefølgen
+# E0 (denne fil, vagtens kode, konfiguration og tomt register) → E2 som draft (vagtworkflowet) → E1 (registerpost for E2)
+# → E2 færdig. Checklisten tools/merge/expected-checks.json ændres i samme PR som workflowet, der giver checkene.
+# GRÆNSE (F-1): under pull_request kører GitHub denne fil fra PR'ens merge-commit, så en PR kan ændre selve workflowet.
+# Filen er beskyttet af manifestvagten og risikoniveau 3; mekanisk lukkes grænsen først, når agenterne skriver under egne
+# identiteter uden Workflows-tilladelse (D-399).
+#
+# Ingen paths-filter: workflowet kører på alle pull requests mod main og alle push til main, så checkene altid får en
+# status. Ingen job-betingelser.
+# Ingen pull_request_target, ingen workflow_dispatch, ingen deploy, ingen environments, ingen secrets.
+# Actions er låst til commit-SHA (v4.4.0). Node er låst til præcis version (F-9).
+name: Mastery
+
+on:
+  pull_request:
+    branches: [ main ]
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+# F-6: på pull requests afbrydes en ældre kørsel af en nyere; på main afbrydes ingen kørsel.
+concurrency:
+  group: mastery-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  historisk:
+    name: mastery-historisk
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MASTERY_FOLD_MODULE: tools/mastery-fold/fold.mjs
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+      - name: Miljø (Node og fri hukommelse)
+        run: node --version && free -m
+      - name: Historisk gate (motor 0.3.0)
+        run: node tools/mastery-fold/ci-mastery.mjs --gate historisk --resultat "$RUNNER_TEMP/historisk.json" --run-id "$RUN_ID" --commit "$COMMIT"
+      - name: Resultatfilen tilhører denne kørsel
+        run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/historisk.json" --gate historisk --run-id "$RUN_ID" --commit "$COMMIT"
+
+  pilot:
+    name: mastery-pilot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MASTERY_FOLD_MODULE: tools/mastery-fold/fold-0.5.0.mjs
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+      - name: Miljø (Node og fri hukommelse)
+        run: node --version && free -m
+      - name: Pilotgate (motor 0.5.0)
+        run: node tools/mastery-fold/ci-mastery.mjs --gate pilot --resultat "$RUNNER_TEMP/pilot.json" --run-id "$RUN_ID" --commit "$COMMIT"
+      - name: Resultatfilen tilhører denne kørsel
+        run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/pilot.json" --gate pilot --run-id "$RUN_ID" --commit "$COMMIT"
+
+  selvtest:
+    name: mastery-ci-selvtest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      MASTERY_FOLD_MODULE: tools/mastery-fold/fold.mjs
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+      COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+      - name: Miljø (Node og fri hukommelse)
+        run: node --version && free -m
+      - name: Selvtestgate (tests/mastery-ci)
+        run: node tools/mastery-fold/ci-mastery.mjs --gate selvtest --resultat "$RUNNER_TEMP/selvtest.json" --run-id "$RUN_ID" --commit "$COMMIT"
+      - name: Resultatfilen tilhører denne kørsel
+        run: node tools/mastery-fold/ci-mastery.mjs --verificér "$RUNNER_TEMP/selvtest.json" --gate selvtest --run-id "$RUN_ID" --commit "$COMMIT"
