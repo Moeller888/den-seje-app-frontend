@@ -212,6 +212,8 @@ export const NOT_IN_PRODUCTION = Object.freeze({
     "English 5,000 phase 2, step 2d (owner decision 2026-11-14), not applied in production: data only, activates the 120 grade6_9 rows after 2c, behind locked count, order and content-fingerprint guards; each step needs its own owner GO",
   "20261114203121_english_activate_2e_batch4.sql":
     "English 5,000 phase 2, step 2e (owner decision 2026-11-14), not applied in production: data only, activates the 500 batch4 rows after 2d and the teacher sample, behind locked count, order and content-fingerprint guards; each step needs its own owner GO",
+  "20261223010000_e2e_reset_self.sql":
+    "SEC-KEY-01 P6 (owner decision 2026-12-23: NOLOGIN reset-owner architecture accepted in principle), not applied in production: it adds e2e_reset_self(text) for verified, marked E2E test accounts only (NOLOGIN e2e_reset_owner, DELETE-only grant + two DELETE policies on question_instances, no postgres-owned writer); no repository code calls it yet; applying it needs its own owner GO",
 });
 
 // Merged in the repository, NOT applied in production, and APPLIED here anyway — by owner decision

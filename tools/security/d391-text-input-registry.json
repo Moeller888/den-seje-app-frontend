@@ -49,6 +49,18 @@
         "GRANT EXECUTE ON FUNCTION public.display_name_is_valid(text) TO authenticated, service_role"
       ]
     },
+    "e2e_reset_self(text)": {
+      "class": "system-values",
+      "review": "audited",
+      "note": "p_fixture is checked against a fixed list (only 'baseline') before anything happens; any other value raises. It is written only to private.e2e_reset_log (no API role can read it) and returned to the caller. Callable only by authenticated, and only acts for a verified, marked E2E test account (NOLOGIN reset owner, SECURITY INVOKER wrapper); never shown to another pupil. Not in production (migration not applied); repo body audited 2026-12-23.",
+      "source": "20261223010000_e2e_reset_self.sql",
+      "sha256": "87925ffe5407d7b4",
+      "privileges": [
+        "REVOKE ALL ON FUNCTION public.e2e_reset_self(text) FROM PUBLIC",
+        "REVOKE ALL ON FUNCTION public.e2e_reset_self(text) FROM anon, service_role",
+        "GRANT EXECUTE ON FUNCTION public.e2e_reset_self(text) TO authenticated"
+      ]
+    },
     "equip_item(text)": {
       "class": "system-values",
       "review": "audited",

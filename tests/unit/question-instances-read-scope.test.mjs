@@ -444,6 +444,93 @@ test("reviewed INSERT-narrowing migrations contain only DROP of named INSERT pol
   }
 });
 
+// Later migrations that give ONE dedicated, unreachable role a DELETE of its caller's own rows and
+// NOTHING ELSE. This clarifies — does not weaken — the invariant of this file ("nothing may widen who
+// can READ question_instances rows"): a DELETE privilege without any SELECT privilege cannot read a
+// row or a column (PostgreSQL refuses every DELETE with WHERE, RETURNING, USING or a sub-select), so
+// it changes no read scope. Verified statement by statement below. An entry is accepted only if:
+//   * the ONLY statements touching question_instances are exactly one `GRANT DELETE ... TO <role>`
+//     and DELETE policies `TO <role>` whose predicate is `student_id = private.e2e_uid()`;
+//   * the role is created in the same file NOLOGIN, NOINHERIT and NOBYPASSRLS;
+//   * the role is granted to no API role (anon, authenticated, service_role, authenticator, PUBLIC) —
+//     only to the migration role, without INHERIT;
+//   * no SELECT/INSERT/UPDATE on question_instances is granted to anyone in the file.
+const REVIEWED_LATER_DELETE_ONLY = {
+  "20261223010000_e2e_reset_self.sql": {
+    role: "e2e_reset_owner",
+    reason: "E2E accounts reset themselves (e2e_reset_self). The NOLOGIN role e2e_reset_owner that owns " +
+      "the reset logic may delete only the CALLER's own question_instances (two DELETE policies, one " +
+      "PERMISSIVE and one RESTRICTIVE, both student_id = private.e2e_uid()); it has no SELECT on any " +
+      "column, so it reads nothing. No existing policy, RLS setting or privilege of any other role on " +
+      "the table changes (proven before/after in e2e-reset-self-migration-run.test.mjs T-24).",
+  },
+};
+
+function deleteOnlyViolations(body, role) {
+  const violations = [];
+  const sqlText = executableSql(body);
+  const statements = sqlText.split(";").map((s) => s.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const grant = new RegExp(String.raw`^GRANT DELETE ON TABLE public\.question_instances TO ${role}$`);
+  const policy = new RegExp(String.raw`^CREATE POLICY ${role}_[a-z_]+ ON public\.question_instances AS (PERMISSIVE|RESTRICTIVE) ` +
+    String.raw`FOR DELETE TO ${role} USING \(student_id = private\.e2e_uid\(\)\)$`);
+  let grants = 0, policies = 0;
+  for (const s of statements.filter((x) => touchesReadScope(x + ";"))) {
+    if (grant.test(s)) grants++;
+    else if (policy.test(s)) policies++;
+    else violations.push(`touches question_instances beyond a DELETE-only grant/policy: "${s.slice(0, 160)}"`);
+  }
+  if (grants !== 1) violations.push(`expected exactly one GRANT DELETE to ${role}, found ${grants}`);
+  if (policies < 1) violations.push(`expected at least one own-rows DELETE policy for ${role}`);
+  if (!new RegExp(String.raw`CREATE ROLE ${role} NOLOGIN\b[^;]*\bNOINHERIT\b[^;]*\bNOBYPASSRLS\b`).test(sqlText)) {
+    violations.push(`${role} is not created NOLOGIN NOINHERIT NOBYPASSRLS in the same file`);
+  }
+  const memberships = statements.filter((s) => new RegExp(String.raw`^GRANT ${role} TO `).test(s));
+  for (const s of memberships) {
+    if (!/^GRANT \w+ TO postgres WITH INHERIT FALSE, SET TRUE$/.test(s)) violations.push(`unexpected membership grant: "${s}"`);
+  }
+  if (/\bGRANT\b[^;]*\b(SELECT|INSERT|UPDATE|ALL)\b[^;]*\bON\s+(?:TABLE\s+)?public\.question_instances\b/i.test(sqlText)) {
+    violations.push("grants a read or write other than DELETE on question_instances");
+  }
+  return violations;
+}
+
+test("reviewed DELETE-only migrations widen no read scope and reach only the caller's own rows", () => {
+  const dir = join(REPO, "supabase", "migrations");
+  assert.deepEqual(Object.keys(REVIEWED_LATER_DELETE_ONLY), ["20261223010000_e2e_reset_self.sql"],
+    "adding an exception is a reviewed decision — extend this list deliberately, never by pattern");
+  for (const [name, { role, reason }] of Object.entries(REVIEWED_LATER_DELETE_ONLY)) {
+    assert.ok(typeof reason === "string" && reason.length > 0, `${name} must state why it is safe`);
+    assert.deepEqual(deleteOnlyViolations(readFileSync(join(dir, name), "utf8"), role), [], name);
+  }
+});
+
+test("the DELETE-only check refuses anything that could read or reach others", () => {
+  const ok = [
+    "CREATE ROLE r1 NOLOGIN NOSUPERUSER NOINHERIT NOBYPASSRLS;",
+    "GRANT r1 TO postgres WITH INHERIT FALSE, SET TRUE;",
+    "GRANT DELETE ON TABLE public.question_instances TO r1;",
+    "CREATE POLICY r1_del ON public.question_instances AS PERMISSIVE FOR DELETE TO r1 USING (student_id = private.e2e_uid());",
+  ].join("\n");
+  assert.deepEqual(deleteOnlyViolations(ok, "r1"), []);
+  const bad = {
+    "SELECT grant": ok.replace("GRANT DELETE ON", "GRANT SELECT, DELETE ON"),
+    "column SELECT": ok + "\nGRANT SELECT (student_id) ON public.question_instances TO r1;",
+    "SELECT policy": ok + "\nCREATE POLICY r1_sel ON public.question_instances FOR SELECT TO r1 USING (true);",
+    "loose predicate": ok.replace("USING (student_id = private.e2e_uid())", "USING (true)"),
+    "policy to authenticated": ok.replace("FOR DELETE TO r1", "FOR DELETE TO authenticated"),
+    "role can log in": ok.replace("NOLOGIN", "LOGIN"),
+    "role bypasses RLS": ok.replace("NOBYPASSRLS", "BYPASSRLS"),
+    "role granted to authenticator": ok + "\nGRANT r1 TO authenticator;",
+    "role inherited by postgres": ok.replace("WITH INHERIT FALSE, SET TRUE", "WITH INHERIT TRUE, SET TRUE"),
+    "RLS disabled": ok + "\nALTER TABLE public.question_instances DISABLE ROW LEVEL SECURITY;",
+    "definer reader": ok + "\nCREATE FUNCTION f() RETURNS int LANGUAGE sql SECURITY DEFINER AS $$ SELECT count(*)::int FROM public.question_instances $$;",
+    "no grant": ok.replace("GRANT DELETE ON TABLE public.question_instances TO r1;", ""),
+  };
+  for (const [label, body] of Object.entries(bad)) {
+    assert.notDeepEqual(deleteOnlyViolations(body, "r1"), [], label);
+  }
+});
+
 // Later migrations that touch question_instances privileges ONLY to take the answer key away from
 // clients (audit E1/P3) — table-level SELECT is replaced by a column grant that omits correct_answer.
 // Rows stay governed by the unchanged SELECT policies; the set of client-readable COLUMNS shrinks.
@@ -597,6 +684,7 @@ test("the migration sorts after every migration that touches question_instances"
     .filter((n) => !Object.hasOwn(REVIEWED_LATER_INSERT_NARROWING, n))
     .filter((n) => !Object.hasOwn(REVIEWED_LATER_SELECT_NARROWING, n))
     .filter((n) => !Object.hasOwn(REVIEWED_LATER_UPDATE_NARROWING, n))
+    .filter((n) => !Object.hasOwn(REVIEWED_LATER_DELETE_ONLY, n))
     .sort();
   assert.ok(touching.includes("20260923000000_question_instances_teacher_read_scope.sql"),
     "this migration must be present in the tree");
