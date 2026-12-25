@@ -1,5 +1,19 @@
 {
  "beskrivelse": "Ejerens godkendelsesregister for beskyttede ændringer i mestringssuiten, skema 2 (D-399). Gælder kun, som det står i den betroede basis (main). Hver post binder et PR-nummer, basisens fingeraftryk (hele den beskyttede mængde uden registret) og præcis ændringsmængden sti → {før, efter} (SHA-256 eller null). Poster tilføjes kun, i en særskilt PR, der ikke ændrer andet; ingen post må godkende registret selv eller sin egen register-PR. Registret er risikoniveau 3: posten bliver først gyldig, når ejeren selv har merget register-PR'en. Poster fjernes eller ændres aldrig.",
  "skema": "godkendelser-2",
- "godkendelser": []
+ "godkendelser": [
+  {
+   "id": "G-1",
+   "pr": 810,
+   "basis_fingeraftryk": "382c2d152daba04546649b72520882de24f248d634fe76262bc7c6686b1c62b5",
+   "ændringer": {
+    ".github/workflows/mastery-vagt.yml": {
+     "før": null,
+     "efter": "9025c0991cc5ba745fadde2b9b821a9b50f8018bfe09db9850dfc4de502293b4"
+    }
+   },
+   "dato": "2026-12-25",
+   "ejerbeslutning": "D-399 E1: ejeren godkender i ejerordren af 2026-12-25 netop tilføjelsen af .github/workflows/mastery-vagt.yml i PR #810 (E2); ingen andre ændringer og ingen mergegodkendelse"
+  }
+ ]
 }
