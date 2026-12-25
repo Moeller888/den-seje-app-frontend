@@ -610,6 +610,52 @@
       text-align: center;
     }
 
+    /* ── Hold og navne (D-396 / D-395) ───────────────────────── */
+
+    .cg-summary { font-size: 14px; color: var(--text-muted); margin-bottom: 12px; }
+    .cg-subtitle { font-size: 13px; color: var(--text-bright); margin: 4px 0 8px; }
+    .cg-groups { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+    .cg-group-list, .cg-rows, .cg-confirm-list { list-style: none; margin: 0; padding: 0; }
+    .cg-group { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 6px 0; }
+    .cg-group-name { font-weight: bold; color: var(--text-main); }
+    .cg-create, .cg-tools, .cg-bulk { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: flex-end; margin-top: 10px; }
+    .cg-field { display: flex; flex-direction: column; min-width: 0; }
+    .cg-field input, .cg-field select { min-width: 0; width: 100%; max-width: 260px; }
+    .cg-field--inline { flex-direction: row; align-items: center; }
+    .cg-tools input[type="search"] { padding: 8px 12px; background: var(--bg-main); color: var(--text-main);
+      border: 1.5px solid var(--border-btn); border-radius: 8px; font-family: inherit; font-size: 16px; }
+    .cg-bulk { padding: 10px; border-radius: 10px; background: var(--bg-main); border: 1px solid var(--border); align-items: center; }
+    .cg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--text-main); }
+    .cg-check input, .cg-row-check { width: 20px; height: 20px; accent-color: var(--accent, #7c3aed); flex: none; }
+    .cg-selcount { font-size: 13px; color: var(--text-muted); min-width: 92px; }
+    .cg-btn--quiet { background: transparent; color: var(--accent, #7c3aed); border: 1px solid var(--accent, #7c3aed); }
+    .cg-btn--small { padding: 5px 12px; font-size: 13px; }
+    .cg-confirm { margin-top: 10px; padding: 12px; border-radius: 10px; border: 1.5px solid var(--accent, #7c3aed); }
+    .cg-confirm-text { margin-bottom: 8px; font-weight: bold; color: var(--text-main); }
+    .cg-confirm-list { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; font-size: 14px; color: var(--text-main); }
+    .cg-confirm button + button { margin-left: 8px; }
+    .cg-status { min-height: 20px; margin: 10px 0 4px; font-size: 14px; font-weight: bold; }
+    .cg-status--ok { color: var(--success, #2e7d32); }
+    .cg-status--error { color: var(--error-bright, #ef5350); }
+    .cg-row { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; border-top: 1px solid var(--border); }
+    .cg-row-main { flex: 1; min-width: 0; }
+    .cg-login { overflow-wrap: anywhere; }
+    .cg-row-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 4px; font-size: 13px; color: var(--text-muted); }
+    .cg-label { color: var(--text-muted); }
+    .cg-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); color: var(--text-main); }
+    .cg-badge--group { border-color: var(--accent, #7c3aed); color: var(--accent, #7c3aed); font-weight: bold; }
+    .cg-badge--warn { border-color: var(--warning, #b26a00); color: var(--warning, #b26a00); }
+    .cg-suggest { font-style: italic; }
+    .cg-empty { padding: 10px 0; font-size: 14px; color: var(--text-muted); }
+    .cg-empty.is-error { color: var(--error-bright, #ef5350); font-weight: bold; }
+    .cg-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+    @media (max-width: 480px) {
+      .cg-bulk > button, .cg-create > button { flex: 1 1 100%; }
+      .cg-field input, .cg-field select { max-width: none; }
+      .cg-tools .cg-field, .cg-create .cg-field { flex: 1 1 100%; }
+    }
+
     @media (min-width: 600px) {
       .page { padding: 0; }
       body { padding: 24px; }
@@ -694,6 +740,10 @@
     <div id="studentList"><p class="panel-state">Indl&#230;ser...</p></div>
   </div>
 
+  <!-- D-396 + D-395: class groups and the names classmates see. Filled by js/class-groups/admin-panel.js; stays hidden
+       until the backend answers (migration not applied = nothing shown). -->
+  <div class="box" id="classGroupsBox" hidden></div>
+
   </div>
 
   <div class="box" id="createBox" hidden>
@@ -706,6 +756,10 @@
       <label class="create-field">
         <span class="form-label">Midlertidig adgangskode</span>
         <input type="password" id="studentPassword" autocomplete="new-password" placeholder="Mindst 6 tegn">
+      </label>
+      <label class="create-field" id="createGroupField" hidden>
+        <span class="form-label">Hold (valgfrit)</span>
+        <select id="createGroup"><option value="">Intet hold</option></select>
       </label>
       <button id="createStudentBtn">Opret elev</button>
     </div>

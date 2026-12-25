@@ -1,4 +1,6 @@
 import { supabase } from "./supabase.js";
+import { mountClassGroupsAdmin } from "./class-groups/admin-panel.js";
+import { isValidAdminName } from "./class-groups/model.js";
 
 /* ========================
    AUTH
@@ -62,6 +64,41 @@ const firstRunSection = document.getElementById("firstRun");
 const firstRunCta = document.getElementById("firstRunCta");
 const pageLoading = document.getElementById("pageLoading");
 const logoutBtn = document.getElementById("logoutBtn");
+const createGroupField = document.getElementById("createGroupField");
+const createGroupSelect = document.getElementById("createGroup");
+
+/* ========================
+   HOLD OG NAVNE (D-396 + D-395)
+   The groups and the names classmates see, in one panel (js/class-groups/admin-panel.js). It stays hidden until the
+   backend answers, so this page is unchanged while the migrations are not applied. The create form offers the
+   teacher's groups as an optional choice for a new pupil.
+======================== */
+
+function fillCreateGroups(groups) {
+  if (!createGroupField || !createGroupSelect) return;
+  const list = Array.isArray(groups) ? groups : [];
+  const prev = createGroupSelect.value;
+  createGroupSelect.replaceChildren();
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "Intet hold";
+  createGroupSelect.appendChild(none);
+  for (const g of list) {
+    const o = document.createElement("option");
+    o.value = g.id;
+    o.textContent = g.name;
+    createGroupSelect.appendChild(o);
+  }
+  createGroupSelect.value = list.some(g => g.id === prev) ? prev : "";
+  createGroupField.hidden = list.length === 0;
+}
+
+const classGroups = mountClassGroupsAdmin({
+  box: document.getElementById("classGroupsBox"),
+  rpc: (fn, args) => supabase.rpc(fn, args),
+  getVisibility: () => rosterStudents,
+  onGroupsChanged: fillCreateGroups,
+});
 
 /* ========================
    LOGOUT
@@ -150,6 +187,14 @@ function showCreateSuccess(email) {
     "og løser nogle startopgaver, så opgaverne passer til elevens niveau.";
 
   box.append(title, give, next);
+
+  // D-395: the name classmates see is set once from the login the teacher chose (trigger), and only the teacher changes it.
+  const local = email.split("@")[0];
+  if (classGroups?.available() && isValidAdminName(local)) {
+    const name = document.createElement("p");
+    name.textContent = "Klassekammeraterne ser navnet " + local + ". Du kan ændre det under Hold og navne.";
+    box.append(name);
+  }
   createMessage.appendChild(box);
 }
 
@@ -176,6 +221,8 @@ createStudentBtn.addEventListener("click", async () => {
   }
 
   createStudentBtn.disabled = true;
+
+  const chosenGroup = createGroupField && !createGroupField.hidden ? createGroupSelect.value : "";
 
   let data = null;
   let error = null;
@@ -204,6 +251,20 @@ createStudentBtn.addEventListener("click", async () => {
   // The new pupil changes the roster, so every panel that reads it is reloaded — including the
   // switch from first run to the full dashboard after the very first pupil.
   await refreshAfterRosterChange();
+
+  if (chosenGroup && classGroups?.available()) {
+    // The id create-student returned for the account this request created (absent from an older deployment → nobody is
+    // placed, and the teacher is told so).
+    const newId = typeof data?.student_id === "string" ? data.student_id : null;
+    const placed = await classGroups.placeNewStudent(newId, chosenGroup);
+    if (placed.text) {
+      const p = document.createElement("p");
+      p.id = "createGroupResult";
+      p.className = placed.ok ? "" : "create-error";
+      p.textContent = placed.text;
+      document.getElementById("createSuccess")?.appendChild(p);
+    }
+  }
 
   createStudentBtn.disabled = false;
   createBox?.scrollIntoView({ block: "nearest" });
@@ -1041,6 +1102,7 @@ async function refreshAfterRosterChange() {
   await loadClassOverview();
   await loadDomainPanel();
   await loadSpotlightPanel();
+  await classGroups?.refresh();
 }
 
 /* ========================
@@ -1181,4 +1243,5 @@ if (!rosterLoaded || rosterStudents.length > 0) {
   await loadClassOverview();
   await loadDomainPanel();
   await loadSpotlightPanel();
+  if (rosterStudents.length > 0) await classGroups?.refresh();
 }
