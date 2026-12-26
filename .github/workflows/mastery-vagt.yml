@@ -1,0 +1,73 @@
+# Manifestvagt for mestringssuiten, version 0.3.0 (D-399; reviewfund F-1 og N-1 til N-7). Kun syntetiske data; ingen
+# produktion, ingen hemmeligheder.
+#
+# Eget workflow, kun pull_request mod main og UDEN job-betingelse (N-7): jobbet kan ikke springes over af en if:, og
+# tools/merge/expected-checks.json forventer "success" for mastery-manifest-vagt (skipped og neutral stopper merge).
+# Checket gøres ikke obligatorisk i regelsættet: GitHub tæller et sprunget job som bestået der (D-399, afsnit om
+# gendannelse).
+#
+# Tillidsgrænse: basis er merge-committens første forælder (main, som GitHub har bygget merge-committen på; PR'en kan
+# ikke vælge den). Vagtens to filer hentes fra basis med git show og køres derfra. Kommandolinjen kontrollerer selv, at
+# begge er byte-identiske med basis, og fejler lukket (N-6): exitkoden er 1, indtil en vurdering er fuldført. Trinnet
+# kræver desuden, at FØRSTE linje i udskriften er en godkendende statuslinje.
+#
+# GRÆNSE (F-1): under pull_request kommer denne fil fra PR'ens merge-commit. Ændringer af filen er beskyttede (vagten
+# kræver registergodkendelse) og risikoniveau 3, men en PR, der neutraliserer trinnet, stoppes kun af ejerens review,
+# indtil agenterne skriver under egne identiteter uden Workflows-tilladelse.
+#
+# Ingen pull_request_target, ingen workflow_dispatch, ingen secrets, ingen environments, kun contents: read.
+# Actions er låst til commit-SHA (v4.4.0). Node er låst til præcis version.
+name: Mastery-vagt
+
+on:
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mastery-vagt-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  manifest-vagt:
+    name: mastery-manifest-vagt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      PR_NUMMER: ${{ github.event.pull_request.number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          path: pr
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.1
+      - name: Miljø (Node og fri hukommelse)
+        run: node --version && free -m
+      - name: Manifestvagt fra basisens egen kopi
+        run: |
+          set -euo pipefail
+          if ! git -C pr rev-parse --verify --quiet "HEAD^2" > /dev/null; then
+            echo "manifest-vagt: INGEN BETROET BASIS – checkoutet er ikke GitHubs merge-commit"
+            exit 1
+          fi
+          MC="$(git -C pr rev-parse HEAD)"
+          BASIS="$(git -C pr rev-parse "HEAD^1")"
+          echo "Basis: merge-committens første forælder $BASIS; merge-commit $MC; PR #$PR_NUMMER"
+          mkdir -p "$RUNNER_TEMP/basis/tools/mastery-fold"
+          for f in manifest-vagt.mjs manifest-vagt-cli.mjs; do
+            if ! git -C pr show "$BASIS:tools/mastery-fold/$f" > "$RUNNER_TEMP/basis/tools/mastery-fold/$f"; then
+              echo "manifest-vagt: INGEN BETROET BASIS – basis har ikke tools/mastery-fold/$f"
+              exit 1
+            fi
+          done
+          node "$RUNNER_TEMP/basis/tools/mastery-fold/manifest-vagt-cli.mjs" --repo pr --merge-commit "$MC" --pr-nummer "$PR_NUMMER" | tee "$RUNNER_TEMP/vagt.txt"
+          head -n 1 "$RUNNER_TEMP/vagt.txt" | grep -Eqx 'manifest-vagt-0\.3\.0: (UÆNDRET|GODKENDT|REGISTERÆNDRING)'
