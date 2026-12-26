@@ -61,6 +61,7 @@ Hver type sættes kun på en genkendt linje fra projektets egne workflows. Alt a
 | `INFRA-BROWSER` | `browser-launch-check: <browser> cannot launch` uden installationsfejl | browseren kan ikke starte; ingen test kørte |
 | `INFRA-ARTIFACT` | "Failed to CreateArtifact" i et upload-trin | GitHubs artefakttjeneste. **Testene er afgjort i loggen ovenfor** og kan læses der |
 | `TEST-FAILURE` | Playwright `unexpected > 0` / "N failed", eller `ℹ fail N` fra node --test | en test fejlede |
+| `UDSKUDT-DRAFT` | en isoleret bane, hvis fejlede trin er præcis "Draft PR — full isolated E2E deferred until ready for review (fails closed, never green)", OG hvis log har fejllinjen "Denne PR er en draft. Den fulde isolerede suite kører, når PR'en markeres klar til review …" | **ingen testfejl**: Actions-optimering trin 1 (ejer-GO 2026-12-25). En draft-PR's baner fejler bevidst i stedet for at blive sprunget over, for et sprunget job tæller som bestået i rulesettet. Markér PR'en klar til review for den fulde kørsel; en genkørsel af draft-kørslen bliver rød igen. `VERIFICERET` kun med begge kendetegn i en fuldstændig log. Samlejobbet `isolated-e2e (alle baner)` får `UDSKUDT-DRAFT` som `SANDSYNLIGT`, kun når hver fejlet bane i kørslen er en verificeret draft-bane |
 | `UKENDT` | intet af ovenstående | læs loggen; navnet på det fejlede trin står i rapporten |
 
 **Bevidste grænser:**

@@ -1,10 +1,15 @@
 // D-110 / D-241: the isolated E2E's docs-only fast path (tests/isolated/scope.mjs). "docs-md" only for
-// pure Markdown under docs/; every other change, every doubt and every error → "full". The workflow
-// keeps the check `isolated-e2e (run 1)` on both paths and gates every heavy step on the exact value.
+// pure Markdown under docs/; every other change, every doubt and every error → "full". Actions
+// optimisation step 1 (owner GO 2026-12-25): a draft pull request gets "draft-deferred" and its lanes FAIL
+// (never skipped — a skipped job passes a required check). The workflow keeps the check
+// `isolated-e2e (run 1)` on every path and gates every heavy step on the exact values.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { scopeFor, recheck, planScope, pathsOf, parseNameStatus, DOCS_MD, FULL } from "../isolated/scope.mjs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { spawnSync } from "node:child_process";
+import { scopeFor, recheck, planScope, pathsOf, parseNameStatus, DOCS_MD, FULL, DRAFT_DEFERRED } from "../isolated/scope.mjs";
 
 const f = (filename, status = "modified", previous_filename) => ({ filename, status, ...(previous_filename ? { previous_filename } : {}) });
 const scope = (files, expectedCount = files.length) => scopeFor({ files, expectedCount }).scope;
@@ -71,7 +76,8 @@ test("an incomplete or unverifiable list is full", () => {
 // NUL-separated output (and the independent --name-only count).
 const NUL = String.fromCharCode(0);
 const HEAD = "a".repeat(40), BASE = "b".repeat(40), PRHEAD = "c".repeat(40);
-const fakeGit = ({ parents = `${HEAD} ${BASE} ${PRHEAD}`, nameStatus, nameOnly, fail } = {}) => (args) => {
+const fakeGit = ({ parents = `${HEAD} ${BASE} ${PRHEAD}`, nameStatus, nameOnly, fail, calls } = {}) => (args) => {
+  calls?.push(args);
   if (fail === args[0]) throw new Error("fatal: bad revision 'HEAD^1'");
   if (args[0] === "rev-list") return parents + "\n";
   if (args.includes("--name-status")) return nameStatus;
@@ -123,6 +129,41 @@ test("the fast-path re-check refuses anything but a valid docs-md list (red, nev
   assert.equal(recheck(Buffer.from("{").toString("base64")).ok, false);
 });
 
+test("step 1: a draft pull request is draft-deferred — only the exact string \"true\", only for pull_request, before anything else", () => {
+  const calls = [];
+  const code = { nameStatus: z("M", "app.js"), nameOnly: z("app.js"), calls };
+  const docs = { nameStatus: z("M", "docs/a.md"), nameOnly: z("docs/a.md") };
+  const plan = (draft, o = code, event = "pull_request") => planScope({ event, headSha: PRHEAD, git: fakeGit(o), draft });
+  const d = plan("true");
+  assert.equal(d.scope, DRAFT_DEFERRED);
+  assert.deepEqual(d.files, []);
+  assert.equal(calls.length, 0, "a draft needs no change list");
+  assert.equal(plan("true", docs).scope, DRAFT_DEFERRED, "a docs-only draft is deferred too: a draft is never green");
+  for (const v of ["false", "", undefined, null, "TRUE", "True", " true", "1", true]) {
+    assert.equal(plan(v).scope, FULL, `draft=${JSON.stringify(v)} → the normal path (code → full)`);
+    assert.equal(plan(v, docs).scope, DOCS_MD, `draft=${JSON.stringify(v)} → the normal path (docs → docs-md, D-241 unchanged)`);
+  }
+  assert.equal(plan("true", code, "push").scope, FULL, "push is always full");
+  assert.equal(plan("true", code, "workflow_dispatch").scope, FULL, "dispatch is always full");
+  // The fast-path re-check never accepts a deferred plan's empty list.
+  assert.equal(recheck("").ok, false);
+});
+
+test("step 1: the plan command line reads DRAFT from the environment and writes scope=draft-deferred", () => {
+  const dir = mkdtempSync(join(tmpdir(), "scope-cli-"));
+  try {
+    const out = join(dir, "github_output");
+    const script = new URL("../isolated/scope.mjs", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1");
+    const run = (draft) => spawnSync(process.execPath, [script, "plan"], { encoding: "utf8", env: { PATH: process.env.PATH, EVENT: "pull_request", HEAD_SHA: "c".repeat(40), DRAFT: draft, GITHUB_OUTPUT: out } });
+    const r = run("true");
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(readFileSync(out, "utf8"), /^scope=draft-deferred\nfiles_b64=\n$/);
+    assert.match(r.stdout, /isolated scope: draft-deferred/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("workflow: the check runs on both paths, only the exact value skips, the guard still runs first", () => {
   const wf = readFileSync(new URL("../../.github/workflows/isolated-e2e.yml", import.meta.url), "utf8");
   const job = wf.slice(wf.indexOf("\n  isolated-e2e:\n"));
@@ -134,8 +175,19 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
   assert.match(job, /name: isolated-e2e \(run \$\{\{ matrix\.run \}\}\$\{\{ matrix\.profile == 'k1' && ', K1-testprofil' \|\| matrix\.profile == 'introduction' && ', introduktion-testprofil' \|\| '' \}\}\)/);
   const steps = job.split("\n      - ").slice(1);
   const name = (s) => (s.match(/^(?:name|uses): (.*)/) ?? [])[1] ?? "";
+  // Step 1: the draft step comes RIGHT AFTER the guard (the guard stays the first step that runs anything), runs only
+  // for the exact value, and fails. Nothing may run past its failure except the always()/failure() steps.
+  const DRAFT_STEP = "Draft PR — full isolated E2E deferred until ready for review (fails closed, never green)";
+  const di = steps.findIndex((s) => name(s) === DRAFT_STEP);
+  assert.ok(di > 0 && name(steps[di - 1]).startsWith("Guard —"), "the draft step directly follows the guard");
+  assert.ok(steps.slice(0, di).every((s) => /^(?:uses: actions\/(?:checkout|setup-node)@|name: Guard —)/.test(s)), "before it: only checkout, setup-node and the guard");
+  assert.match(steps[di], /\n        if: needs\.plan\.outputs\.scope == 'draft-deferred'\n/);
+  assert.match(steps[di], /\n          exit 1\n/);
+  assert.equal(steps.filter((s) => s.includes("draft-deferred")).length, 1, "only the draft step reads the value");
+  assert.doesNotMatch(job, /continue-on-error|cancelled\(\)|!failure|success\(\) \|\|/, "no step may run past the draft step's failure");
   for (const s of steps) {
     const n = name(s);
+    if (n === DRAFT_STEP) continue;
     if (/^actions\/(checkout|setup-node)@/.test(n) || n.startsWith("Guard —")) { assert.doesNotMatch(s, /\n        if:/, n); continue; }
     if (n.startsWith("Docs-only fast path")) { assert.match(s, /\n        if: needs\.plan\.outputs\.scope == 'docs-md'\n/); continue; }
     // D-261: the one step that writes main's Playwright cache — skipped on docs-md like the rest, and
@@ -169,8 +221,17 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
     // decision step must run on EVERY path, docs-md included (a docs-only change concludes the lanes success with
     // their steps skipped, and the aggregate must still read the job list) — so it may carry no `if:` at all.
     if (n === "Every required isolated lane must exist and have passed") { assert.doesNotMatch(s, /\n        if:/, n); continue; }
-    // Every other step: skipped ONLY for the exact value "docs-md"; any other value runs it.
+    // Every other step: skipped ONLY for the exact value "docs-md"; any other value runs it (and after the draft
+    // step's failure, GitHub's implicit success() skips every one without always()/failure()).
     assert.match(s, /\n        if: (?:(?:always|failure)\(\) && )?needs\.plan\.outputs\.scope != 'docs-md'\n/, n);
+  }
+  // The always()/failure() steps that do run on a draft only report, upload or stop — and cannot fail the run green.
+  for (const s of steps.filter((x) => /\n        if: (?:always|failure)\(\)/.test(x))) {
+    assert.match(name(s), /^(?:Diagnostics \(on failure\)|Upload report|Stop local Supabase)$/, name(s));
+    // …and they can only report, upload or stop: no install, no test runner, no script in their `run:`.
+    const body = s.includes("\n        run:") ? s.slice(s.indexOf("\n        run:")) : "";
+    assert.doesNotMatch(body, /\b(?:npm|npx|node|playwright|pnpm|deno)\b/, name(s));
+    assert.ok(body !== "" || /\n        uses: actions\/upload-artifact@v4\n/.test(s), `${name(s)}: either a short run or the upload action`);
   }
   assert.ok(steps.findIndex((s) => name(s).startsWith("Guard —")) < steps.findIndex((s) => name(s).startsWith("Docs-only fast path")));
   // The plan reads the change set from the merge commit (depth 2) — no token, no secret, no extra
@@ -178,6 +239,10 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
   const plan = wf.slice(wf.indexOf("\n  plan:\n"), wf.indexOf("\n  isolated-e2e:\n"));
   assert.match(plan, /- uses: actions\/checkout@v4\n        with:\n          fetch-depth: 2\n/);
   assert.match(plan, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+  assert.match(plan, /\n          DRAFT: \$\{\{ github\.event\.pull_request\.draft \}\}\n/);
+  // Step 1: ready_for_review starts the full run on the same head; the other default types stay.
+  const on = wf.slice(wf.indexOf("\non:\n"), wf.indexOf("\npermissions:"));
+  assert.match(on, /\n  pull_request:\n    branches: \[ main \]\n    types: \[ opened, synchronize, reopened, ready_for_review \]\n/);
   assert.doesNotMatch(plan, /TOKEN|secrets\.|permissions:/);
   assert.match(wf, /run: node tests\/isolated\/scope\.mjs plan/);
   assert.match(wf, /scope: \$\{\{ steps\.scope\.outputs\.scope \}\}/);

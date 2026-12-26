@@ -30,6 +30,7 @@ export const CATEGORY = Object.freeze({
   INFRA_BROWSER: "INFRA-BROWSER",
   INFRA_ARTIFACT: "INFRA-ARTIFACT",
   TEST_FAILURE: "TEST-FAILURE",
+  DRAFT_DEFERRED: "UDSKUDT-DRAFT",
   UNKNOWN: "UKENDT",
 });
 export const LEVEL = Object.freeze({ VERIFIED: "VERIFICERET", PROBABLE: "SANDSYNLIGT", UNKNOWN: "UKENDT" });
@@ -48,6 +49,7 @@ const ADVICE = {
   [CATEGORY.INFRA_BROWSER]: ["browser kan ikke starte: tjek systempakker/image; ingen test kørte", "genkørsel kræver GO"],
   [CATEGORY.INFRA_ARTIFACT]: ["GitHubs artefakttjeneste: testene er dog afgjort i loggen ovenfor", "genkørsel kræver GO"],
   [CATEGORY.TEST_FAILURE]: ["læs den fejlede test: produktregression eller testfejl afgøres af en agent/et menneske, aldrig af værktøjet", "rettelse kræver GO"],
+  [CATEGORY.DRAFT_DEFERRED]: ["ingen testfejl: banen er bevidst rød på en draft-PR; markér PR'en klar til review for den fulde kørsel (en genkørsel af draft-kørslen hjælper ikke)", "nej"],
   [CATEGORY.UNKNOWN]: ["læs loggen manuelt; ingen genkendt årsag", "afklaring"],
 };
 
@@ -143,6 +145,13 @@ export function facts(logText = "") {
 }
 
 // Klassificér ét job. `newerRunAt` = createdAt for en nyere kørsel af samme workflow på samme branch (hvis nogen).
+// Actions-optimering trin 1 (ejer-GO 2026-12-25): en draft-PR's isolerede baner fejler bevidst i ét bestemt trin
+// (.github/workflows/isolated-e2e.yml) med én bestemt fejltekst. Kun når BEGGE ses, er det "udskudt", ikke en fejl.
+export const DRAFT_STEP = "Draft PR — full isolated E2E deferred until ready for review (fails closed, never green)";
+export const DRAFT_MARKER = "Denne PR er en draft. Den fulde isolerede suite kører, når PR'en markeres klar til review";
+const ISOLATED_LANE = /^isolated-e2e \(run \d+(, [^)]+)?\)$/;
+export const ISOLATED_AGGREGATE = "isolated-e2e (alle baner)";
+
 export function classifyJob(job, logText = "", { newerRunAt = null } = {}) {
   const lines = logLines(logText);
   const f = facts(logText);
@@ -182,6 +191,11 @@ export function classifyJob(job, logText = "", { newerRunAt = null } = {}) {
     return out(CATEGORY.UNKNOWN, `log ikke tilgængelig${failedStep ? `; fejlet trin: "${failedStep.name}"` : ""}`, LEVEL.UNKNOWN);
   }
   // failure — mest specifikke, projekt-egne markører først.
+  const failedFirst = (job.steps ?? []).find((s) => s.conclusion === "failure");
+  if (ISOLATED_LANE.test(String(job.name)) && failedFirst?.name === DRAFT_STEP) {
+    const mark = lines.find((l) => l.startsWith("##[error]" + DRAFT_MARKER));
+    if (mark) return out(CATEGORY.DRAFT_DEFERRED, mark.replace(/^##\[error\]/, ""), lvl(LEVEL.VERIFIED));
+  }
   const runner = first(lines, /Playwright does not support \S+ on \S+/);
   if (runner) return out(CATEGORY.INFRA_RUNNER, runner, lvl(LEVEL.VERIFIED));
   const launch = first(lines, /^browser-launch-check: \S+ cannot launch/);
@@ -196,6 +210,18 @@ export function classifyJob(job, logText = "", { newerRunAt = null } = {}) {
   const artifact = first(lines, /Failed to CreateArtifact|Failed to make request after \d+ attempts/);
   if (artifact && failedStep && /upload/i.test(failedStep.name)) return out(CATEGORY.INFRA_ARTIFACT, artifact, lvl(LEVEL.VERIFIED));
   return out(CATEGORY.UNKNOWN, failedStep ? `fejlet trin: "${failedStep.name}"` : "ingen genkendt linje", LEVEL.UNKNOWN);
+}
+
+// Samlejobbet "isolated-e2e (alle baner)" fejler, når banerne fejler. Er HVER fejlet bane i kørslen en verificeret
+// udskudt draft-bane, er samlejobbets fejl en følge heraf (udledt, derfor SANDSYNLIGT). Én anden fejlet eller ukendt
+// bane, eller ingen draft-bane, og samlejobbet beholder sin egen diagnose.
+export function reconcileDraft(results) {
+  const lanes = results.filter((r) => ISOLATED_LANE.test(String(r.name)) && r.conclusion !== "success");
+  const allDraft = lanes.length > 0 && lanes.every((r) => r.category === CATEGORY.DRAFT_DEFERRED && r.level === LEVEL.VERIFIED);
+  if (!allDraft) return results;
+  return results.map((r) => (r.name === ISOLATED_AGGREGATE && r.conclusion === "failure" && r.category === CATEGORY.UNKNOWN
+    ? { ...r, category: CATEGORY.DRAFT_DEFERRED, level: LEVEL.PROBABLE, evidence: sanitize(`alle ${lanes.length} fejlede baner er udskudte draft-baner`) }
+    : r));
 }
 
 // Dækning: en grøn kørsel beviser kun, at de JOBS der kørte bestod. Her står, hvad der faktisk blev kørt —
@@ -278,13 +304,13 @@ async function fromGitHub(runId, repo) {
   const newer = JSON.parse(gh(["run", "list", ...R, "--workflow", run.workflowName, "--branch", run.headBranch, "--limit", "20",
     "--json", "databaseId,createdAt"])).filter((r) => Date.parse(r.createdAt) > Date.parse(run.createdAt))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))[0] ?? null;
-  const results = run.jobs.map((job) => {
+  const results = reconcileDraft(run.jobs.map((job) => {
     let log = "";
     if (job.conclusion !== "skipped" && job.status === "completed") {
       try { log = gh(["api", "--allow-escape-sequences", `repos/${nameWithRepo}/actions/jobs/${job.databaseId}/logs`]); } catch { log = ""; }
     }
     return classifyJob(job, log, { newerRunAt: newer?.createdAt ?? null });
-  });
+  }));
   return { run, results, newer };
 }
 
@@ -300,7 +326,7 @@ export async function main(argv = process.argv.slice(2), { out = console.log, er
   try {
     if (o.runJson) {
       const run = JSON.parse(readFileSync(o.runJson, "utf8"));
-      const results = run.jobs.map((j) => classifyJob(j, o.logs[j.name] ? readFileSync(o.logs[j.name], "utf8") : ""));
+      const results = reconcileDraft(run.jobs.map((j) => classifyJob(j, o.logs[j.name] ? readFileSync(o.logs[j.name], "utf8") : "")));
       out(report(run, results));
       return 0;
     }

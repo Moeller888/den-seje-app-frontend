@@ -2,7 +2,8 @@
 // Logudsnittene nedenfor er forkortede kopier af linjer fra rigtige kørsler (numrene står ved hvert tilfælde).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { classifyJob, facts, coverage, report, sanitize, CATEGORY, LEVEL, MAX_EVIDENCE } from "../../tools/ci/run-triage.mjs";
+import { readFileSync } from "node:fs";
+import { classifyJob, facts, coverage, report, sanitize, reconcileDraft, CATEGORY, LEVEL, MAX_EVIDENCE, DRAFT_STEP, DRAFT_MARKER, ISOLATED_AGGREGATE } from "../../tools/ci/run-triage.mjs";
 
 const TS = "2026-11-12T07:39:17.8637620Z ";
 const ECHO = "\x1b[36;1m";
@@ -190,4 +191,58 @@ test("rapporten skelner GitHub-status fra diagnose og evidensniveau, escaper tab
   assert.match(md, /\| a\\\|b \| failure \| INFRA-INSTALL \| VERIFICERET \|/);
   assert.match(md, /genkørsel kræver GO/);
   assert.equal(facts("").logAvailable, false);
+});
+
+// Actions-optimering trin 1: en draft-PR's baner er bevidst røde. Triagen skal skelne det fra en egentlig testfejl —
+// men kun på den præcise kombination af trinnet OG fejlteksten, aldrig på én af dem alene.
+const draftSteps = (failed = DRAFT_STEP) => ({ steps: [{ name: "Guard — refuse anything that is not isolated", conclusion: "success" }, { name: failed, conclusion: "failure" }] });
+const DRAFT_LINE = "##[error]" + DRAFT_MARKER + ", og ved hvert senere push.";
+
+test("udskudt draft-bane: trinnet + fejlteksten → UDSKUDT-DRAFT, VERIFICERET; rådet er at markere klar, ingen GO", () => {
+  for (const lane of ["isolated-e2e (run 1)", "isolated-e2e (run 1, K1-testprofil)", "isolated-e2e (run 1, introduktion-testprofil)"]) {
+    const r = classifyJob(job(lane, "failure", draftSteps()), full(`${ECHO}  echo "::error title=x::${DRAFT_MARKER}"\x1b[0m`, DRAFT_LINE, "##[error]Process completed with exit code 1."));
+    assert.equal(r.category, CATEGORY.DRAFT_DEFERRED, lane);
+    assert.equal(r.level, LEVEL.VERIFIED, lane);
+    assert.ok(r.evidence.startsWith("Denne PR er en draft"), r.evidence);
+  }
+  const md = report({ jobs: [] }, [classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), full(DRAFT_LINE))]);
+  assert.match(md, /\| isolated-e2e \(run 1\) \| failure \| UDSKUDT-DRAFT \| VERIFICERET \|/);
+  assert.match(md, /markér PR'en klar til review .*\| nej \|/);
+  // Ufuldstændig log: højst SANDSYNLIGT.
+  assert.equal(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), log(DRAFT_LINE)).level, LEVEL.PROBABLE);
+});
+
+test("ikke udskudt: kun fejlteksten, kun trinnet, teksten kun som script-ekko, andet trin, andet job — aldrig UDSKUDT-DRAFT", () => {
+  const notDraft = (r, why) => assert.notEqual(r.category, CATEGORY.DRAFT_DEFERRED, why);
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), full("##[error]Process completed with exit code 1.")), "trinnet uden fejltekst");
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), full(`${ECHO}          echo "::error title=x::${DRAFT_MARKER}"\x1b[0m`)), "teksten kun som script-ekko");
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps("Existing Playwright suite against the isolated stack")), full(DRAFT_LINE, "  3 failed")), "fejltekst, men et andet trin fejlede");
+  notDraft(classifyJob(job("unit (shard 1/5)", "failure", draftSteps()), full(DRAFT_LINE)), "ikke en isoleret bane");
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "success", draftSteps()), full(DRAFT_LINE)), "grøn er grøn");
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), ""), "ingen log");
+  notDraft(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), full("noget før " + DRAFT_LINE)), "teksten skal stå først i fejllinjen");
+});
+
+test("samlejobbet: SANDSYNLIGT udskudt kun når HVER fejlet bane er en verificeret draft-bane", () => {
+  const lane = (n) => classifyJob(job(n, "failure", draftSteps()), full(DRAFT_LINE));
+  const agg = classifyJob(job(ISOLATED_AGGREGATE, "failure", { steps: [{ name: "Every required isolated lane must exist and have passed", conclusion: "failure" }] }), full("##[error]Process completed with exit code 1."));
+  assert.equal(agg.category, CATEGORY.UNKNOWN, "alene er samlejobbet ukendt");
+  const three = [lane("isolated-e2e (run 1)"), lane("isolated-e2e (run 1, K1-testprofil)"), lane("isolated-e2e (run 1, introduktion-testprofil)")];
+  const ok = reconcileDraft([...three, agg]).find((r) => r.name === ISOLATED_AGGREGATE);
+  assert.equal(ok.category, CATEGORY.DRAFT_DEFERRED);
+  assert.equal(ok.level, LEVEL.PROBABLE);
+  const realFail = classifyJob(job("isolated-e2e (run 1, K1-testprofil)", "failure", draftSteps("Isolated smoke — login against local Auth, recovery mail into the local catcher")), full("  2 failed"));
+  assert.equal(reconcileDraft([three[0], realFail, three[2], agg]).find((r) => r.name === ISOLATED_AGGREGATE).category, CATEGORY.UNKNOWN, "én egentlig fejl → ingen omklassifikation");
+  assert.equal(reconcileDraft([agg]).find((r) => r.name === ISOLATED_AGGREGATE).category, CATEGORY.UNKNOWN, "ingen baner → ingen omklassifikation");
+  const partial = ["isolated-e2e (run 1)", "isolated-e2e (run 1, K1-testprofil)", "isolated-e2e (run 1, introduktion-testprofil)"].map((n) => classifyJob(job(n, "failure", draftSteps()), log(DRAFT_LINE)));
+  assert.ok(partial.every((r) => r.category === CATEGORY.DRAFT_DEFERRED && r.level === LEVEL.PROBABLE));
+  assert.equal(reconcileDraft([...partial, agg]).find((r) => r.name === ISOLATED_AGGREGATE).category, CATEGORY.UNKNOWN, "ufuldstændige bane-logs (SANDSYNLIGT) → ingen omklassifikation");
+  const unit = classifyJob(job("unit", "failure"), full("ℹ fail 1"));
+  assert.equal(reconcileDraft([...three, agg, unit]).find((r) => r.name === "unit").category, CATEGORY.TEST_FAILURE, "andre jobs røres ikke");
+});
+
+test("koblingen til workflowen: trinnavnet og fejlteksten er præcis dem, isolated-e2e.yml bruger", () => {
+  const wf = readFileSync(new URL("../../.github/workflows/isolated-e2e.yml", import.meta.url), "utf8");
+  assert.ok(wf.includes(`      - name: ${DRAFT_STEP}\n`), "trinnavnet");
+  assert.match(wf, new RegExp(`\n          echo "::error title=[^:]+::${DRAFT_MARKER.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`), "fejlteksten står først i ::error-beskeden");
 });
