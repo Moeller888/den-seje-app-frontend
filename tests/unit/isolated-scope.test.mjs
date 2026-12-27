@@ -177,7 +177,7 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
   const name = (s) => (s.match(/^(?:name|uses): (.*)/) ?? [])[1] ?? "";
   // Step 1: the draft step comes RIGHT AFTER the guard (the guard stays the first step that runs anything), runs only
   // for the exact value, and fails. Nothing may run past its failure except the always()/failure() steps.
-  const DRAFT_STEP = "Draft PR — full isolated E2E deferred until ready for review (fails closed, never green)";
+  const DRAFT_STEP = "Draft PR — full isolated E2E deferred until the first push after ready for review (fails closed, never green)";
   const di = steps.findIndex((s) => name(s) === DRAFT_STEP);
   assert.ok(di > 0 && name(steps[di - 1]).startsWith("Guard —"), "the draft step directly follows the guard");
   assert.ok(steps.slice(0, di).every((s) => /^(?:uses: actions\/(?:checkout|setup-node)@|name: Guard —)/.test(s)), "before it: only checkout, setup-node and the guard");
@@ -240,9 +240,16 @@ test("workflow: the check runs on both paths, only the exact value skips, the gu
   assert.match(plan, /- uses: actions\/checkout@v4\n        with:\n          fetch-depth: 2\n/);
   assert.match(plan, /HEAD_SHA: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(plan, /\n          DRAFT: \$\{\{ github\.event\.pull_request\.draft \}\}\n/);
-  // Step 1: ready_for_review starts the full run on the same head; the other default types stay.
+  // Step 1: the full run comes from the first push after "ready for review", NEVER from the ready_for_review event:
+  // that event starts a second run on the same head, every check of this workflow then exists twice, and
+  // tools/merge/merge-pr.ps1 refuses a head with two check runs of one name (observed on #813). The default types stay.
   const on = wf.slice(wf.indexOf("\non:\n"), wf.indexOf("\npermissions:"));
-  assert.match(on, /\n  pull_request:\n    branches: \[ main \]\n    types: \[ opened, synchronize, reopened, ready_for_review \]\n/);
+  assert.match(on, /\n  pull_request:\n    branches: \[ main \]\n  push:/);
+  const onCode = on.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n"); // comments may explain the rule
+  assert.doesNotMatch(onCode, /\btypes:|ready_for_review|converted_to_draft/);
+  // ...and the merge tool keeps its duplicate refusal (the reason this workflow must not add a same-head event).
+  const mergeTool = readFileSync(new URL("../../tools/merge/merge-pr.ps1", import.meta.url), "utf8");
+  assert.ok(mergeTool.includes("if ($hits.Count -ne 1) { Test-Value \"check '$name' antal kørsler\" 1 $hits.Count; continue }"), "merge-pr.ps1: præcis én kørsel pr. checknavn");
   assert.doesNotMatch(plan, /TOKEN|secrets\.|permissions:/);
   assert.match(wf, /run: node tests\/isolated\/scope\.mjs plan/);
   assert.match(wf, /scope: \$\{\{ steps\.scope\.outputs\.scope \}\}/);

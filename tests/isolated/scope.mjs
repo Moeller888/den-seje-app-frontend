@@ -7,8 +7,8 @@
 //
 // Draft pull requests (Actions optimisation step 1, owner GO 2026-12-25): GitHub counts a SKIPPED job
 // as a passing required check, so a draft must never skip the lanes. It gets "draft-deferred" instead:
-// every lane fails right after its guard, the check `isolated-e2e (run 1)` is red, and only the run
-// started by `ready_for_review` (or any later push to the ready PR) can turn it green — with the full
+// every lane fails right after its guard, the check `isolated-e2e (run 1)` is red, and only a run on
+// a new head pushed after the PR is marked ready for review can turn it green — with the full
 // suite. Only the exact value "true" of the event's draft flag defers; anything else takes the normal
 // path. The docs-md rule itself is unchanged (D-241; owner decision 2026-12-25).
 //
@@ -119,7 +119,7 @@ export function planScope({ event, headSha, git, draft }) {
   if (event !== "pull_request") return { scope: FULL, reason: `event ${event}: always full`, files: [] };
   // Only the exact string "true" (GitHub's ${{ github.event.pull_request.draft }}) defers; "false", empty,
   // missing or anything else → the normal path. Deferral precedes docs-md: a draft is never green.
-  if (draft === "true") return { scope: DRAFT_DEFERRED, reason: "draft pull request: the full isolated suite runs when it is marked ready for review", files: [] };
+  if (draft === "true") return { scope: DRAFT_DEFERRED, reason: "draft pull request: the full isolated suite runs on the first push after it is marked ready for review", files: [] };
   try {
     const { files, expectedCount } = changedFiles(git, headSha);
     return { ...scopeFor({ files, expectedCount }), files };

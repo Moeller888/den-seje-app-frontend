@@ -207,7 +207,7 @@ test("udskudt draft-bane: trinnet + fejlteksten → UDSKUDT-DRAFT, VERIFICERET; 
   }
   const md = report({ jobs: [] }, [classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), full(DRAFT_LINE))]);
   assert.match(md, /\| isolated-e2e \(run 1\) \| failure \| UDSKUDT-DRAFT \| VERIFICERET \|/);
-  assert.match(md, /markér PR'en klar til review .*\| nej \|/);
+  assert.match(md, /markér PR'en klar til review og push en ny commit .*\| nej \|/);
   // Ufuldstændig log: højst SANDSYNLIGT.
   assert.equal(classifyJob(job("isolated-e2e (run 1)", "failure", draftSteps()), log(DRAFT_LINE)).level, LEVEL.PROBABLE);
 });

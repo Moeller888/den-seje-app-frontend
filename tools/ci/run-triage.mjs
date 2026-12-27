@@ -49,7 +49,7 @@ const ADVICE = {
   [CATEGORY.INFRA_BROWSER]: ["browser kan ikke starte: tjek systempakker/image; ingen test kørte", "genkørsel kræver GO"],
   [CATEGORY.INFRA_ARTIFACT]: ["GitHubs artefakttjeneste: testene er dog afgjort i loggen ovenfor", "genkørsel kræver GO"],
   [CATEGORY.TEST_FAILURE]: ["læs den fejlede test: produktregression eller testfejl afgøres af en agent/et menneske, aldrig af værktøjet", "rettelse kræver GO"],
-  [CATEGORY.DRAFT_DEFERRED]: ["ingen testfejl: banen er bevidst rød på en draft-PR; markér PR'en klar til review for den fulde kørsel (en genkørsel af draft-kørslen hjælper ikke)", "nej"],
+  [CATEGORY.DRAFT_DEFERRED]: ["ingen testfejl: banen er bevidst rød på en draft-PR; markér PR'en klar til review og push en ny commit (fx main merget ind) for den fulde kørsel; hverken markeringen alene eller en genkørsel af draft-kørslen starter den", "nej"],
   [CATEGORY.UNKNOWN]: ["læs loggen manuelt; ingen genkendt årsag", "afklaring"],
 };
 
@@ -147,8 +147,8 @@ export function facts(logText = "") {
 // Klassificér ét job. `newerRunAt` = createdAt for en nyere kørsel af samme workflow på samme branch (hvis nogen).
 // Actions-optimering trin 1 (ejer-GO 2026-12-25): en draft-PR's isolerede baner fejler bevidst i ét bestemt trin
 // (.github/workflows/isolated-e2e.yml) med én bestemt fejltekst. Kun når BEGGE ses, er det "udskudt", ikke en fejl.
-export const DRAFT_STEP = "Draft PR — full isolated E2E deferred until ready for review (fails closed, never green)";
-export const DRAFT_MARKER = "Denne PR er en draft. Den fulde isolerede suite kører, når PR'en markeres klar til review";
+export const DRAFT_STEP = "Draft PR — full isolated E2E deferred until the first push after ready for review (fails closed, never green)";
+export const DRAFT_MARKER = "Denne PR er en draft. Den fulde isolerede suite kører ved første push, efter PR'en er markeret klar til review";
 const ISOLATED_LANE = /^isolated-e2e \(run \d+(, [^)]+)?\)$/;
 export const ISOLATED_AGGREGATE = "isolated-e2e (alle baner)";
 
