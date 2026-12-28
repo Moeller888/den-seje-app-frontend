@@ -433,9 +433,9 @@
     "set_student_display_name(uuid, text)": {
       "class": "teacher-text",
       "review": "audited",
-      "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Re-reviewed 2026-12-15 (PR #803, owner orders): CLOSED for every API role (PUBLIC, anon, authenticated, service_role) until D-396's opening file verifies the class boundary; body unchanged. Not in production (migration not applied).",
+      "note": "D-395: the ONLY write path of the name classmates see. Allowed for the pupil's own teacher (teacher_id = caller) or a super_admin, never for a pupil (not even for themself); the text is validated by display_name_is_valid and the column CHECK. Teacher-entered administrative text (D-391 §2.3 exception), not pupil text. Re-reviewed 2026-12-15 (PR #803, owner orders): CLOSED for every API role (PUBLIC, anon, authenticated, service_role) until D-396's opening file verifies the class boundary; body unchanged. Re-reviewed 2026-12-20: the authorisation is now NULL-safe (fail closed) — a caller without a profile or role and a pupil without a teacher were let through by NOT (NULL); only the IF condition changed (tests/unit/student-display-name-setter-fail-closed-d395.test.mjs). Not in production (migration not applied).",
       "source": "20261203200400_student_display_name_foundation_d395.sql",
-      "sha256": "b7b602c2fd83b900",
+      "sha256": "1ed0f5cadbd5b90d",
       "privileges": [
         "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM PUBLIC, anon",
         "REVOKE ALL ON FUNCTION public.set_student_display_name(uuid, text) FROM authenticated, service_role"
