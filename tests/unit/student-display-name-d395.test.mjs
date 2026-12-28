@@ -49,7 +49,9 @@ test("D-395 is split in two: part 1 (phase A) changes no leaderboard; part 2 (ph
   assert.doesNotMatch(code(FOUNDATION), /get_leaderboard|get_classroom_leaderboard/, "part 1 touches no leaderboard");
   assert.doesNotMatch(code(FOUNDATION), /teacher_spotlights/, "part 1 names no spotlight table (the D-394 ordering guard stays as it is)");
   assert.deepEqual(code(FOUNDATION).match(/CREATE OR REPLACE FUNCTION public\.\w+/g).map((x) => x.split(".")[1]),
-    ["display_name_is_valid", "student_display_name", "profiles_set_initial_display_name", "set_student_display_name"]);
+    ["display_name_is_valid", "student_display_name", "set_student_display_name"]);
+  // owner order 2026-12-20: no creation trigger and nothing in part 1 reads the login e-mail
+  assert.doesNotMatch(code(FOUNDATION), /auth\.users|TRIGGER/i, "part 1 derives no name from the login e-mail");
   assert.deepEqual(code(D395).match(/CREATE OR REPLACE FUNCTION public\.\w+/g), ["CREATE OR REPLACE FUNCTION public.get_leaderboard"]);
   assert.doesNotMatch(code(D395), /\b(ALTER|DROP|INSERT|UPDATE|DELETE|TRUNCATE|GRANT|REVOKE|POLICY|TRIGGER)\b/, "part 2 is the function only");
 });
@@ -239,34 +241,27 @@ test("D-395 runtime: no name from today's e-mail, write protection, e-mail and m
   await pg.close();
 });
 
-test("D-395 runtime: account creation sets the name once from the administrator's address; login data is untouched (R6)", async () => {
+test("D-395 runtime: account creation sets NO name — the login e-mail never becomes the social name (R6, owner order 2026-12-20)", async () => {
   const { pg, service, stored, names } = await world();
-  // create-student: auth.admin.createUser, then the service-role profile upsert — no change to that Edge Function
+  // create-student: auth.admin.createUser, then the service-role profile upsert — two steps, not one transaction. The database
+  // cannot prove the address is still the teacher's input when the profile arrives, so nothing reads it.
   await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${NEW1}', 'eva@skole.dk')`);
   await service("INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2) ON CONFLICT (id) DO UPDATE SET teacher_id = EXCLUDED.teacher_id", [NEW1, T]);
-  assert.equal(await stored(NEW1), "eva");
-  await service("INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2) ON CONFLICT (id) DO UPDATE SET teacher_id = EXCLUDED.teacher_id", [NEW1, T]);
-  assert.equal(await stored(NEW1), "eva", "a repeated upsert does not re-derive the name");
-  await pg.exec(`UPDATE auth.users SET email = 'noget-andet@x.dk' WHERE id = '${NEW1}'`);
-  assert.equal((await names(A1))[NEW1], undefined, "no progress row yet: not ranked");
-  assert.equal(await stored(NEW1), "eva", "R3 again for a new account");
-  // the trigger's name of a NEW pupil follows the same caller-scoped fallback (owner decision 2026-12-15): classmates see 'Elev'
+  assert.equal(await stored(NEW1), null, "a new pupil has no name until the teacher registers it");
+  // an address changed between account and profile (the non-atomic gap) changes nothing either
+  const GAP = "00000000-0000-4000-8000-0000000000a7";
+  await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${GAP}', 'laererens.valg@skole.dk')`);
+  await pg.exec(`UPDATE auth.users SET email = 'elevens.valg@x.dk' WHERE id = '${GAP}'`);
+  await service("INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [GAP, T]);
+  assert.equal(await stored(GAP), null, "the pupil's address in the gap does not become a name");
+  assert.equal((await pg.query("SELECT count(*)::int AS c FROM pg_trigger WHERE tgrelid = 'public.profiles'::regclass AND NOT tgisinternal")).rows[0].c, 0,
+    "part 1 adds no trigger to profiles");
+  // a new pupil is 'Elev' for everyone, also for themself and the own teacher, until a name is registered
   await service("INSERT INTO public.student_progress VALUES ($1, 50, 50)", [NEW1]);
-  assert.equal((await names(A1))[NEW1], "Elev", "classroom: a classmate does not see the trigger's name");
-  assert.equal((await names(A1, "get_leaderboard"))[NEW1], undefined, "global: no id outside the own row");
-  assert.ok(!Object.values(await names(A1, "get_leaderboard")).includes("eva"), "global: the trigger's name is nowhere");
-  assert.equal((await names(NEW1))[NEW1], "eva", "the pupil themself sees it");
-  assert.equal((await names(T))[NEW1], "eva", "the own teacher sees it");
-  // an address whose local part is not a valid name gives the fallback, never a mangled name
-  const X = "00000000-0000-4000-8000-0000000000a8";
-  await pg.exec(`INSERT INTO auth.users (id, email) VALUES ('${X}', 'a+b%c@skole.dk')`);
-  await service("INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [X, T]);
-  assert.equal(await stored(X), null);
-  // a profile (re-)inserted for an OLD account never reads its address — it may have been changed since creation
-  const OLD = "00000000-0000-4000-8000-0000000000f9";
-  await pg.exec(`INSERT INTO auth.users (id, email, created_at) VALUES ('${OLD}', 'kongen@x.dk', now() - interval '2 days')`);
-  await service("INSERT INTO public.profiles (id, role, teacher_id) VALUES ($1, 'student', $2)", [OLD, T]);
-  assert.equal(await stored(OLD), null, "only the creation moment is trusted");
+  assert.equal((await names(A1))[NEW1], "Elev", "classmate");
+  assert.ok(!Object.values(await names(A1, "get_leaderboard")).includes("eva"), "global: no e-mail-derived name");
+  assert.equal((await names(NEW1))[NEW1], "Elev", "the pupil themself");
+  assert.equal((await names(T))[NEW1], "Elev", "the own teacher");
   // teachers and admins get no social name; their login e-mail rows are untouched by the migration
   assert.equal(await stored(T), null);
   assert.equal((await pg.query(`SELECT email FROM auth.users WHERE id = '${A1}'`)).rows[0].email, "anna@skole.dk");
