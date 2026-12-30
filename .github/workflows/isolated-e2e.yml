@@ -21,6 +21,17 @@ on:
   # Every pull request to main gets one isolated job, `isolated-e2e (run 1)` (D-241 transition step A:
   # observation next to the old suite; no paths filter, so the check exists on every PR — a required
   # check that a PR never receives would make it unmergeable).
+  #
+  # Actions optimisation step 1 (owner GO 2026-12-25): a DRAFT pull request does not run the heavy suite — but its
+  # lanes are NOT skipped, because GitHub counts a skipped job as a passing required check. They FAIL right after the
+  # guard (plan scope "draft-deferred", tests/isolated/scope.mjs), so a draft never carries a green check here.
+  # The full suite runs on the FIRST PUSH after the PR is marked ready for review (a new head: `synchronize`, draft
+  # false). Deliberately NOT on `ready_for_review`: that event starts a second run on the SAME head, so every check
+  # of this workflow then exists twice in two check suites (observed on #813, 2026-12-25), and
+  # tools/merge/merge-pr.ps1 rightly refuses a head with two check runs of one name — the same rule that stops a
+  # foreign check of the same name. Marking ready alone therefore leaves the PR blocked (fail-closed) until a push;
+  # with strict=true that push (main merged in) is usually needed anyway. Re-running the draft run does not help:
+  # a re-run keeps its original event, which still says draft.
   pull_request:
     branches: [ main ]
   push:
@@ -80,6 +91,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          DRAFT: ${{ github.event.pull_request.draft }}
         run: node tests/isolated/scope.mjs plan
       - id: n
         env:
@@ -135,6 +147,16 @@ jobs:
       - name: Guard — refuse anything that is not isolated
         run: |
           node --input-type=module -e "import('./tests/isolated/isolation-guard.mjs').then(m => { m.assertIsolated(process.env); console.log('isolation guard: OK'); })"
+
+      # Step 1 (see `on:`): a draft pull request stops HERE, red — right after the guard (which stays the first
+      # step that runs anything). Every later step without `always()`/`failure()` is skipped by GitHub's implicit
+      # success(): no stack, no browser, no suite. The three always()/failure() steps below then find nothing to
+      # report, upload or stop, and each of them tolerates that (if-no-files-found: ignore; the others never fail).
+      - name: Draft PR — full isolated E2E deferred until the first push after ready for review (fails closed, never green)
+        if: needs.plan.outputs.scope == 'draft-deferred'
+        run: |
+          echo "::error title=Draft-PR — tung isolated E2E udskudt::Denne PR er en draft. Den fulde isolerede suite kører ved første push, efter PR'en er markeret klar til review. Checket er bevidst rødt (aldrig sprunget over, for GitHub tæller et sprunget job som bestået). Det er ikke en testfejl."
+          exit 1
 
       # Fast path, ONLY when plan said exactly "docs-md": re-validate the very list it used; any
       # disagreement fails this job (red, never green). Every step below runs unless scope is exactly
